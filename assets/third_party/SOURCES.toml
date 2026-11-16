@@ -52,3 +52,10 @@ title = "A struck bell (bell.wav), synthesised from a bell's partials by tools/m
 author = "Midgard"
 source = "https://github.com/Old-Goat-Studio/Midgard/blob/main/tools/make_bell.py"
 license = "CC0-1.0"
+
+[[asset]]
+path = "images/midgard/"
+title = "A full moon (moon.png), drawn by tools/make_moon.py"
+author = "Midgard"
+source = "https://github.com/Old-Goat-Studio/Midgard/blob/main/tools/make_moon.py"
+license = "CC0-1.0"

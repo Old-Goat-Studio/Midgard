@@ -774,6 +774,32 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
         .def("__repr__", [](const TimeHandle&) { return std::string("<midgard.time>"); });
     m.attr("time") = TimeHandle{};
 
+    m.def(
+        "moons",
+        [] {
+            const Game& g = current_game();
+            const Scene& scene = g.scene();
+            py::list out;
+            const std::optional<SkyNow> now = scene.sky_now();
+            if (!now) return out;
+            const SkySettings& sky = scene.sky_settings();
+            const glm::dvec3 up = scene.settings.body
+                                      ? scene.settings.body->up(rig().pose().position)
+                                      : glm::dvec3(0.0, 1.0, 0.0);
+            for (size_t i = 0; i < now->moons.size() && i < sky.moons.size(); ++i) {
+                const SkyNow::MoonNow& m = now->moons[i];
+                py::dict d;
+                d["name"] = sky.moons[i].name;
+                d["direction"] = tuple3(m.to_moon);
+                d["lit"] = m.lit;
+                d["up"] = glm::dot(m.to_moon, up) > 0.0;
+                out.append(d);
+            }
+            return out;
+        },
+        "The night sky's moons (midgard/sky.h), each {name, direction (towards it), lit (0 "
+        "new .. 1 full), up (above the horizon where the camera is)}.");
+
     py::class_<RoomsHandle>(m, "Rooms",
                             "Moving between scenes (midgard.rooms; milestone 5.11a): the player "
                             "is in one scene at a time.")

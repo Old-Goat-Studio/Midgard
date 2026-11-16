@@ -113,6 +113,13 @@ struct FrameData {
     glm::vec4 ground_offset[kGroundSlots];
     glm::vec4 ground_offset_far[kGroundSlots];  // the camera's place modulo the larger tile
     glm::vec4 ground_macro;  // xyz the camera's place modulo 4 km; w 1 on the phone tier
+    // The night sky (render::Environment): the world's directions to the sky's own (the
+    // stars'), the sun on that sky, and up to four moons: direction and the sine of their
+    // radius (0: none), and x brightness, y 1 with a picture.
+    glm::mat4 sky_unturn;
+    glm::vec4 sky_sun;
+    glm::vec4 moon_dir[kMaxSkyMoons];
+    glm::vec4 moon_look[kMaxSkyMoons];
 };
 
 // Must match the push constants of shaders/mesh.vert and mesh.frag (112 of the guaranteed 128
@@ -2915,6 +2922,13 @@ struct Renderer::Impl {
         }
         if (environment.sky) {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sky_pipeline);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout, 0, 1,
+                                    &set, 0, nullptr);
+            // (the moons' pictures: their material's first four textures)
+            const std::uint32_t moons =
+                environment.moon_textures < materials.size() ? environment.moon_textures : 0u;
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_layout, 1, 1,
+                                    &materials[moons], 0, nullptr);
             vkCmdDraw(cmd, 3, 1, 0, 0);
         }
         if (any_water) {
@@ -3360,6 +3374,15 @@ bool Renderer::render_frame(const Camera& camera, const Light& light,
                          : glm::vec4(0.0f);
     data.ground = glm::vec4(std::clamp(env.ground.wetness, 0.0f, 1.0f),
                             std::clamp(env.ground.snow, 0.0f, 1.0f), 0.0f, 0.0f);
+    data.sky_unturn = glm::mat4(glm::transpose(env.sky_turn));
+    data.sky_sun = glm::vec4(env.sky_sun, 0.0f);
+    for (int i = 0; i < kMaxSkyMoons; ++i) {
+        const bool here = env.sky && size_t(i) < env.moons.size();
+        const SkyMoon m = here ? env.moons[size_t(i)] : SkyMoon{};
+        data.moon_dir[i] =
+            glm::vec4(m.direction, here ? std::sin(std::clamp(m.radius, 0.0f, 1.5f)) : 0.0f);
+        data.moon_look[i] = glm::vec4(m.brightness, m.textured ? 1.0f : 0.0f, 0.0f, 0.0f);
+    }
     // The terrain's look.
     {
         const TerrainLook& t = r.terrain_look;

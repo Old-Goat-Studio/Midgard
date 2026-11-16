@@ -841,6 +841,38 @@ std::optional<LocalSun> Scene::local_sun(const glm::dvec3& origin) const {
     return midgard::local_sun(settings.body, placed, clock, origin);
 }
 
+const SkySettings& Scene::sky_settings() const {
+    // (read once for each recipe it is given: the recipe changes only on a reload)
+    static thread_local std::string read;
+    static thread_local SkySettings sky;
+    const std::string& now = settings.recipe ? settings.recipe->sky : std::string();
+    if (now != read) {
+        read = now;
+        try {
+            sky = now.empty() ? SkySettings{} : sky_from_json(nlohmann::json::parse(now));
+        } catch (const std::exception&) {
+            sky = SkySettings{};  // (the cook refuses it: here, the plain night sky)
+        }
+    }
+    return sky;
+}
+
+std::optional<SkyNow> Scene::sky_now() const {
+    if (!solar_phase) return std::nullopt;
+    const entt::entity e = first_with<DirectionalLight>(registry);
+    if (e == entt::null) return std::nullopt;
+    if (!registry.get<DirectionalLight>(e).follows_clock && !active_environment())
+        return std::nullopt;
+    const glm::dvec3 placed =
+        -glm::normalize(glm::dvec3(world_matrix(e) * glm::dvec4(0, 0, -1, 0)));
+    SunClock clock = sun_clock;
+    clock.time = time_of_phase(*solar_phase, clock.daylight, clock.noon);
+    clock.mode = settings.sun_mode;
+    SkyNow now = midgard::sky_now(sky_settings(), settings.body, placed, clock, sky_days);
+    if (!now.shown) return std::nullopt;
+    return now;
+}
+
 float Scene::horizon_dip(const glm::dvec3& origin) const {
     // Above an outside sphere the ground falls away: its edge is acos(R / (R + h)) below level.
     if (!settings.body || settings.body->shape.kind() != Shape::Kind::SphereOutside) return 0.0f;
@@ -897,6 +929,24 @@ render::Environment Scene::environment(const glm::dvec3& origin) const {
     // Fog lies on the ground: the camera's height above it, along "up".
     out.fog.camera_height =
         settings.body ? float(settings.body->surface(origin).height) : float(origin.y);
+    // The night sky: stars turning with the day, and the moons (their pictures: the game's).
+    if (const std::optional<SkyNow> now = sky_now()) {
+        const SkySettings& sky = sky_settings();
+        out.sky_turn = glm::mat3(now->turn);
+        out.sky_sun = glm::vec3(now->to_sun);
+        if (sky.stars) {
+            out.stars.brightness = float(std::clamp(sky.star_brightness, 0.0, 4.0));
+            out.stars.density = float(std::clamp(sky.star_density, 0.0, 1.0));
+            out.stars.seed = settings.body ? std::uint32_t(settings.body->seed) : 1u;
+        }
+        for (size_t i = 0; i < now->moons.size() && i < sky.moons.size(); ++i) {
+            render::SkyMoon m;
+            m.direction = glm::vec3(now->moons[i].to_moon);
+            m.radius = float(sky.moons[i].size * 0.5 * 3.14159265358979 / 180.0);
+            m.brightness = float(std::clamp(sky.moons[i].brightness, 0.0, 4.0));
+            out.moons.push_back(m);
+        }
+    }
     return out;
 }
 
@@ -968,6 +1018,30 @@ render::Light Scene::light(const glm::dvec3& origin) const {
                 light.ambient_ground *= look.ambient_tint;
             } else {
                 light.intensity *= day;
+            }
+            // Moonlight: at night, the brightest moon up lights the world a little (bluish, a
+            // full moon most), and casts the shadows, as the sun did by day.
+            if (const std::optional<SkyNow> now = sky_now()) {
+                const SkySettings& sky = sky_settings();
+                const glm::dvec3 up = glm::dvec3(light.up);
+                float best = 0.0f;
+                glm::dvec3 towards{0.0};
+                for (size_t i = 0; i < now->moons.size() && i < sky.moons.size(); ++i) {
+                    const double h = glm::dot(now->moons[i].to_moon, up);
+                    const float rise = float(std::clamp(h / 0.15, 0.0, 1.0));
+                    const float strength = 0.12f * float(now->moons[i].lit) *
+                                           float(std::clamp(sky.moons[i].brightness, 0.0, 4.0)) *
+                                           rise * rise * (1.0f - day);
+                    if (strength > best) {
+                        best = strength;
+                        towards = now->moons[i].to_moon;
+                    }
+                }
+                if (best > light.intensity) {
+                    light.direction = -glm::vec3(towards);
+                    light.color = glm::vec3(0.72f, 0.80f, 1.0f);
+                    light.intensity = best;
+                }
             }
         }
     }

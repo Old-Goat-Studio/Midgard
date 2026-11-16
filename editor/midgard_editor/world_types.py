@@ -132,6 +132,34 @@ def used_placement_objects(project: Project) -> list[tuple[str, str]]:
     return out
 
 
+# A world type's night sky (midgard/sky.h's "sky"): stars, and up to four moons.
+MAX_MOONS = 4
+NEW_MOON = {"name": "Moon", "size": 2.0, "period": 27.3, "tilt": 5.0, "phase": 0.5,
+            "brightness": 1.0}
+
+
+def moon_pictures(recipe: dict[str, Any]) -> list[str]:
+    """The pictures ("ui:" ids) a recipe's moons show (each once, in order)."""
+    sky = recipe.get("sky", {}) if isinstance(recipe, dict) else {}
+    out: list[str] = []
+    for moon in (sky.get("moons", []) if isinstance(sky, dict) else []) or []:
+        image = moon.get("image") if isinstance(moon, dict) else None
+        if isinstance(image, str) and image and image not in out:
+            out.append(image)
+    return out
+
+
+def used_moon_pictures(project: Project) -> list[tuple[str, str]]:
+    """(who, picture) for the moons of the world types the scenes are made with."""
+    out = []
+    for world_type, version in sorted(used_versions(project)):
+        found = recipe(project, world_type, version)
+        name = next((t["name"] for t in load_all(project) if t["id"] == world_type), world_type)
+        for image in moon_pictures(found or {}):
+            out.append((f"World type '{name}'", image))
+    return out
+
+
 def send_placement_objects(view, project: Project, settings: dict[str, Any],
                            sent: dict[str, int]) -> None:
     """The objects resolved scene settings' placement rules place, sent to an engine view

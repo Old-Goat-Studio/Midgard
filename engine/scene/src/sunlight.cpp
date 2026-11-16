@@ -71,6 +71,57 @@ double phase_of_time(double time, double daylight, double noon) {
     return 0.5 + 0.5 * (t - d) / (1.0 - d);
 }
 
+SkyNow sky_now(const SkySettings& sky, const std::optional<Body>& body, const glm::dvec3& placed,
+               const SunClock& clock, double days) {
+    SkyNow out;
+    const Shape::Kind kind = body ? body->shape.kind() : Shape::Kind::BoundedArea;
+    if (kind == Shape::Kind::SphereInside || kind == Shape::Kind::CurvedCylinder) return out;
+    out.shown = true;
+    const glm::dvec3 up0 = up_at(body, glm::dvec3(0.0));
+    // The turning sky's axis k, the sun on it (s0), the way the moons lag (east), and how far
+    // it has turned (angle about k).
+    glm::dvec3 k, s0, east;
+    double angle = 0.0;
+    if (kind == Shape::Kind::SphereOutside) {  // (as local_sun's start frame)
+        const glm::dvec3 h = flat(placed, up0);
+        const glm::dvec3 north0 =
+            glm::dot(h, h) > 1e-16 ? -glm::normalize(h) : any_perpendicular(up0);
+        const double elev0 = std::clamp(std::asin(std::clamp(glm::dot(placed, up0), -1.0, 1.0)),
+                                        kPi / 180.0, kPi / 2);
+        const double lat0 = kPi / 2 - elev0;
+        k = north0 * std::cos(lat0) + up0 * std::sin(lat0);
+        s0 = glm::normalize(flat(up0, k));
+        east = glm::cross(k, s0);
+        angle = -kTau * (clock.time - clock.noon);
+    } else {  // a flat world: the sun's arc (path), turned on through the night
+        glm::dvec3 noon = placed;
+        if (glm::dot(noon, up0) < 0.01) noon = up0;
+        glm::dvec3 rising = glm::cross(up0, noon);
+        rising =
+            glm::dot(rising, rising) >= 1e-16 ? glm::normalize(rising) : any_perpendicular(up0);
+        noon = glm::normalize(flat(noon, rising));
+        k = glm::cross(rising, noon);
+        s0 = rising;
+        east = -noon;
+        angle = kTau * phase_of_time(clock.time, clock.daylight, clock.noon);
+    }
+    const auto turned = [&](const glm::dvec3& v) {  // (Rodrigues: v about k by angle)
+        return v * std::cos(angle) + glm::cross(k, v) * std::sin(angle) +
+               k * glm::dot(k, v) * (1.0 - std::cos(angle));
+    };
+    out.turn = glm::dmat3(turned({1, 0, 0}), turned({0, 1, 0}), turned({0, 0, 1}));
+    out.to_sun = turned(s0);
+    for (const Moon& m : sky.moons) {
+        if (out.moons.size() >= kMaxMoons) break;
+        const double theta = kTau * (m.phase + days / std::max(m.period, 1e-6));
+        const double tilt = m.tilt * kPi / 180.0;
+        const glm::dvec3 on_sky =
+            s0 * std::cos(theta) + (east * std::cos(tilt) + k * std::sin(tilt)) * std::sin(theta);
+        out.moons.push_back({glm::normalize(turned(on_sky)), 0.5 * (1.0 - std::cos(theta))});
+    }
+    return out;
+}
+
 double time_of_phase(double phase, double daylight, double noon) {
     const double d = std::clamp(daylight, 0.01, 0.99);
     phase = wrap01(phase);

@@ -10,6 +10,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include <glm/glm.hpp>
 
@@ -109,6 +110,16 @@ struct Stars {
     std::uint32_t seed = 0;
 };
 
+// A moon in the sky (midgard/sky.h; up to four): a round picture facing the camera, lit on the
+// sun's side (so it shows its phase), hiding the stars behind it.
+inline constexpr int kMaxSkyMoons = 4;
+struct SkyMoon {
+    glm::vec3 direction{0.0f, 1.0f, 0.0f};  // towards it (unit)
+    float radius = 0.0f;                    // radians: half its size across the sky
+    float brightness = 1.0f;
+    bool textured = false;  // its picture is in Environment::moon_textures (else a grey disc)
+};
+
 struct Environment {
     bool sky = false;  // false: the frame's clear colour is the whole sky, flat
     SkyColors sky_colors;
@@ -117,6 +128,14 @@ struct Environment {
     Falling falling;
     GroundCover ground;
     Stars stars;
+    // The night sky turning with the day (midgard/sunlight.h's sky_now): the sky's own
+    // directions to the world's (the stars are fixed on it), the sun on it (what lights the
+    // moons), the moons, and a material whose first four textures are their pictures, in order
+    // (0: none).
+    glm::mat3 sky_turn{1.0f};
+    glm::vec3 sky_sun{0.0f, 1.0f, 0.0f};
+    std::vector<SkyMoon> moons;
+    std::uint32_t moon_textures = 0;
     // Radians: how far below level the visible horizon is, from a camera above a curved world
     // (a planet's ground falls away). The sky's horizon, and the sun setting behind it, are there.
     float horizon_dip = 0.0f;

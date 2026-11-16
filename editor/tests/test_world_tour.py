@@ -133,6 +133,17 @@ def test_the_sounds_are_midgards_cc0_samples_in_the_projects_library(tour):
     assert any(e["name"] == "Bell" for e in sound_events.load_all(tour))
     script = (tour.root / "scripts" / "bell.py").read_text(encoding="utf-8")
     assert 'midgard.audio.play("Bell", at=entity)' in script
+    # The night sky's moons: two over the Planet, one over the Archipelago, Midgard's own
+    # moon picture on each (CC0), packed by the cook.
+    from midgard_editor import world_types
+    assert by_name["Moon"].licence == "CC0-1.0" and by_name["Moon"].author == "Midgard"
+    planet = world_types.recipe(tour, "wt_sample_temperate_planet")["sky"]
+    assert [m["name"] for m in planet["moons"]] == ["Luna", "Pip"]
+    assert planet["moons"][0]["image"].startswith("ui:")
+    sea = world_types.recipe(tour, "wt_sample_archipelago")["sky"]
+    assert [m["name"] for m in sea["moons"]] == ["Selene"]
+    assert {image for _who, image in world_types.used_moon_pictures(tour)} == {
+        planet["moons"][0]["image"]}
 
 
 @needs_engine

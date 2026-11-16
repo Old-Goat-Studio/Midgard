@@ -8,6 +8,7 @@
 #include <string>
 
 #include <RmlUi/Core.h>
+#include <glm/gtc/matrix_transform.hpp>
 
 #include "midgard/render/renderer.h"
 #include "midgard/ui/fonts.h"
@@ -753,4 +754,36 @@ TEST_CASE("the portal menu: rename this portal, choose another, or close it") {
     mine.cancel_rename();
     CHECK(mine.document()->GetElementById("el-change")->GetInnerRML().find("Change") !=
           std::string::npos);
+}
+
+TEST_CASE("the night sky draws a moon: lit on the sun's side, dark on the other") {
+    auto renderer = offscreen(256, 256);
+    if (!renderer) return;
+    render::Environment env;
+    env.sky = true;
+    env.sky_colors.zenith = env.sky_colors.horizon = env.sky_colors.horizon_away =
+        env.sky_colors.ground = glm::vec3(0.0f);
+    env.sky_colors.brightness = 1.0f;
+    env.sky_colors.sun_brightness = 0.0f;
+    env.sky_colors.glow_brightness = 0.0f;
+    render::SkyMoon moon;
+    moon.direction = glm::vec3(0.0f, 0.0f, -1.0f);  // straight ahead
+    moon.radius = glm::radians(10.0f);
+    env.moons.push_back(moon);
+    env.sky_sun = glm::vec3(1.0f, 0.0f, 0.0f);  // the sun off to the right: lit on the right
+    renderer->set_environment(env);
+    render::Camera camera;
+    camera.projection = glm::perspective(glm::radians(60.0f), 1.0f, 0.1f, 1000.0f);
+    camera.projection[1][1] *= -1.0f;
+    render::Light light;
+    light.intensity = 0.0f;
+    REQUIRE(renderer->render_frame(camera, light, {}, glm::vec4(0.0f, 0.0f, 0.0f, 1.0f)));
+    const std::vector<uint8_t> px = renderer->read_pixels();
+    const auto at = [&](int x, int y) {
+        const size_t i = (size_t(y) * 256 + size_t(x)) * 4;
+        return int(px[i]) + int(px[i + 1]) + int(px[i + 2]);
+    };
+    MESSAGE("left " << at(118, 128) << " middle-right " << at(138, 128) << " sky " << at(10, 10));
+    CHECK(at(140, 128) > at(116, 128) + 60);  // (its right half lit)
+    CHECK(at(140, 128) > at(10, 10) + 60);    // (brighter than the sky)
 }

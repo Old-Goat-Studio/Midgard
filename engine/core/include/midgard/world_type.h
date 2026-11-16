@@ -16,8 +16,10 @@
 //             "graph": {...},                      how the ground's height is made
 //                                                  (midgard/worldgen.h); none: the terrain
 //                                                  settings' hills, as in milestone 5.9
-//             "weather": {...}}                    its weather tables, fronts or controlled
+//             "weather": {...},                    its weather tables, fronts or controlled
 //                                                  weather (midgard/weather_sim.h); none: none
+//             "sky": {...}}                        its stars and moons (midgard/sky.h); none:
+//                                                  stars, no moons
 //   world    {"world_type": "wt_...", "version": 2, "seed": 7}    (no seed: the body's)
 //
 // A version a shipped game could use is never changed or dropped, so a world still generates
@@ -46,6 +48,7 @@ struct WorldRecipe {
     TerrainSettings terrain;
     std::string graph;    // JSON (midgard/worldgen.h's WorldGraph), or empty for none
     std::string weather;  // JSON (midgard/weather_sim.h's WeatherSettings), or empty for none
+    std::string sky;      // JSON (midgard/sky.h's SkySettings), or empty: stars, no moons
     bool operator==(const WorldRecipe&) const = default;
 };
 

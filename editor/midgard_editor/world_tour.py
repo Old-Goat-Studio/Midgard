@@ -830,7 +830,35 @@ class _Builder:
         self.screens()
         self.checklist()
         self.ground_textures()  # (6.0b)
+        self.moons()
         return p
+
+    def moons(self) -> None:
+        """The night sky's moons (the 16 November list): two over the Planet, one over the
+        Archipelago, Midgard's own moon picture on each."""
+        moon = self.library.get("Moon")
+        picture = ""
+        if moon is not None:
+            file = next((f for f in moon.folder.iterdir() if f.suffix.lower() == ".png"), None)
+            picture = menus.image_ref(self.p, file) if file is not None else ""
+        skies = {
+            "wt_sample_temperate_planet": [
+                {"name": "Luna", "size": 3.0, "period": 8.0, "tilt": 5.0, "phase": 0.5,
+                 "brightness": 1.0},
+                {"name": "Pip", "size": 1.2, "period": 3.0, "tilt": 15.0, "phase": 0.2,
+                 "brightness": 0.8}],
+            "wt_sample_archipelago": [
+                {"name": "Selene", "size": 4.0, "period": 12.0, "tilt": 8.0, "phase": 0.45,
+                 "brightness": 1.0}],
+        }
+        for sample_id, moons in skies.items():
+            recipe = world_types.recipe(self.p, sample_id)
+            if recipe is None:
+                continue
+            if picture:
+                moons = [{**m, "image": picture} for m in moons]
+            recipe["sky"] = {"stars": True, "star_brightness": 1.2, "moons": moons}
+            world_types.SaveRecipeCommand(self.p, sample_id, recipe).redo()
 
     def bell(self, hub: str) -> None:
         """6.1's exit: the tour's own action, its touch button, the bell that reads it, and the

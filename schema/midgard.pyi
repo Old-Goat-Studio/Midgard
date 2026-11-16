@@ -765,5 +765,12 @@ def sky() -> Vector:
     """The sky colour (r, g, b)."""
 
 
+def moons() -> list[dict[str, object]]:
+    """The night sky's moons (the world type's Sky tab), in order, each a dict: "name",
+    "direction" (towards it, a unit vector), "lit" (how much of its face is lit: 0 new .. 1
+    full) and "up" (above the horizon where the camera is). Empty without moons, or inside a
+    hollow world or a cylinder."""
+
+
 def set_sky(r: float, g: float, b: float) -> None:
     """Changes the sky colour."""

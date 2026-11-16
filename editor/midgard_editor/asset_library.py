@@ -928,6 +928,8 @@ SAMPLES = (
      ("sounds/music/caravan.ogg",), "desert_theme"),
     ("effects", "Bell", "A struck hand bell, ringing out over four seconds (Midgard's own, "
      "synthesised).", ("sounds/midgard/bell.wav",), "midgard_sounds"),
+    ("images", "Moon", "A full moon, see-through round it, for a world type's night sky "
+     "(Midgard's own, drawn by a program).", ("images/midgard/moon.png",)),
 )
 
 

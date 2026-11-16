@@ -332,6 +332,11 @@ def _cook_assets(project: Project, out: Path, warnings: list[str],
     # PNG or JPEG as they are (the game's UI reads them), at ui/<their path in the project>.
     used = [image for screen in menus.load_all(project) for image in
             menus.images_of(screen["screen"])] + menus.settings_images(menus.game_settings(project))
+    for who, image in world_types.used_moon_pictures(project):  # (the night sky's moons)
+        if menus.image_file(project, image) is None:
+            warnings.append(f"{who} has a moon picture '{image[len(menus.IMAGE_PREFIX):]}' that "
+                            "isn't in the project; the moon is a plain grey disc.")
+        used.append(image)
     for image in used:
         file = menus.image_file(project, image)
         if file is not None and file.suffix.lower() in menus.IMAGE_SUFFIXES:

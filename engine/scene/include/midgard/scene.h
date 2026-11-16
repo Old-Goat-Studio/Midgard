@@ -488,6 +488,13 @@ public:
     // The sun as seen from `origin` (its light model, midgard/sunlight.h): none when it doesn't
     // follow the clock (or there is no clock, or no sun).
     std::optional<LocalSun> local_sun(const glm::dvec3& origin) const;
+    // Days since the calendar's start (the game sets it with the clock): where the moons are.
+    double sky_days = 0.0;
+    // The world's night sky (its world type's "sky", midgard/sky.h; none: stars, no moons), and
+    // where its stars and moons are now (midgard/sunlight.h): none without a sun that follows
+    // the clock.
+    const SkySettings& sky_settings() const;
+    std::optional<SkyNow> sky_now() const;
 
     // The first camera (by entity id order), for the given aspect ratio: its origin is its world
     // position and its view only turns (camera-relative rendering, see render::Camera).

@@ -16,6 +16,7 @@
 #include "midgard/det.h"
 #include "midgard/footsteps.h"
 #include "midgard/gltf.h"
+#include "midgard/model.h"
 #include "midgard/survival.h"
 #include "midgard/terrain_collision.h"
 #include "midgard/world_map.h"
@@ -118,6 +119,7 @@ void Game::update_sun() {
     const double seconds = double(d.seconds_into_day) + (time_.precise() - double(time_.now()));
     const double daylight = daylight_on(c, d.year, d.day_of_year);
     scene_.solar_phase = solar_phase(seconds, double(c.seconds_per_day()), daylight, c.solar_noon);
+    scene_.sky_days = time_.precise() / double(std::max<std::int64_t>(c.seconds_per_day(), 1));
     // The rest of the clock for the world's light model (midgard/sunlight.h): the year starts at
     // the spring equinox; the tilt is the body's (or the middle of the calendar's range).
     scene_.sun_clock.daylight = daylight;
@@ -1405,6 +1407,9 @@ render::Environment Game::environment(const glm::dvec3& origin) const {
     // (Under the water, none: the camera is below its surface.)
     if (physics_ && physics_->world().water_depth(origin) > 0.0) env.falling.amount = 0.0f;
     env.ground = ground_cover_;
+    env.moon_textures = moon_material_;
+    for (size_t i = 0; i < env.moons.size() && i < kMaxMoons; ++i)
+        env.moons[i].textured = moon_textured_[i];
     if (in_space()) {  // (the stars, from the world's seed: milestone 5.16)
         env.stars.brightness = 1.0f;
         env.stars.density = 0.35f;
@@ -1613,6 +1618,34 @@ void Game::upload_meshes(render::Renderer& renderer) {
     // A missing texture is drawn without (the cook warned).
     materials_.upload(scene_, renderer, [this](const std::string& t) { return read_texture(t); });
     world_light_.upload(renderer);
+    upload_moons(renderer);
+}
+
+void Game::upload_moons(render::Renderer& renderer) {
+    const SkySettings& sky = scene_.sky_settings();
+    std::string names;
+    for (const Moon& m : sky.moons) names += m.image + '\n';
+    if (names == moon_pictures_) return;
+    moon_pictures_ = names;
+    moon_textured_ = {};
+    render::MaterialTextures set;
+    render::TextureId* slots[kMaxMoons] = {&set.base_color, &set.metallic_roughness, &set.normal,
+                                           &set.occlusion};
+    for (size_t i = 0; i < sky.moons.size() && i < kMaxMoons; ++i) {
+        const std::string& image = sky.moons[i].image;
+        if (image.empty()) continue;
+        try {
+            *slots[i] = renderer.upload_texture(load_image(read_texture(image), true));
+            moon_textured_[i] = true;
+        } catch (const std::exception& ex) {  // (drawn as a plain grey disc)
+            moon_problems_.push_back("moon '" + sky.moons[i].name + "''s picture '" + image +
+                                     "': " + ex.what());
+        }
+    }
+    moon_material_ =
+        std::any_of(moon_textured_.begin(), moon_textured_.end(), [](bool b) { return b; })
+            ? renderer.create_material(set)
+            : 0u;
 }
 
 std::vector<uint8_t> Game::read_texture(const std::string& asset) const {
@@ -1645,6 +1678,9 @@ std::vector<std::string> Game::upload_new_meshes(render::Renderer& renderer) {
     for (std::string& error : materials_.upload(
              scene_, renderer, [this](const std::string& t) { return read_texture(t); }))
         errors.push_back(std::move(error));
+    upload_moons(renderer);  // (a world type's moons changed under the editor)
+    errors.insert(errors.end(), moon_problems_.begin(), moon_problems_.end());
+    moon_problems_.clear();
     return errors;
 }
 

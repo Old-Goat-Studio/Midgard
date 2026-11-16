@@ -248,3 +248,92 @@ TEST_CASE("a body centred on the scene's origin still gives a sun everywhere (no
         }
     }
 }
+
+TEST_CASE("the night sky: settings read and checked") {
+    const midgard::SkySettings plain = midgard::sky_from_json(json::object());
+    CHECK(plain.stars);
+    CHECK(plain.moons.empty());
+    const midgard::SkySettings s = midgard::sky_from_json(json::parse(
+        R"({"stars": false, "star_brightness": 2, "moons": [
+             {"name": "Luna", "image": "ui:images/luna", "size": 3, "period": 10, "tilt": 5,
+              "phase": 0.25, "brightness": 1.5}, {"name": "Pip"}]})"));
+    CHECK_FALSE(s.stars);
+    REQUIRE(s.moons.size() == 2);
+    CHECK(s.moons[0].image == "ui:images/luna");
+    CHECK(s.moons[0].period == 10.0);
+    CHECK(s.moons[1].period == doctest::Approx(27.3));  // (the defaults)
+    CHECK(midgard::sky_problems(s).empty());
+    CHECK(midgard::sky_from_json(midgard::sky_to_json(s)) == s);
+    midgard::SkySettings bad = s;
+    bad.moons[0].size = 0.0;
+    bad.moons[1].image = "luna.png";
+    bad.moons.resize(5, s.moons[0]);
+    const auto problems = midgard::sky_problems(bad);
+    CHECK(problems.size() == 3);  // Luna's size, Pip's picture, and five moons
+    CHECK_THROWS_AS(midgard::sky_from_json(json::parse(R"({"moons": [{"period": "long"}]})")),
+                    std::runtime_error);
+}
+
+TEST_CASE("the night sky turns with the day; moons lag a little more each day, lit by the sun") {
+    midgard::SkySettings sky;
+    sky.moons.push_back({"Luna", "", 2.0, 10.0, 0.0, 0.5, 1.0});  // full on day 0, 10-day month
+    midgard::SunClock clock;
+    clock.time = 0.5;  // noon
+    const auto at = [&](double time, double days) {
+        clock.time = time;
+        return midgard::sky_now(sky, kPlanet, kPlaced, clock, days);
+    };
+    const midgard::SkyNow noon = at(0.5, 0.0);
+    REQUIRE(noon.shown);
+    // The sun on the turning sky is where local_sun puts it (Uniform, at the start).
+    const glm::dvec3 sun = midgard::local_sun(kPlanet, kPlaced, clock, glm::dvec3(0.0)).to_sun;
+    CHECK(glm::dot(noon.to_sun, sun) == doctest::Approx(1.0).epsilon(1e-9));
+    // Full moon: opposite the sun, all lit.
+    REQUIRE(noon.moons.size() == 1);
+    CHECK(glm::dot(noon.moons[0].to_moon, noon.to_sun) == doctest::Approx(-1.0).epsilon(1e-9));
+    CHECK(noon.moons[0].lit == doctest::Approx(1.0));
+    // Half a day on, the sky has turned half way round: the moon is overhead-ish where the sun
+    // was (a full moon at midnight, as on Earth).
+    const midgard::SkyNow midnight = at(1.0, 0.5);
+    const glm::dvec3 up0 = glm::normalize(-kPlanet.origin);
+    CHECK(glm::dot(midnight.moons[0].to_moon, up0) > 0.5);
+    // The turn is a rotation (the stars keep their shape).
+    const glm::dmat3 t = midnight.turn;
+    CHECK(glm::determinant(t) == doctest::Approx(1.0));
+    CHECK(glm::length(t * glm::dvec3(0.3, 0.4, 0.5)) == doctest::Approx(std::sqrt(0.5)));
+    // A quarter of its month on: a quarter moon (half lit), 90 degrees from the sun.
+    const midgard::SkyNow later = at(0.5, 2.5);
+    CHECK(later.moons[0].lit == doctest::Approx(0.5));
+    CHECK(glm::dot(later.moons[0].to_moon, later.to_sun) == doctest::Approx(0.0).epsilon(1e-9));
+    // New moon: with the sun, dark.
+    CHECK(at(0.5, 5.0).moons[0].lit == doctest::Approx(0.0));
+    // The same time of day a day later, the moon has slipped 36 degrees east of where it was
+    // against the sun (a 10-day month): so it rises later each day.
+    const auto apart = [](const glm::dvec3& a, const glm::dvec3& b) {
+        return std::acos(std::clamp(glm::dot(a, b), -1.0, 1.0));
+    };
+    const double a0 = apart(at(0.5, 0.0).moons[0].to_moon, noon.to_sun);
+    const midgard::SkyNow next = at(0.5, 1.0);
+    const double a1 = apart(next.moons[0].to_moon, next.to_sun);
+    CHECK(glm::degrees(a0 - a1) == doctest::Approx(36.0).epsilon(1e-6));
+}
+
+TEST_CASE("the night sky shows over planets and flat worlds, not inside a world") {
+    midgard::SkySettings sky;
+    sky.moons.push_back({});
+    midgard::SunClock clock;
+    CHECK(midgard::sky_now(sky, std::nullopt, kPlaced, clock, 0.0).shown);  // flat ground
+    const midgard::Body inside = midgard::body_from_json(json::parse(
+        R"({"id": "in", "shape": "sphere_inside", "radius": 1000, "origin": [0, 1000, 0]})"));
+    CHECK_FALSE(midgard::sky_now(sky, inside, kPlaced, clock, 0.0).shown);
+    // Flat: the sky turns along the sun's own arc; the moon at full stays opposite the sun.
+    sky.moons[0].phase = 0.5;
+    for (double time : {0.3, 0.5, 0.8}) {
+        clock.time = time;
+        const midgard::SkyNow now = midgard::sky_now(sky, std::nullopt, kPlaced, clock, 0.0);
+        const midgard::LocalSun sun =
+            midgard::local_sun(std::nullopt, kPlaced, clock, glm::dvec3(0.0));
+        CHECK(glm::dot(now.to_sun, sun.to_sun) == doctest::Approx(1.0).epsilon(1e-9));
+        CHECK(glm::dot(now.moons[0].to_moon, now.to_sun) == doctest::Approx(-1.0).epsilon(1e-9));
+    }
+}

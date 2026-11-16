@@ -55,9 +55,10 @@ float star_hash(vec3 p) {
     return fract((p.x + p.y) * p.z);
 }
 
-vec3 apply_stars(vec3 color, vec3 d) {
+vec3 apply_stars(vec3 color, vec3 d_world) {
     const float brightness = frame.stars.x;
     if (brightness <= 0.0) return color;
+    const vec3 d = mat3(frame.sky_unturn) * d_world;  // (on the turning sky)
     const vec3 a = abs(d);
     vec3 face;
     vec2 uv;

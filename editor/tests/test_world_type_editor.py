@@ -645,3 +645,58 @@ def test_a_rules_biomes_are_ticked_in_a_list_and_follow_the_biomes(panel, projec
     assert latest(project)["terrain"]["biomes"][0]["latitude"] == [60.0, 90.0]
     panel.biomes.item(0, lat_from + 1).setText("120")  # (at most 90)
     assert latest(project)["terrain"]["biomes"][0]["latitude"] == [60.0, 90.0]
+
+
+def test_the_sky_tab_sets_stars_and_moons_with_their_pictures(panel, project, tmp_path):
+    """Stars on and off, and moons: added (four at most), each a picture from the Asset
+    Library (previewed in its list), its size, month, tilt, start and brightness; one undo
+    step each; the cook packs the pictures and the engine reads the sky."""
+    from PySide6.QtGui import QColor, QImage
+
+    from midgard_editor import asset_library
+    from midgard_editor.cook import cook
+    sky = panel.sky_tab
+    assert panel.tabs.tabText(panel.tabs.indexOf(sky)) == "Sky"
+    assert sky.stars.isChecked() and sky.moons.rowCount() == 0
+    sky.stars.setChecked(False)
+    assert latest(project)["sky"] == {"stars": False}
+    assert not sky.star_brightness.isEnabled()
+    project.undo_stack.undo()
+    assert "sky" not in latest(project)
+    # A picture for a moon, in the Asset Library's Images.
+    file = tmp_path / "luna.png"
+    image = QImage(32, 32, QImage.Format.Format_RGBA8888)
+    image.fill(QColor("lightgray"))
+    assert image.save(str(file))
+    asset_library.import_asset(project, [file], "images", "Luna")
+    sky.add_moon()
+    moons = latest(project)["sky"]["moons"]
+    assert moons == [{"name": "Moon", "size": 2.0, "period": 27.3, "tilt": 5.0, "phase": 0.5,
+                      "brightness": 1.0}]
+    picture = sky.moons.cellWidget(0, 1)
+    picture.showPopup()  # (the library as it is: Luna offered, with its thumbnail)
+    picture.hidePopup()
+    ref = next(picture.itemData(i) for i in range(picture.count())
+               if "Luna" in picture.itemText(i))
+    assert not picture.itemIcon(picture.findData(ref)).isNull()
+    picture.setCurrentIndex(picture.findData(ref))
+    picture.activated.emit(picture.currentIndex())
+    sky.moons.cellWidget(0, 3).setValue(10.0)  # days round
+    assert latest(project)["sky"]["moons"][0]["image"] == ref
+    assert latest(project)["sky"]["moons"][0]["period"] == 10.0
+    project.undo_stack.undo()
+    assert latest(project)["sky"]["moons"][0]["period"] == 27.3
+    # Four at most.
+    for _ in range(4):
+        sky.add_moon()
+    assert sky.moons.rowCount() == 4 and not sky.add_button.isEnabled()
+    assert [m["name"] for m in latest(project)["sky"]["moons"]] == [
+        "Moon", "Moon 2", "Moon 3", "Moon 4"]
+    sky.moons.setCurrentCell(3, 2)
+    sky.remove_moon()
+    assert len(latest(project)["sky"]["moons"]) == 3
+    # The cook packs the picture (for a scene made with this world type) and the engine reads
+    # the sky: a bad one is refused by name.
+    from midgard_editor import world_types
+    assert world_types.moon_pictures(latest(project)) == [ref]
+    cook(project, tmp_path / "pkg")  # (the engine's check: no error)

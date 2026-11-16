@@ -40,6 +40,7 @@ add_library(midgard_core STATIC
     core/src/weather_sim.cpp
     core/src/survival.cpp
     core/src/stats.cpp
+    core/src/sky.cpp
     core/src/hud.cpp
     core/src/screen.cpp
     core/src/touch_layout.cpp

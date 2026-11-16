@@ -35,6 +35,7 @@
 #include <glm/glm.hpp>
 
 #include "midgard/body.h"
+#include "midgard/sky.h"
 
 namespace midgard {
 
@@ -72,5 +73,23 @@ double time_of_phase(double phase, double daylight, double noon);
 // world's shape (none: flat ground, +Y up).
 LocalSun local_sun(const std::optional<Body>& body, const glm::dvec3& placed, const SunClock& clock,
                    const glm::dvec3& p);
+
+// The night sky now (midgard/sky.h): how far the sky has turned, and where each moon is. The
+// stars and moons sit on a sky that turns with the day, about the planet's axis (a flat world:
+// about the axis of the sun's arc); the sun stands still on it, and each moon goes round it
+// once in its period, lagging east of the sun day by day, so it rises later each night.
+// `days` is the time since the calendar's start, in days.
+struct SkyNow {
+    bool shown = false;      // false: inside a hollow world or a cylinder (no sky to see)
+    glm::dmat3 turn{1.0};    // the sky's own directions to the world's
+    glm::dvec3 to_sun{0.0};  // the sun on that sky (unit): what lights the moons
+    struct MoonNow {
+        glm::dvec3 to_moon{0.0};  // unit
+        double lit = 0.0;         // how much of its face is lit: 0 new .. 1 full
+    };
+    std::vector<MoonNow> moons;  // the sky's, in order
+};
+SkyNow sky_now(const SkySettings& sky, const std::optional<Body>& body, const glm::dvec3& placed,
+               const SunClock& clock, double days);
 
 }  // namespace midgard

@@ -2,6 +2,7 @@
 #include "midgard/world_type.h"
 
 #include "midgard/hash.h"
+#include "midgard/sky.h"
 #include "midgard/weather_sim.h"
 #include "midgard/worldgen.h"
 
@@ -72,6 +73,10 @@ WorldRecipe recipe_from_json(const nlohmann::json& j) {
     text("calendar", r.calendar);
     if (j.contains("graph") && !j.at("graph").is_null()) r.graph = j.at("graph").dump();
     if (j.contains("weather") && !j.at("weather").is_null()) r.weather = j.at("weather").dump();
+    if (j.contains("sky") && !j.at("sky").is_null()) {
+        sky_from_json(j.at("sky"));  // (throws if it can't be read)
+        r.sky = j.at("sky").dump();
+    }
     if (j.contains("terrain")) {
         if (j.at("terrain").is_object() && j.at("terrain").contains("seed"))
             throw std::runtime_error("world type: the seed is the world's, not the recipe's");
@@ -93,6 +98,7 @@ nlohmann::json recipe_to_json(const WorldRecipe& r) {
     j["terrain"] = terrain_to_json(r.terrain);
     if (!r.graph.empty()) j["graph"] = nlohmann::json::parse(r.graph);
     if (!r.weather.empty()) j["weather"] = nlohmann::json::parse(r.weather);
+    if (!r.sky.empty()) j["sky"] = nlohmann::json::parse(r.sky);
     return j;
 }
 
@@ -114,6 +120,9 @@ std::vector<std::string> recipe_problems(const WorldRecipe& r) {
             out.push_back(std::string("world type's ") + e.what());
         }
     }
+    if (!r.sky.empty())
+        for (const std::string& p : sky_problems(sky_from_json(nlohmann::json::parse(r.sky))))
+            out.push_back("world type's sky: " + p);
     return out;
 }
 

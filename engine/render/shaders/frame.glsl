@@ -64,4 +64,11 @@ layout(set = 0, binding = 0) uniform Frame {
     // x y z: the camera's place modulo 4000 m (the slow variation's period); w: 1 on the
     // phone tier (a cheaper path: one scale, fewer projections).
     vec4 ground_macro;
+    // The night sky (render::Environment): the world's directions to the sky's own (the stars
+    // are fixed on it), the sun on that sky (lighting the moons), and up to four moons: xyz
+    // towards it, w the sine of its radius (0: none); x brightness, y 1 with a picture.
+    mat4 sky_unturn;
+    vec4 sky_sun;
+    vec4 moon_dir[4];
+    vec4 moon_look[4];
 } frame;

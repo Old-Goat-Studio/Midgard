@@ -2,6 +2,7 @@
 // A loaded game: package + game.pak + entry scene, with meshes uploaded to the renderer.
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <functional>
 #include <future>
@@ -617,6 +618,13 @@ private:
     std::unique_ptr<JobSystem> jobs_;
     std::unique_ptr<TerrainStreamer> terrain_;
     WorldLight world_light_;  // a curved cylinder's light rod or a hollow world's light sphere
+    // The moons' pictures (midgard/sky.h), on the GPU: a material holding them, in order, and
+    // which of the four have one; made again when the pictures named change.
+    void upload_moons(render::Renderer& renderer);
+    std::string moon_pictures_;  // (the names they were made from)
+    std::uint32_t moon_material_ = 0;
+    std::array<bool, kMaxMoons> moon_textured_{};
+    std::vector<std::string> moon_problems_;
     render::Renderer* terrain_renderer_ = nullptr;
     // The terrain's solid ground round the player (in physics_'s world).
     std::unique_ptr<TerrainCollision> ground_;

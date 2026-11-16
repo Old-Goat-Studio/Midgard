@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
 from .. import calendars, engine, environments, world_types
 from ..node_graph import GraphModel, NodeGraphView, NodeSpec, ZoomBar, edit
 from ..physics_dialogs import SHAPES, WALLS, origin
+from .sky_tab import SkyTab
 
 log = logging.getLogger(__name__)
 
@@ -424,6 +425,11 @@ class WorldTypePanel(QWidget):
         placements_layout.addLayout(row)
         self.tabs.addTab(placements, "Placements")
 
+        # The night sky: stars and moons (midgard/sky.h).
+        self.sky_tab = SkyTab()
+        self.sky_tab.changed.connect(self._sky_changed)
+        self.tabs.addTab(self.sky_tab, "Sky")
+
         # The recipe's other settings.
         recipe = QWidget()
         rform = QFormLayout(recipe)
@@ -603,6 +609,7 @@ class WorldTypePanel(QWidget):
         for rule in terrain.get("placements", []):
             self._rule_row(rule)
         self.placements.blockSignals(False)
+        self.sky_tab.set_sky(self.project, r.get("sky", {}))
         for key, box in self.shapes.items():
             box.setChecked(key in r.get("shapes", []))
         self.limit_size.setChecked("size" in r)
@@ -654,6 +661,14 @@ class WorldTypePanel(QWidget):
         self.recipe = copy.deepcopy(recipe)
         self.project.undo_stack.push(command)
         self._schedule()
+
+    def _sky_changed(self, sky: dict, label: str) -> None:
+        if self._loading:
+            return
+        recipe = {k: v for k, v in self.recipe.items() if k != "sky"}
+        if sky:
+            recipe["sky"] = sky
+        self.save(recipe, label)
 
     def _ground(self) -> dict:
         return dict(self.recipe.get("terrain", {}))

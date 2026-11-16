@@ -924,6 +924,40 @@ world. Drag the Calendar panel's **scrubber** to preview any time of day in the 
 Scripts can read and change the time, speed it up, stop it, skip ahead (sleeping in an inn),
 and react at dawn, dusk or each new day (section 19, *Time*).
 
+### The night sky: stars and moons
+
+At night, stars come out over planets and flat worlds. They turn slowly across the sky with the
+day, about the planet's axis, as real stars do, and fade at dawn. (Inside a hollow world or a
+cylinder there's no sky to see: the world itself is overhead.)
+
+A world type's **Sky** tab (in the **World Types** panel) sets them:
+
+- **Stars at night**: on or off. **Star brightness** and **How many stars** change them.
+- **Moons**: **Add Moon** adds a row (four at most); **Remove Moon** takes away the chosen one.
+  For each moon:
+  - **Name**.
+  - **Picture**: an image from the Asset Library's **Images** or **GUI** (each shown with a
+    small picture in the list; rest the pointer on one to see it bigger). Use a square picture
+    with the moon round in the middle and the corners see-through or black. **None** is a
+    plain grey disc. Midgard comes with one, **Moon** (in Images), free to use.
+  - **Size**: how big it looks, in degrees across the sky. (Our Moon is 0.5; 2 to 4 looks big
+    and dramatic.)
+  - **Days round**: how many days it takes to go round once, from new moon to new moon. Each
+    day it rises a little later.
+  - **Tilt**: how far its path is tilted, so it wanders north and south of the sun's path.
+  - **Starts**: where it is on the calendar's first day: 0 new, 0.25 first quarter, 0.5 full,
+    0.75 last quarter.
+  - **Brightness**: how bright its lit side is, and how much light it gives.
+
+A moon's lit side always faces the sun, so it goes through its phases by itself: full when it's
+opposite the sun (rising at sunset), a thin crescent near the sun, dark at new moon. Its dark
+side hides the stars behind it. By day a moon still shows, pale, as ours does.
+
+**Moonlight.** At night the brightest moon above the horizon lights the world a little, bluish,
+and casts soft shadows. A full moon gives the most light; a new moon none.
+
+Scripts can ask where the moons are with `midgard.moons()` (section 19).
+
 ### Weather
 
 Every project has a list of **weather types**:
@@ -1955,6 +1989,14 @@ Built-in actions: `move_x`, `move_y`, `look_x`, `look_y`, `zoom`, `jump`, `run`,
 | `.set_scale(n)` | Game seconds per real second (0 stops time). |
 | `.advance(days=, hours=, minutes=, seconds=)` | Skips ahead (sleeping). |
 | `.on("dawn", function)` | Calls your function at "hour", "day", "month", "season", "year", "dawn" or "dusk". |
+
+**The moons** (section 13, *The night sky*): `midgard.moons()` gives a list, one for each moon,
+each with `"name"`, `"direction"` (which way it is, from you), `"lit"` (0 new moon up to 1
+full) and `"up"` (True when it's above your horizon). For example, a werewolf that only comes
+out under a full moon:
+
+    def full_moon_tonight():
+        return any(m["lit"] > 0.95 and m["up"] for m in midgard.moons())
 
 ### Scenes: `midgard.rooms`
 
