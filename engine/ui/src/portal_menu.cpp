@@ -1,40 +1,81 @@
 // SPDX-License-Identifier: Apache-2.0
-// The portal menu: its screen (resources/portal.rml) and what the player chooses on it.
+// The portal menu: a screen (midgard/screen.h) laid out as the game or Midgard designed it, and
+// what the player does on it.
 #include "midgard/ui/portal_menu.h"
 
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/Elements/ElementFormControlInput.h>
 
 #include "midgard/ui/ui.h"
-#include "ui_portal_rml.h"  // generated: resources/portal.rml
 
 namespace midgard::ui {
 namespace {
 
-const std::string& portal_rml() {
-    static const std::string text = [] {
-        std::string out;
-        for (const char* piece : kUiPortalRml) out += piece;
-        return out;
-    }();
-    return text;
-}
-
 std::string encode(const std::string& text) {
     return Rml::StringUtilities::EncodeRml(text);
+}
+
+// The first element of a kind (bound as said, if one is: else any of the kind).
+const ScreenElement* part(const ScreenDef& screen, const std::string& kind,
+                          const std::string& binds = "") {
+    const ScreenElement* any = nullptr;
+    for (const ScreenElement& e : screen.elements) {
+        if (e.kind != kind) continue;
+        if (!binds.empty() && e.binds == binds) return &e;
+        if (!any) any = &e;
+    }
+    return binds == "portal:said" ? nullptr : any;  // (a text is only said on if bound)
 }
 
 }  // namespace
 
 struct PortalMenu::Impl : Rml::EventListener {
     Ui& ui;
+    ScreenDef screen;
     Rml::ElementDocument* document = nullptr;
     std::optional<Choice> chosen;
+    std::string name;  // as the game has it
+    bool editing = false;
+    std::string rename_text = "Rename";  // the Rename button's own text
 
     explicit Impl(Ui& u) : ui(u) {}
 
-    std::string field() const {
-        Rml::Element* name = document ? document->GetElementById("name") : nullptr;
-        return name ? name->GetAttribute<Rml::String>("value", "") : std::string();
+    Rml::Element* element(const ScreenElement* e) const {
+        return e && document ? document->GetElementById("el-" + e->id) : nullptr;
+    }
+    Rml::Element* field() const { return element(part(screen, "field", "portal:name")); }
+    const ScreenElement* rename_button() const {
+        for (const ScreenElement& e : screen.elements)
+            if (e.kind == "button" && e.action == "rename") return &e;
+        return nullptr;
+    }
+    void set_button_text(const std::string& text) {
+        if (Rml::Element* b = element(rename_button()))
+            (b->GetNumChildren() > 0 ? b->GetChild(0) : b)->SetInnerRML(encode(text));
+    }
+    std::string typed() const {
+        Rml::Element* f = field();
+        return f ? f->GetAttribute<Rml::String>("value", "") : std::string();
+    }
+
+    void start() {
+        Rml::Element* f = field();
+        if (!f || editing) return;
+        editing = true;
+        f->RemoveAttribute("disabled");
+        f->Focus();
+        if (auto* input = dynamic_cast<Rml::ElementFormControlInput*>(f))
+            input->SetSelectionRange(0, int(name.size()) + 64);  // (the whole name)
+        set_button_text("Save");
+    }
+    void finish(const std::string& shown) {
+        editing = false;
+        if (Rml::Element* f = field()) {
+            f->SetAttribute("value", shown);
+            f->SetAttribute("disabled", "");
+            f->Blur();
+        }
+        set_button_text(rename_text);
     }
 
     void ProcessEvent(Rml::Event& event) override {
@@ -43,47 +84,62 @@ struct PortalMenu::Impl : Rml::EventListener {
         if (type == "keydown") {
             const int key = event.GetParameter<int>("key_identifier", 0);
             if (key == Rml::Input::KI_ESCAPE) {
-                chosen = Choice{Choice::Kind::Close, {}};
-            } else if (key == Rml::Input::KI_RETURN && target && target->GetId() == "name") {
-                chosen = Choice{Choice::Kind::Rename, field()};
+                if (editing)
+                    finish(name);  // (given up: the name as it was)
+                else
+                    chosen = Choice{Choice::Kind::Close, {}};
+                event.StopPropagation();
+            } else if (key == Rml::Input::KI_RETURN && editing && target == field()) {
+                chosen = Choice{Choice::Kind::Rename, typed()};
             }
             return;
         }
         if (type != "click") return;
         for (Rml::Element* e = target; e; e = e->GetParentNode()) {
-            const std::string id = e->GetId();
-            if (id == "rename") {
-                chosen = Choice{Choice::Kind::Rename, field()};
-                return;
-            }
-            if (id == "close") {
-                chosen = Choice{Choice::Kind::Close, {}};
-                return;
-            }
             if (e->HasAttribute("data-portal")) {
                 chosen =
                     Choice{Choice::Kind::Travel, e->GetAttribute<Rml::String>("data-portal", "")};
                 return;
             }
+            const std::string id = e->GetId();
+            if (!id.starts_with("el-")) continue;
+            const ScreenElement* which = screen.find(id.substr(3));
+            if (!which || which->kind != "button") continue;
+            if (which->action == "rename") {
+                if (editing)
+                    chosen = Choice{Choice::Kind::Rename, typed()};  // Save
+                else
+                    start();
+            } else if (which->action == "close") {
+                chosen = Choice{Choice::Kind::Close, {}};
+            }
+            return;
         }
     }
 };
 
-PortalMenu::PortalMenu(Ui& ui, const std::string& name,
+PortalMenu::PortalMenu(Ui& ui, const ScreenDef& screen, const std::string& name,
                        const std::vector<Destination>& destinations)
     : impl_(std::make_unique<Impl>(ui)) {
     Impl& m = *impl_;
-    m.document = ui.open_text(portal_rml(), "midgard://portal.rml", true);
-    if (!m.document) throw UiError("Midgard's portal menu couldn't be read");
-    set_name(name);
-    std::string rows;
-    for (const Destination& d : destinations)
-        rows += "<button data-portal=\"" + encode(d.id) + "\">" + encode(d.name) +
-                (d.place.empty() ? std::string()
-                                 : " <span class=\"place\">(" + encode(d.place) + ")</span>") +
-                "</button>";
-    if (rows.empty()) rows = "<p id=\"none\">There are no other portals yet.</p>";
-    if (Rml::Element* list = m.document->GetElementById("list")) list->SetInnerRML(rows);
+    m.screen = screen;
+    m.name = name;
+    if (const ScreenElement* b = m.rename_button()) m.rename_text = b->text;
+    m.document = ui.open_text(screen_rml(screen), "midgard://screen/" + screen.id, true);
+    if (!m.document) throw UiError("The portal menu's screen couldn't be read");
+    m.finish(name);
+    // The other portals: a row each (the list's own sample rows replaced).
+    if (Rml::Element* list = m.element(part(screen, "list", "portal:destinations"))) {
+        std::string rows;
+        for (const Destination& d : destinations)
+            rows += "<button class=\"row\" data-portal=\"" + encode(d.id) + "\">" + encode(d.name) +
+                    (d.place.empty() ? std::string()
+                                     : " <span class=\"place\">(" + encode(d.place) + ")</span>") +
+                    "</button>";
+        if (rows.empty()) rows = "<p class=\"none\">There are no other portals yet.</p>";
+        list->SetInnerRML(rows);
+    }
+    say("");
     m.document->AddEventListener(Rml::EventId::Click, &m);
     m.document->AddEventListener(Rml::EventId::Keydown, &m);
 }
@@ -102,13 +158,25 @@ std::optional<PortalMenu::Choice> PortalMenu::take() {
 }
 
 void PortalMenu::say(const std::string& text) {
-    if (Rml::Element* said = impl_->document->GetElementById("said"))
+    if (Rml::Element* said = impl_->element(part(impl_->screen, "text", "portal:said")))
         said->SetInnerRML(encode(text));
 }
 
 void PortalMenu::set_name(const std::string& name) {
-    if (Rml::Element* field = impl_->document->GetElementById("name"))
-        field->SetAttribute("value", name);
+    impl_->name = name;
+    impl_->finish(name);
+}
+
+bool PortalMenu::editing() const {
+    return impl_->editing;
+}
+
+void PortalMenu::start_rename() {
+    impl_->start();
+}
+
+void PortalMenu::cancel_rename() {
+    if (impl_->editing) impl_->finish(impl_->name);
 }
 
 Rml::ElementDocument* PortalMenu::document() {

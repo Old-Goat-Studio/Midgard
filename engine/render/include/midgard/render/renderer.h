@@ -94,6 +94,8 @@ struct TerrainBiome {
     float moisture_min = 0.0f, moisture_max = 1.0f;
     glm::vec3 color{0.27f, 0.42f, 0.16f};      // sRGB, lush
     glm::vec3 dry_color{0.55f, 0.50f, 0.28f};  // sRGB, dry
+    // Degrees from the equator, north and south alike (planets and hollow worlds only).
+    float latitude_min = 0.0f, latitude_max = 90.0f;
 };
 // A ground layer's picture textures (milestone 6.0b; midgard/terrain.h's GroundTexture): its
 // slot (kGroundSlotGrass to kGroundSlotSnow, then each biome's lush and dry ground), how many
@@ -293,6 +295,10 @@ public:
 
     // The window has a new native surface (Android, on returning from the background).
     void recreate_surface();
+    // The picture waits for the display's refresh (the default: no tearing), or is shown as soon
+    // as it's drawn (off: faster, where the GPU allows; it may tear).
+    void set_vsync(bool on);
+    bool vsync() const;
 
     // Offscreen only: the last frame as tightly packed RGBA8, top row first.
     std::vector<uint8_t> read_pixels();

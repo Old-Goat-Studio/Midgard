@@ -286,13 +286,22 @@ void main() {
     // The world type's biomes, by temperature and moisture, blended across their edges.
     const float temperature = v_tangent.x + frame.terrain_climate.y;  // with the season
     const int biomes = int(frame.terrain_climate.x + 0.5);
+    // Degrees from the equator, on a planet or a hollow world (its +Y pole is north): biomes
+    // can keep to a band of it, north and south alike.
+    const int shape = int(frame.terrain_body.w + 0.5);
+    const bool round = shape == 2 || shape == 3;
+    const float latitude = round ? degrees(asin(clamp(abs(up.y), 0.0, 1.0))) : 0.0;
     if (biomes > 0) {
         Ground sum = Ground(vec3(0.0), vec3(0.0), 0.0, 0.0, 0.0, vec3(0.0), 0.0);
         float weight = 0.0;
         for (int i = 0; i < biomes; ++i) {
             const vec4 r = frame.biome_range[i];
-            const float w = in_range(v_tangent.x + detail * 0.8, r.x, r.y, 1.5) *
-                            in_range(moisture + detail * 0.03, r.z, r.w, 0.04);
+            const float w =
+                in_range(v_tangent.x + detail * 0.8, r.x, r.y, 1.5) *
+                in_range(moisture + detail * 0.03, r.z, r.w, 0.04) *
+                (round ? in_range(latitude + detail * 0.6, frame.biome_color[i].w,
+                                  frame.biome_dry[i].w, 1.0)
+                       : 1.0);
             if (w <= 0.0) continue;
             const Ground b =
                 mixg(layer(kBiomes + 2 * i + 1, frame.biome_dry[i].rgb, n),

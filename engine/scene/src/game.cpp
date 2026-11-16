@@ -927,6 +927,17 @@ void Game::reset_controls() {
     save_settings();
 }
 
+bool Game::vsync() const {
+    const auto it = profile_.other.find("vsync");
+    return it == profile_.other.end() || !it->is_boolean() || it->get<bool>();
+}
+
+void Game::set_vsync(bool on) {
+    if (vsync() == on) return;
+    profile_.other["vsync"] = on;
+    save_settings();
+}
+
 double Game::player_volume(const std::string& bus) const {
     const auto volumes = profile_.other.find("volumes");
     if (volumes == profile_.other.end() || !volumes->is_object()) return 1.0;
@@ -994,6 +1005,8 @@ void Game::update_screens() {
         for (const ScreenElement& e : s->elements) {
             if (e.binds.starts_with("volume:")) {
                 hud_.values[id + "/" + e.id] = player_volume(e.binds.substr(7));
+            } else if (e.binds == "video:vsync") {
+                hud_.values[id + "/" + e.id] = vsync() ? 1.0 : 0.0;
             } else if (const std::string k = id + "/" + e.id;
                        e.binds.empty() &&
                        (written_texts_.contains(k) || e.text.find('{') != std::string::npos)) {
@@ -1055,6 +1068,8 @@ void Game::ui_change(const std::string& screen_id, const std::string& element, d
     if (const ScreenDef* bound = screen(screen_id))
         if (const ScreenElement* b = bound->find(element); b && b->binds.starts_with("volume:"))
             set_player_volume(b->binds.substr(7), value);
+        else if (b && b->binds == "video:vsync")
+            set_vsync(value != 0.0);
     // An option chosen: the others in its group aren't.
     const ScreenDef* s = screen(screen_id);
     const ScreenElement* e = s ? s->find(element) : nullptr;

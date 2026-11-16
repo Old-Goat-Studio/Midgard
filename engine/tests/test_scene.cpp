@@ -5041,6 +5041,7 @@ TEST_CASE("screens: the title, pause, settings and game over do their jobs by th
              "action": {"do": "open", "screen": "scr_settings"}}]}'),
         ('scr_settings', 'Settings', 2, '{"role": "settings", "elements": [
             {"id": "music", "kind": "slider", "binds": "volume:music"},
+            {"id": "vsync", "kind": "check", "text": "VSync", "binds": "video:vsync"},
             {"id": "jump", "kind": "button", "text": "Jump", "binds": "key:jump"}]}'),
         ('scr_over', 'Game over', 3, '{"role": "game_over", "elements": [
             {"id": "again", "kind": "button", "action": {"do": "respawn"}}]}'))");
@@ -5070,6 +5071,13 @@ TEST_CASE("screens: the title, pause, settings and game over do their jobs by th
     CHECK(hud.values.at("scr_settings/music") == doctest::Approx(1.0));
     game.ui_change("scr_settings", "music", 0.25);
     CHECK(game.player_volume("music") == doctest::Approx(0.25));
+    // The VSync check shows it on (the player's, till they change it); unticked, it's off.
+    CHECK(game.vsync());
+    CHECK(hud.values.at("scr_settings/vsync") == 1.0);
+    game.ui_change("scr_settings", "vsync", 0.0);
+    CHECK_FALSE(game.vsync());
+    frame();
+    CHECK(hud.values.at("scr_settings/vsync") == 0.0);
     // The key button shows the key, waits for one when clicked, and keeps it.
     CHECK(hud.texts.at("scr_settings/jump") == "Jump: Space");
     game.ui_click("scr_settings", "jump");
@@ -5088,6 +5096,7 @@ TEST_CASE("screens: the title, pause, settings and game over do their jobs by th
     // The settings were kept in the profile.
     const midgard::PlayerProfile kept = midgard::PlayerProfile::load(profile);
     CHECK(kept.other.at("keys").at("jump") == "J");
+    CHECK(kept.other.at("vsync") == false);
     CHECK(kept.other.at("volumes").at("music") == doctest::Approx(0.25));
 
     // The player dies (health runs out): game over; respawn puts it back where it arrived,

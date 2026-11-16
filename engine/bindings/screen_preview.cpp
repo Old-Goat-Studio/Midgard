@@ -140,6 +140,10 @@ private:
 }  // namespace
 
 void bind_screen_preview(py::module_& m) {
+    m.def(
+        "default_portal_screen", [] { return std::string(default_portal_screen_json()); },
+        "Midgard's own portal menu, as a screen's JSON (the Menu editor's Portal menu "
+        "template).");
     py::class_<ScreenPreview>(m, "ScreenPreview",
                               "The Menu editor's canvas: a screen drawn as the game draws it.")
         .def(py::init<>())

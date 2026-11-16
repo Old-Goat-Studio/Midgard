@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // The portal menu (midgard/scene.h's Portal): shown when the player presses Use at a portal.
-// At the top, the portal's name in a text field with a Rename button (Enter renames too);
-// below, every other portal as a button ("Hub", and the world it's in), and Close. The mouse,
-// keys, a gamepad (B closes) and touch all work it, as every Midgard screen.
+// It is a screen (midgard/screen.h): the game's own with the "portal" role, made in the Menu
+// editor, or Midgard's (default_portal_screen). Its parts are found by what they are: the first
+// field is the portal's name, the first list the other portals (a button each), the button whose
+// action is "rename" renames it, those whose action is "close" close the menu, and a text bound
+// to "portal:said" says what happened.
+//
+// Renaming: the name is read-only until Rename is pressed; then the whole name is selected to
+// type over and Rename says Save. Save (or Enter) renames; Esc (or a gamepad's B) gives up,
+// putting the name back. Esc when not renaming closes the menu.
 //
 // It only says what the player chose (take()); the runtime asks the game to do it, after the
 // UI's events, so nothing closes the menu while it is handling one.
@@ -12,6 +18,8 @@
 #include <optional>
 #include <string>
 #include <vector>
+
+#include "midgard/screen.h"
 
 namespace Rml {
 class ElementDocument;
@@ -26,11 +34,12 @@ public:
     struct Destination {
         std::string id;     // the portal's entity id
         std::string name;   // its name
-        std::string place;  // where it is (its scene's name)
+        std::string place;  // where it is (its world's name; empty: not said)
     };
-    // Opens the menu (modal: it takes the input) for the portal named `name`, listing
-    // `destinations`. Throws UiError if its screen can't be read.
-    PortalMenu(Ui& ui, const std::string& name, const std::vector<Destination>& destinations);
+    // Opens the menu (modal: it takes the input) as `screen` lays it out, for the portal named
+    // `name`, listing `destinations`. Throws UiError if its screen can't be read.
+    PortalMenu(Ui& ui, const ScreenDef& screen, const std::string& name,
+               const std::vector<Destination>& destinations);
     ~PortalMenu();
     PortalMenu(const PortalMenu&) = delete;
     PortalMenu& operator=(const PortalMenu&) = delete;
@@ -41,10 +50,15 @@ public:
         std::string value;  // the new name, or the destination's id
     };
     std::optional<Choice> take();
-    // A line under the name ("Renamed."; "A name can't be empty.").
+    // A line on the menu ("Renamed."; "A name can't be empty.").
     void say(const std::string& text);
-    // The name shown, as the game now has it.
+    // The name shown, as the game now has it (and renaming over).
     void set_name(const std::string& name);
+    // The name is being edited (Rename pressed, not yet saved or given up).
+    bool editing() const;
+    // Renaming starts (as Rename does), or is given up (the name as it was; as Esc does).
+    void start_rename();
+    void cancel_rename();
     Rml::ElementDocument* document();
 
 private:

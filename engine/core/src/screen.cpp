@@ -39,8 +39,8 @@ std::string colour(const Rgba& c) {
 }  // namespace
 
 const std::vector<std::string>& screen_kinds() {
-    static const std::vector<std::string> kinds = {"panel", "text",   "button", "slider",
-                                                   "check", "option", "image"};
+    static const std::vector<std::string> kinds = {"panel",  "text",  "button", "slider", "check",
+                                                   "option", "image", "field",  "list"};
     return kinds;
 }
 
@@ -72,14 +72,14 @@ bool rebinds(const std::string& binds) {
 }
 
 const std::vector<std::string>& screen_actions() {
-    static const std::vector<std::string> actions = {"none",    "close", "open",          "quit",
-                                                     "respawn", "event", "reset_controls"};
+    static const std::vector<std::string> actions = {
+        "none", "close", "open", "quit", "respawn", "event", "reset_controls", "rename"};
     return actions;
 }
 
 const std::vector<std::string>& screen_roles() {
-    static const std::vector<std::string> roles = {"",      "splash",   "title",
-                                                   "pause", "settings", "game_over"};
+    static const std::vector<std::string> roles = {"",         "splash",    "title", "pause",
+                                                   "settings", "game_over", "portal"};
     return roles;
 }
 
@@ -138,7 +138,7 @@ ScreenDef screen_from_json(const std::string& id, const std::string& name,
     s.role = string(j, "role", "", who);
     if (!known(screen_roles(), s.role))
         throw ScreenError(who + ": no role '" + s.role +
-                          "' (splash, title, pause, settings or game_over)");
+                          "' (splash, title, pause, settings, game_over or portal)");
     s.stat = string(j, "stat", "health", who);
     s.modal = flag(j, "modal", true, who);
     s.pauses = flag(j, "pauses", false, who);
@@ -161,7 +161,8 @@ ScreenDef screen_from_json(const std::string& id, const std::string& name,
         el.kind = string(e, "kind", "text", in);
         if (!known(screen_kinds(), el.kind))
             throw ScreenError(in + ": no kind '" + el.kind +
-                              "' (panel, text, button, slider, check, option or image)");
+                              "' (panel, text, button, slider, check, option, image, field or "
+                              "list)");
         el.parent = string(e, "parent", "", in);
         if (!el.parent.empty() && !panels.contains(el.parent))
             throw ScreenError(in + ": its parent '" + el.parent + "' isn't a panel before it");
@@ -196,10 +197,18 @@ ScreenDef screen_from_json(const std::string& id, const std::string& name,
             const bool volume = el.binds.starts_with("volume:") && el.kind == "slider" &&
                                 known(screen_buses(), el.binds.substr(7));
             const bool key = el.kind == "button" && rebinds(el.binds);
-            if (!volume && !key)
+            // (a portal menu's parts: its name, its destinations, what it says)
+            const bool video = el.kind == "check" && el.binds == "video:vsync";
+            const bool portal = (el.kind == "field" && el.binds == "portal:name") ||
+                                (el.kind == "list" && el.binds == "portal:destinations") ||
+                                (el.kind == "text" && el.binds == "portal:said");
+            if (!volume && !key && !portal && !video)
                 throw ScreenError(in + ": it can't be bound to '" + el.binds +
                                   "' (a slider to volume:<bus>, a button to key:<action> or "
-                                  "pad:<action>, an axis's way to key:<action>:+ or :-)");
+                                  "pad:<action>, an axis's way to key:<action>:+ or :-; a "
+                                  "portal menu's field to portal:name, its list to "
+                                  "portal:destinations, a text to portal:said; a check to "
+                                  "video:vsync)");
         }
         el.group = string(e, "group", "", in);
         if (e.contains("style")) {
@@ -231,7 +240,8 @@ ScreenDef screen_from_json(const std::string& id, const std::string& name,
             el.action = string(a, "do", "none", in);
             if (!known(screen_actions(), el.action))
                 throw ScreenError(in + ": no action '" + el.action +
-                                  "' (none, close, open, quit, respawn or event)");
+                                  "' (none, close, open, quit, respawn, event, reset_controls or "
+                                  "rename)");
             el.target = string(a, "screen", "", in);
             if (el.action == "open" && el.target.empty())
                 throw ScreenError(in + ": it opens a screen but doesn't say which");
@@ -378,6 +388,20 @@ void write(const ScreenDef& screen, const std::string& parent, std::string& out,
                    num(e.max) + "\" step=\"" +
                    num(e.step > 0.0 ? e.step : (e.max - e.min) / 100.0) + "\" value=\"" +
                    num(std::clamp(e.value, e.min, e.max)) + "\" style=\"" + style + "\"/>\n";
+        } else if (e.kind == "field") {
+            // (a text box: read-only until something makes it editable, such as a portal
+            // menu's Rename)
+            out += indent + "<input type=\"text\" class=\"field\" id=\"" + id +
+                   "\" maxlength=\"40\" disabled=\"\" value=\"" + rml_escape(e.text) +
+                   "\" style=\"" + style + "\"/>\n";
+        } else if (e.kind == "list") {
+            // (rows the game fills, such as a portal menu's destinations: three to show its look
+            // until then, in the Menu editor)
+            out += indent + "<div id=\"" + id + "\" class=\"list\" style=\"" + style +
+                   " overflow-y: auto;\">";
+            for (const char* row : {"First place", "Second place", "Third place"})
+                out += "<button class=\"row\">" + std::string(row) + "</button>";
+            out += "</div>\n";
         } else if (e.kind == "check" || e.kind == "option") {
             // (the box is "el-<id>-box" inside it: the element's own id is the whole row's; an
             // option's box is a radio button, one of its group's)
@@ -457,6 +481,44 @@ std::string rules(const ScreenDef& screen) {
 
 }  // namespace
 
+const char* default_portal_screen_json() {
+    return R"({"role": "portal", "modal": true, "pauses": true, "music": false,
+  "background": [0.04, 0.05, 0.08, 0.7],
+  "elements": [
+    {"id": "panel", "kind": "panel", "anchor": "center", "x": 0, "y": 0, "w": 460, "h": 470,
+     "style": {"background": [0.086, 0.106, 0.157, 0.95], "border": [0.69, 0.48, 1.0, 1.0],
+               "border_width": 2, "radius": 8}},
+    {"id": "title", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16, "y": 12,
+     "w": 428, "h": 34, "text": "Portal",
+     "style": {"font_size": 24, "color": [0.85, 0.76, 1.0, 1.0]}},
+    {"id": "name_label", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16,
+     "y": 64, "w": 70, "h": 30, "text": "Name",
+     "style": {"font_size": 16, "color": [0.72, 0.77, 0.85, 1.0]}},
+    {"id": "name", "kind": "field", "parent": "panel", "anchor": "top_left", "x": 86, "y": 54,
+     "w": 248, "h": 40, "binds": "portal:name", "style": {"font_size": 16}},
+    {"id": "rename", "kind": "button", "parent": "panel", "anchor": "top_left", "x": 344,
+     "y": 54, "w": 100, "h": 40, "text": "Rename", "action": {"do": "rename"},
+     "style": {"font_size": 16}},
+    {"id": "said", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16, "y": 100,
+     "w": 428, "h": 22, "text": "", "binds": "portal:said",
+     "style": {"font_size": 14, "color": [0.62, 0.83, 0.62, 1.0]}},
+    {"id": "travel", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16, "y": 124,
+     "w": 428, "h": 26, "text": "Travel to",
+     "style": {"font_size": 17, "color": [1.0, 0.82, 0.48, 1.0]}},
+    {"id": "places", "kind": "list", "parent": "panel", "anchor": "top_left", "x": 16, "y": 154,
+     "w": 428, "h": 238, "binds": "portal:destinations",
+     "style": {"font_size": 16, "border": [0.23, 0.27, 0.38, 1.0], "border_width": 1}},
+    {"id": "close", "kind": "button", "parent": "panel", "anchor": "bottom", "x": 0, "y": -14,
+     "w": 428, "h": 48, "text": "Close", "action": {"do": "close"},
+     "style": {"font_size": 18}}]})";
+}
+
+const ScreenDef& default_portal_screen() {
+    static const ScreenDef screen =
+        screen_from_json("scr_portal", "Portal menu", default_portal_screen_json());
+    return screen;
+}
+
 std::string screen_rml(const ScreenDef& screen) {
     std::string out =
         "<rml>\n<head>\n    <title>" + rml_escape(screen.name) +
@@ -470,6 +532,9 @@ std::string screen_rml(const ScreenDef& screen) {
         "        .panel { background-color: #1c2230f0; border: 1dp #3a4660;"
         " border-radius: 8dp; }\n"
         "        .text { white-space: pre-wrap; }\n"
+        "        .field:disabled { opacity: 1; }\n"
+        "        .list { padding: 2dp; }\n"
+        "        .list .row { display: block; margin: 3dp; text-align: left; }\n"
         "        button.disabled { focus: none; tab-index: none; opacity: 0.6; }\n" +
         rules(screen) + "    </style>\n</head>\n<body>\n    <form id=\"frame\">\n";
     write(screen, "", out, "        ");

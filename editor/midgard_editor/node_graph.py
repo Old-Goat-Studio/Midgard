@@ -214,6 +214,12 @@ def edit(model: GraphModel, stack, label: str, change, moved: frozenset = None):
     return result
 
 
+def node_colour(canvas: QColor) -> QColor:
+    """A node's body: a shade lighter than the canvas it sits on, so it is easy to see."""
+    h, s, light, a = canvas.getHslF()
+    return QColor.fromHslF(max(h, 0.0), s, min(light + 0.1, 1.0), a)
+
+
 class NodeItem(QGraphicsItem):
     """A node: a titled box, its inputs down the left, its output at the top right."""
 
@@ -272,7 +278,7 @@ class NodeItem(QGraphicsItem):
         selected = self.isSelected()
         painter.setPen(QPen(pal.highlight().color() if selected else pal.mid().color(),
                             2.0 if selected else 1.0))
-        painter.setBrush(pal.base())
+        painter.setBrush(node_colour(self.view.canvas))  # (a shade lighter than the canvas)
         painter.drawRoundedRect(box, 5.0, 5.0)
         header = QRectF(0.0, 0.0, NODE_WIDTH, HEADER)
         tint = QColor(pal.highlight().color() if model.output == self.node_id
@@ -323,6 +329,11 @@ class NodeGraphView(QGraphicsView):
         self.setScene(QGraphicsScene(self))
         self.scene().setSceneRect(-5000, -5000, 10000, 10000)
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
+        # The canvas: the theme's, a little darker where the theme is pale, so the nodes on it
+        # (a shade lighter) stand out on any theme.
+        base = self.palette().base().color()
+        self.canvas = base.darker(112) if base.lightnessF() > 0.85 else QColor(base)
+        self.setBackgroundBrush(self.canvas)
         self.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.items_by_id: dict[str, NodeItem] = {}

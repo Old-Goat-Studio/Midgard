@@ -313,6 +313,10 @@ public:
     // The player's volume for a bus (0 to 1; the profile's, else 1), and setting it.
     double player_volume(const std::string& bus) const;
     void set_player_volume(const std::string& bus, double volume);
+    // VSync, as the player chose it (a Settings check bound to "video:vsync"; kept in their
+    // profile): on unless they turned it off.
+    bool vsync() const;
+    void set_vsync(bool on);
     // A packaged file's bytes by content id (a screen's picture). Throws AssetError if the
     // package hasn't it.
     std::vector<uint8_t> read_content(const std::string& id) const { return read_texture(id); }

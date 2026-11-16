@@ -232,12 +232,15 @@ class MenuEditor(QWidget):
         new_menu.addAction("Blank menu", lambda: self.new_screen())
         new_menu.addSeparator()
         for kind, label in (("splash", "Splash screen"), ("title", "Title screen"),
-                            ("pause", "Pause menu"),
-                            ("settings", "Settings"), ("game_over", "Game over")):
+                            ("pause", "Pause menu"), ("settings", "Settings"),
+                            ("sounds", "Sounds (volumes)"), ("game_over", "Game over"),
+                            ("portal", "Portal menu")):
             new_menu.addAction(label, lambda k=kind: self.new_from_template(k))
         self.new_button.setMenu(new_menu)
+        self.new_menu = new_menu
         self.new_button.setToolTip("A blank menu, or a ready-made title screen, pause menu, "
-                                   "settings or game over screen that works as it is")
+                                   "settings, sounds, game over screen or portal menu that "
+                                   "works as it is")
         self.duplicate_button = QPushButton("Duplicate")
         self.duplicate_button.clicked.connect(self.duplicate_screen)
         self.delete_button = QPushButton("Delete")
@@ -578,6 +581,10 @@ class MenuEditor(QWidget):
     def _fill_tree(self) -> None:
         s = self.chosen_screen()
         chosen = self.chosen_element_id()
+        # (the same screen again, after a change: the list stays where it was scrolled to)
+        same = s is not None and s["id"] == getattr(self, "_tree_screen", None)
+        scrolled = self.tree.verticalScrollBar().value() if same else 0
+        self._tree_screen = s["id"] if s is not None else None
         self.tree.blockSignals(True)
         self.tree.clear()
         if s is not None:
@@ -592,6 +599,7 @@ class MenuEditor(QWidget):
                     self.tree.setCurrentItem(item)
             self.tree.expandAll()
         self.tree.blockSignals(False)
+        self.tree.verticalScrollBar().setValue(scrolled)
         self._show()
 
     def choose_element(self, element: str) -> None:
@@ -626,17 +634,21 @@ class MenuEditor(QWidget):
             if s is not None and s["screen"].get("role") == "splash":
                 screen_rows |= {"seconds"}
             kind = e.get("kind", "text") if e else ""
+            screen_role = s["screen"].get("role", "") if s is not None else ""
             slots = [slot for slot, _label in menus.PICTURES.get(kind, [("image", "Image")])]
             element_rows = {"id", "kind", "parent", "anchor", "x", "y", "w", "h", *slots}
             if kind in ("button", "slider", "check", "option"):
                 element_rows |= {"enabled"}
-            if kind in ("button", "slider"):
+            if kind in ("button", "slider", "field", "list", "check") or (
+                    kind == "text" and screen_role == "portal"):
                 element_rows |= {"binds"}
             if kind == "option":
                 element_rows |= {"group", "ticked"}
-            if kind in ("text", "button", "check", "option"):
+            if kind in ("text", "button", "check", "option", "field"):
                 element_rows |= {"text", "font", "font_size", "align", "bold", "italic", "color"}
-            if kind in ("panel", "text", "button"):
+            if kind == "list":  # (its rows' look: the game's buttons, in its font and colour)
+                element_rows |= {"font", "font_size", "bold", "italic", "color"}
+            if kind in ("panel", "text", "button", "field", "list"):
                 element_rows |= {"fill", "border", "border_width", "radius"}
             if kind == "button":
                 element_rows |= {"action"}
@@ -708,6 +720,12 @@ class MenuEditor(QWidget):
                     from .. import input_actions
                     for binds, name, device in input_actions.rebind_slots(self.project):
                         self.binds.addItem(f"{device} for {name}", binds)
+                elif kind == "check":
+                    for binds, label in menus.CHECK_BINDS.items():
+                        self.binds.addItem(label, binds)
+                elif kind in menus.PORTAL_BINDS:  # (a portal menu's parts)
+                    binds, label = menus.PORTAL_BINDS[kind]
+                    self.binds.addItem(label, binds)
                 if e.get("binds") and self.binds.findData(e["binds"]) < 0:
                     self.binds.addItem(e["binds"], e["binds"])
                 self.binds.setCurrentIndex(max(0, self.binds.findData(e.get("binds", ""))))

@@ -95,8 +95,8 @@ struct FrameData {
     glm::vec4 terrain_body;
     glm::vec4 terrain_climate;
     glm::vec4 biome_range[kMaxTerrainBiomes];  // temperature min, max; moisture min, max
-    glm::vec4 biome_color[kMaxTerrainBiomes];  // linear rgb, lush
-    glm::vec4 biome_dry[kMaxTerrainBiomes];    // linear rgb, dry
+    glm::vec4 biome_color[kMaxTerrainBiomes];  // linear rgb, lush; w: latitude from
+    glm::vec4 biome_dry[kMaxTerrainBiomes];    // linear rgb, dry; w: latitude to
     glm::vec4 clouds;                          // x: cover, y: shade, zw: drift (metres)
     glm::vec4 fall;                            // kind, count, box size, time
     glm::vec4 fall_motion;    // xyz: motion less the camera's place, wrapped; w: streak seconds
@@ -208,8 +208,13 @@ struct Renderer::Impl {
         PFN_vkGetPhysicalDeviceSurfaceFormatsKHR vkGetPhysicalDeviceSurfaceFormatsKHR = nullptr;
         PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR vkGetPhysicalDeviceSurfaceCapabilitiesKHR =
             nullptr;
+        PFN_vkGetPhysicalDeviceSurfacePresentModesKHR vkGetPhysicalDeviceSurfacePresentModesKHR =
+            nullptr;
         PFN_vkDestroySurfaceKHR vkDestroySurfaceKHR = nullptr;
     } own;
+    // The picture waits for the display's refresh (no tearing; the frame rate at most the
+    // display's); off: shown as soon as it's drawn, where the GPU can (mailbox, else immediate).
+    bool vsync = true;
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     std::function<VkSurfaceKHR_T*(VkInstance_T*)> create_surface;
     VkPhysicalDevice gpu = VK_NULL_HANDLE;
@@ -447,6 +452,9 @@ struct Renderer::Impl {
         own.vkGetPhysicalDeviceSurfaceCapabilitiesKHR =
             reinterpret_cast<PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR>(
                 vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR"));
+        own.vkGetPhysicalDeviceSurfacePresentModesKHR =
+            reinterpret_cast<PFN_vkGetPhysicalDeviceSurfacePresentModesKHR>(
+                vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceSurfacePresentModesKHR"));
         own.vkDestroySurfaceKHR = reinterpret_cast<PFN_vkDestroySurfaceKHR>(
             vkGetInstanceProcAddr(instance, "vkDestroySurfaceKHR"));
         if (desc.validation) {
@@ -784,6 +792,18 @@ struct Renderer::Impl {
                                       ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
                                       : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
             info.presentMode = VK_PRESENT_MODE_FIFO_KHR;  // always supported; vsync
+            if (!vsync && own.vkGetPhysicalDeviceSurfacePresentModesKHR) {
+                uint32_t modes = 0;
+                own.vkGetPhysicalDeviceSurfacePresentModesKHR(gpu, surface, &modes, nullptr);
+                std::vector<VkPresentModeKHR> have(modes);
+                own.vkGetPhysicalDeviceSurfacePresentModesKHR(gpu, surface, &modes, have.data());
+                for (const VkPresentModeKHR want :
+                     {VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR})
+                    if (std::find(have.begin(), have.end(), want) != have.end()) {
+                        info.presentMode = want;
+                        break;
+                    }
+            }
             info.clipped = VK_TRUE;
             check(vkCreateSwapchainKHR(device, &info, nullptr, &swapchain),
                   "Creating the swapchain");
@@ -3351,8 +3371,9 @@ bool Renderer::render_frame(const Camera& camera, const Light& light,
             const TerrainBiome& b = t.biomes[size_t(i)];
             data.biome_range[i] =
                 glm::vec4(b.temperature_min, b.temperature_max, b.moisture_min, b.moisture_max);
-            data.biome_color[i] = glm::vec4(to_linear(b.color), 1.0f);
-            data.biome_dry[i] = glm::vec4(to_linear(b.dry_color), 1.0f);
+            // (their w: the band of latitude, from the equator)
+            data.biome_color[i] = glm::vec4(to_linear(b.color), b.latitude_min);
+            data.biome_dry[i] = glm::vec4(to_linear(b.dry_color), b.latitude_max);
         }
         for (int i = 0; i < kGroundSlots; ++i) {
             const auto& s = r.ground_slots[size_t(i)];
@@ -3519,6 +3540,16 @@ std::vector<uint8_t> Renderer::read_pixels() {
 
 void Renderer::recreate_surface() {
     if (!impl_->offscreen) impl_->recreate_surface();
+}
+
+void Renderer::set_vsync(bool on) {
+    if (impl_->vsync == on) return;
+    impl_->vsync = on;
+    if (!impl_->offscreen) impl_->recreate_target();  // (the swapchain made again)
+}
+
+bool Renderer::vsync() const {
+    return impl_->vsync;
 }
 
 uint32_t Renderer::width() const {

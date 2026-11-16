@@ -605,52 +605,96 @@ TEST_CASE("the portal menu: rename this portal, choose another, or close it") {
     if (!renderer) return;
     ui::Ui u(*renderer, sized(1280, 720));
     using Choice = ui::PortalMenu::Choice;
+    const midgard::ScreenDef& screen = midgard::default_portal_screen();
+    CHECK(screen.role == "portal");
     {
-        ui::PortalMenu menu(u, "Gate", {{"e2_hub", "Hub", "Main"}, {"e9_deep", "Deep <Cave>", ""}});
+        ui::PortalMenu menu(u, screen, "Gate",
+                            {{"e2_hub", "Hub", "Main"}, {"e9_deep", "Deep <Cave>", ""}});
         u.update(0.0);
         Rml::ElementDocument* doc = menu.document();
         REQUIRE(doc);
         CHECK(u.modal());  // (it takes the input: the mouse is the player's)
-        Rml::Element* name = doc->GetElementById("name");
+        Rml::Element* name = doc->GetElementById("el-name");
+        REQUIRE(name);
         CHECK(name->GetAttribute<Rml::String>("value", "") == "Gate");
-        Rml::ElementList buttons;
-        doc->GetElementById("list")->GetElementsByTagName(buttons, "button");
-        REQUIRE(buttons.size() == 2);
-        CHECK(buttons[0]->GetInnerRML().find("Hub") != std::string::npos);
-        CHECK(buttons[0]->GetInnerRML().find("Main") != std::string::npos);
-        CHECK(buttons[1]->GetInnerRML().find("Deep &lt;Cave&gt;") != std::string::npos);
+        CHECK(name->HasAttribute("disabled"));  // (read-only until Rename)
+        Rml::ElementList rows;
+        doc->GetElementById("el-places")->GetElementsByTagName(rows, "button");
+        REQUIRE(rows.size() == 2);  // (the screen's sample rows replaced)
+        CHECK(rows[0]->GetInnerRML().find("Hub") != std::string::npos);
+        CHECK(rows[0]->GetInnerRML().find("Main") != std::string::npos);
+        CHECK(rows[1]->GetInnerRML().find("Deep &lt;Cave&gt;") != std::string::npos);
         CHECK_FALSE(menu.take());
         // A destination: travel there.
-        click(u, buttons[1]);
+        click(u, rows[1]);
         u.update(0.1);
         auto chosen = menu.take();
         REQUIRE(chosen);
         CHECK(chosen->kind == Choice::Kind::Travel);
         CHECK(chosen->value == "e9_deep");
-        CHECK_FALSE(menu.take());  // (taken)
-        // Rename: what the field says now.
-        name->SetAttribute("value", "Front Gate");
-        click(u, doc->GetElementById("rename"));
+        // Rename: the name becomes editable and Rename says Save; Esc gives up (the name back,
+        // read-only again, the menu still open).
+        Rml::Element* rename = doc->GetElementById("el-rename");
+        click(u, rename);
         u.update(0.2);
+        CHECK(menu.editing());
+        CHECK_FALSE(name->HasAttribute("disabled"));
+        CHECK(rename->GetInnerRML().find("Save") != std::string::npos);
+        CHECK_FALSE(menu.take());
+        name->SetAttribute("value", "Typed but not kept");
+        CHECK(u.handle(named(T::KeyDown, "Escape")));
+        CHECK_FALSE(menu.editing());
+        CHECK(name->GetAttribute<Rml::String>("value", "") == "Gate");
+        CHECK(name->HasAttribute("disabled"));
+        CHECK(rename->GetInnerRML().find("Rename") != std::string::npos);
+        CHECK_FALSE(menu.take());  // (not closed)
+        // Rename, type, Save: the new name chosen; the game renames and shows it.
+        click(u, rename);
+        name->SetAttribute("value", "Front Gate");
+        click(u, rename);  // (now Save)
+        u.update(0.3);
         chosen = menu.take();
         REQUIRE(chosen);
         CHECK(chosen->kind == Choice::Kind::Rename);
         CHECK(chosen->value == "Front Gate");
+        menu.set_name("Front Gate");
         menu.say("Renamed.");
-        CHECK(doc->GetElementById("said")->GetInnerRML() == "Renamed.");
-        // Escape (and a gamepad's B): close.
+        CHECK_FALSE(menu.editing());
+        CHECK(doc->GetElementById("el-said")->GetInnerRML() == "Renamed.");
+        // Esc when not renaming (and a gamepad's B): close; and Close.
         CHECK(u.handle(named(T::KeyDown, "Escape")));
         chosen = menu.take();
         REQUIRE(chosen);
         CHECK(chosen->kind == Choice::Kind::Close);
-        click(u, doc->GetElementById("close"));
+        click(u, doc->GetElementById("el-close"));
         chosen = menu.take();
         REQUIRE(chosen);
         CHECK(chosen->kind == Choice::Kind::Close);
     }
     CHECK_FALSE(u.modal());  // (gone with the menu)
     // No other portals: it says so.
-    ui::PortalMenu alone(u, "Lonely", {});
+    ui::PortalMenu alone(u, screen, "Lonely", {});
     u.update(0.3);
-    CHECK(alone.document()->GetElementById("none"));
+    Rml::ElementList none;
+    alone.document()->GetElementsByClassName(none, "none");
+    CHECK(none.size() == 1);
+    // A game's own design (the Menu editor's): its parts found by what they are.
+    const midgard::ScreenDef own = midgard::screen_from_json("scr_mine", "Mine", R"({
+        "role": "portal", "elements": [
+          {"id": "who", "kind": "field", "binds": "portal:name", "x": 10, "y": 10},
+          {"id": "go", "kind": "list", "binds": "portal:destinations", "x": 10, "y": 60,
+           "w": 300, "h": 200},
+          {"id": "change", "kind": "button", "text": "Change", "action": {"do": "rename"},
+           "x": 120, "y": 10}]})");
+    ui::PortalMenu mine(u, own, "Gate", {{"e2_hub", "Hub", ""}});
+    u.update(0.4);
+    Rml::ElementList mine_rows;
+    mine.document()->GetElementById("el-go")->GetElementsByTagName(mine_rows, "button");
+    CHECK(mine_rows.size() == 1);
+    mine.start_rename();
+    CHECK(mine.document()->GetElementById("el-change")->GetInnerRML().find("Save") !=
+          std::string::npos);
+    mine.cancel_rename();
+    CHECK(mine.document()->GetElementById("el-change")->GetInnerRML().find("Change") !=
+          std::string::npos);
 }

@@ -96,6 +96,8 @@ MAP_BOX = (320, 160)  # the preview's map fits in this, in its world's proportio
 PROJECTIONS = {"top_down": "From above", "unrolled": "Unrolled",
                "equirectangular": "Latitude and longitude", "cube_faces": "Cube faces"}
 VIEW_SIZE = (320, 180)
+BIOME_COLUMNS = ["Name", "From °C", "To °C", "Moisture from", "to", "Colour", "Dry colour",
+                 "Latitude from", "to"]
 PLACEMENT_COLUMNS = ["Object", "Spacing", "Chance", "Slope from", "to", "Height from", "to",
                      "Biomes", "Size from", "to", "Lean", "Distance", "Sink %"]
 
@@ -240,6 +242,7 @@ class WorldTypePanel(QWidget):
         self._view_next: dict | None = None
         self._view_count = 0
         self.view_drawn.connect(self._view_ready)
+        self._biome_rows: list[int | None] = []  # the biome table's rows: which saved one each is
         self.project = None
         self.world_type: str | None = None
         self.recipe: dict[str, Any] = {}
@@ -328,11 +331,12 @@ class WorldTypePanel(QWidget):
             form.addRow(label, box)
             self.climate_fields[key] = box
         climate_layout.addLayout(form)
-        climate_layout.addWidget(QLabel("Biomes (up to 8): ground colours by temperature and "
-                                        "moisture; double-click a colour to choose it"))
-        self.biomes = QTableWidget(0, 7)
-        self.biomes.setHorizontalHeaderLabels(["Name", "From °C", "To °C", "Moisture from",
-                                               "to", "Colour", "Dry colour"])
+        climate_layout.addWidget(QLabel(
+            "Biomes (up to 8): ground colours by temperature and moisture (and, on a planet or "
+            "a hollow world, a band of latitude from the equator, north and south alike); "
+            "double-click a colour to choose it"))
+        self.biomes = QTableWidget(0, len(BIOME_COLUMNS))
+        self.biomes.setHorizontalHeaderLabels(BIOME_COLUMNS)
         self.biomes.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.biomes.itemChanged.connect(lambda _item: self._biomes_changed())
         self.biomes.cellDoubleClicked.connect(self._pick_colour)
@@ -391,8 +395,7 @@ class WorldTypePanel(QWidget):
         self.placements.setHorizontalHeaderLabels(PLACEMENT_COLUMNS)
         self.placements.itemChanged.connect(lambda _item: self._placements_changed())
         # (the object: chosen, not typed; double-click it to choose another)
-        self.placements.cellDoubleClicked.connect(
-            lambda r, c: self.choose_object(r) if c == 0 else None)
+        self.placements.cellDoubleClicked.connect(self._placement_double_clicked)
         placements_layout.addWidget(self.placements, 1)
         row = QHBoxLayout()
         # Add Rule and Choose Object: a menu dropping down from each (a model from the Asset
@@ -592,6 +595,7 @@ class WorldTypePanel(QWidget):
         self.biomes.setRowCount(0)
         for b in terrain.get("biomes", []):
             self._biome_row(b)
+        self._biome_rows = list(range(self.biomes.rowCount()))  # (each row: the biome it was)
         self.biomes.blockSignals(False)
         self._fill_ground_textures()
         self.placements.blockSignals(True)
@@ -782,22 +786,36 @@ class WorldTypePanel(QWidget):
             item.setBackground(QColor.fromRgbF(*rgb))
             item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self.biomes.setItem(row, col, item)
+        lat = b.get("latitude", [0, 90])
+        for col, value in ((7, lat[0]), (8, lat[1])):
+            item = QTableWidgetItem(str(value))
+            item.setToolTip("Degrees from the equator, north and south alike (0 to 90: "
+                            "everywhere); only planets and hollow worlds have latitudes")
+            self.biomes.setItem(row, col, item)
 
     def _biomes_changed(self) -> None:
         if self._loading:
             return
         biomes = []
         old = self._ground().get("biomes", [])
+        rows = self._biome_rows if len(self._biome_rows) == self.biomes.rowCount() else []
         try:
             for row in range(self.biomes.rowCount()):
-                cells = [self.biomes.item(row, c).text() for c in range(7)]
-                kept = {k: old[row][k] for k in ("texture", "dry_texture")
-                        if row < len(old) and k in old[row]}
-                biomes.append({**kept, "name": cells[0],
-                               "temperature": [float(cells[1]), float(cells[2])],
-                               "moisture": [float(cells[3]), float(cells[4])],
-                               "color": json.loads(cells[5]),
-                               "dry_color": json.loads(cells[6])})
+                cells = [self.biomes.item(row, c).text() for c in range(len(BIOME_COLUMNS))]
+                # (the biome this row was, for its textures and the rules that name it)
+                was = rows[row] if rows else row
+                kept = {k: old[was][k] for k in ("texture", "dry_texture")
+                        if was is not None and was < len(old) and k in old[was]}
+                biome = {**kept, "name": cells[0],
+                         "temperature": [float(cells[1]), float(cells[2])],
+                         "moisture": [float(cells[3]), float(cells[4])],
+                         "color": json.loads(cells[5]),
+                         "dry_color": json.loads(cells[6])}
+                latitude = [min(max(float(cells[7]), 0.0), 90.0),
+                            min(max(float(cells[8]), 0.0), 90.0)]
+                if latitude != [0.0, 90.0]:
+                    biome["latitude"] = latitude
+                biomes.append(biome)
         except (ValueError, AttributeError):
             return  # half typed: saved when it reads
         ground = self._ground()
@@ -805,8 +823,33 @@ class WorldTypePanel(QWidget):
             ground["biomes"] = biomes
         else:
             ground.pop("biomes", None)
+        # The placement rules follow: a biome renamed, by its new name; one removed, dropped
+        # (a rule left with none grows in every biome, as one that never named any).
+        renamed = {}
+        for row, b in enumerate(biomes):
+            was = rows[row] if rows else row
+            if was is not None and was < len(old) and old[was].get("name") != b["name"]:
+                renamed[old[was].get("name")] = b["name"]
+        names = {b["name"] for b in biomes}
+        rules = []
+        for rule in ground.get("placements", []):
+            if "biomes" in rule:
+                kept_names = [renamed.get(n, n) for n in rule["biomes"]]
+                kept_names = list(dict.fromkeys(n for n in kept_names if n in names))
+                rule = {k: v for k, v in rule.items() if k != "biomes"}
+                if kept_names:
+                    rule["biomes"] = kept_names
+            rules.append(rule)
+        if rules:
+            ground["placements"] = rules
+        self._biome_rows = list(range(len(biomes)))
         self.save({**self.recipe, "terrain": ground}, "Change the biomes")
         self._fill_ground_textures()
+        self.placements.blockSignals(True)
+        self.placements.setRowCount(0)
+        for rule in rules:
+            self._rule_row(rule)
+        self.placements.blockSignals(False)
 
     # ---- ground textures -----------------------------------------------------------------------
     def _ground_texture(self, key: tuple) -> dict | None:
@@ -992,6 +1035,7 @@ class WorldTypePanel(QWidget):
             return
         self.biomes.blockSignals(True)
         self._biome_row({"name": f"Biome {self.biomes.rowCount() + 1}"})
+        self._biome_rows.append(None)  # (a new one: no biome before it)
         self.biomes.blockSignals(False)
         self._biomes_changed()
 
@@ -1000,6 +1044,8 @@ class WorldTypePanel(QWidget):
         if row >= 0:
             self.biomes.blockSignals(True)
             self.biomes.removeRow(row)
+            if row < len(self._biome_rows):
+                del self._biome_rows[row]
             self.biomes.blockSignals(False)
             self._biomes_changed()
 
@@ -1033,6 +1079,65 @@ class WorldTypePanel(QWidget):
             self.placements.setItem(row, col, QTableWidgetItem(f"{value:g}" if isinstance(
                 value, float) else str(value)))
         self._show_object(row, rule.get("object", ""))
+        self._show_biomes(row, rule.get("biomes", []))
+
+    def _placement_double_clicked(self, row: int, col: int) -> None:
+        if col == 0:
+            self.choose_object(row)
+        elif col == PLACEMENT_COLUMNS.index("Biomes"):
+            self.choose_biomes(row)
+
+    def _show_biomes(self, row: int, names: list[str]) -> None:
+        """The rule's biomes by name (chosen with checkboxes, not typed)."""
+        item = QTableWidgetItem(", ".join(names) if names else "(every biome)")
+        item.setData(Qt.ItemDataRole.UserRole, list(names))
+        item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+        item.setToolTip("Double-click to choose the biomes these grow in")
+        was = self.placements.blockSignals(True)
+        self.placements.setItem(row, PLACEMENT_COLUMNS.index("Biomes"), item)
+        self.placements.blockSignals(was)
+
+    def biome_picker(self, chosen: list[str]):
+        """A list of the world type's biomes, each with a checkbox (those in `chosen` ticked)."""
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QListWidgetItem
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Biomes")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Grows in these biomes (none ticked: every biome):"))
+        dialog.list = QListWidget()
+        for b in self._ground().get("biomes", []):
+            item = QListWidgetItem(b.get("name", ""))
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if b.get("name") in chosen
+                               else Qt.CheckState.Unchecked)
+            dialog.list.addItem(item)
+        if not dialog.list.count():
+            layout.addWidget(QLabel("This world type has no biomes yet (Climate and Biomes)."))
+        layout.addWidget(dialog.list)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
+                                   QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+
+        def ticked() -> list[str]:
+            return [dialog.list.item(i).text() for i in range(dialog.list.count())
+                    if dialog.list.item(i).checkState() == Qt.CheckState.Checked]
+
+        dialog.ticked = ticked
+        return dialog
+
+    def choose_biomes(self, row: int) -> None:
+        if not 0 <= row < self.placements.rowCount():
+            return
+        item = self.placements.item(row, PLACEMENT_COLUMNS.index("Biomes"))
+        dialog = self.biome_picker(item.data(Qt.ItemDataRole.UserRole) or [])
+        if dialog.exec():
+            self.set_rule_biomes(row, dialog.ticked())
+
+    def set_rule_biomes(self, row: int, names: list[str]) -> None:
+        self._show_biomes(row, names)
+        self._placements_changed()
 
     def object_height(self, object_id: str) -> float:
         """How tall an object is (metres, at size 1, from the bottom of what it takes up to the
@@ -1076,7 +1181,8 @@ class WorldTypePanel(QWidget):
                     sink = min(max(num[12], 0.0), 100.0)
                     rule["sink"] = sink
                     rule["sink_depth"] = round(sink / 100.0 * self.object_height(cells[0]), 4)
-                biomes = [b.strip() for b in cells[7].split(",") if b.strip()]
+                biomes = list(self.placements.item(row, 7).data(Qt.ItemDataRole.UserRole)
+                              or [])
                 if biomes:
                     rule["biomes"] = biomes
                 rules.append(rule)

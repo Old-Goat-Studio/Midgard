@@ -95,6 +95,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -335,6 +336,7 @@ public:
     struct PortalMenuInfo {
         std::string name;
         std::vector<midgard::ui::PortalMenu::Destination> destinations;
+        midgard::ScreenDef screen;  // the game's own "portal" screen, else Midgard's
     };
     virtual std::optional<PortalMenuInfo> portal_menu() const { return std::nullopt; }
     virtual bool portal_rename(const std::string&) { return false; }  // false: not a name
@@ -361,6 +363,8 @@ public:
     virtual void set_input_device(const std::string&) {}
     // How the player left the window ("fullscreen", "windowed"), kept for the next time.
     virtual void set_window_mode(const std::string&) {}
+    // VSync as the player chose it (on unless they turned it off).
+    virtual bool vsync() const { return true; }
     // An Asset Library font's files (by its "ui:" folder): names and bytes.
     virtual std::vector<std::pair<std::string, std::vector<uint8_t>>> ui_fonts(
         const std::string& folder) const {
@@ -830,6 +834,8 @@ public:
         const std::string& here = game_.portal_open();
         if (here.empty()) return std::nullopt;
         PortalMenuInfo info;
+        const midgard::ScreenDef* own = game_.screen_for("portal");
+        info.screen = own ? *own : midgard::default_portal_screen();
         for (const midgard::Game::PortalPlace& p : game_.portals()) {
             if (p.id == here)
                 info.name = p.name;
@@ -866,6 +872,7 @@ public:
     bool take_controls_changed() override { return game_.take_controls_changed(); }
     void set_input_device(const std::string& device) override { game_.set_input_device(device); }
     void set_window_mode(const std::string& mode) override { game_.set_window_mode(mode); }
+    bool vsync() const override { return game_.vsync(); }
     std::vector<std::pair<std::string, std::vector<uint8_t>>> ui_fonts(
         const std::string& folder) const override {
         auto found = midgard::package_fonts(
@@ -1663,8 +1670,8 @@ int run_screenshot(const Options& opt, Source& source) {
             std::fprintf(stderr, "error: there is no portal '%s'\n", opt.show_portal->c_str());
             return 1;
         }
-        portal_menu =
-            std::make_unique<midgard::ui::PortalMenu>(*ui, info->name, info->destinations);
+        portal_menu = std::make_unique<midgard::ui::PortalMenu>(*ui, info->screen, info->name,
+                                                                info->destinations);
         ui->update(0.0);
         const auto problems = ui->check(portal_menu->document(), false);
         for (const auto& p : problems)
@@ -2083,6 +2090,7 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
         std::unique_ptr<midgard::ui::TouchControls> touch;
         std::unique_ptr<midgard::ui::PortalMenu> portal_menu;  // (after the UI: it goes first)
         std::string portal_shown;                              // the portal it is open at
+        std::set<std::string> portal_tried;  // (its screen's pictures and fonts, loaded once)
         open_gamepads();  // (those already plugged in: the game reads them alongside the keys)
         std::unique_ptr<midgard::ui::Screens> screens;  // the Menu editor's, as the game shows
         // The touch controls: on a phone without a controller, or asked for (with the mouse as
@@ -2250,6 +2258,12 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
                                         e.key.scancode == SDL_SCANCODE_AC_BACK)) ||
                                       (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
                                        e.gbutton.button == SDL_GAMEPAD_BUTTON_START);
+                // (Esc while a portal's name is being edited: the renaming given up, the menu
+                // left open)
+                if (menu_key && portal_menu && portal_menu->editing()) {
+                    portal_menu->cancel_rename();
+                    continue;
+                }
                 if (menu_key && source.close_map()) continue;
                 if (menu_key && screens && source.menu()) {
                     if (link) capture(false);
@@ -2418,8 +2432,17 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
                     portal_shown = open;
                     if (const auto info = source.portal_menu()) {
                         try {
+                            // (its pictures and fonts first, as any screen's)
+                            for (const std::string& image : midgard::screen_images(info->screen))
+                                if (portal_tried.insert(image).second)
+                                    ui->set_image_file(midgard::screen_image_name(image),
+                                                       source.ui_image(image));
+                            midgard::ui::load_fonts(
+                                *ui, info->screen,
+                                [&source](const std::string& f) { return source.ui_fonts(f); },
+                                portal_tried);
                             portal_menu = std::make_unique<midgard::ui::PortalMenu>(
-                                *ui, info->name, info->destinations);
+                                *ui, info->screen, info->name, info->destinations);
                         } catch (const std::exception& e) {
                             warn("%s\n", e.what());
                             source.portal_close();
@@ -2449,6 +2472,11 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
             if (is_modal != was_modal) {
                 capture(!is_modal && !link);
                 was_modal = is_modal;
+            }
+            // VSync as the player has it (a Settings check: the swapchain made again).
+            if (source.vsync() != renderer.vsync()) {
+                renderer.set_vsync(source.vsync());
+                std::printf("VSync: %s\n", source.vsync() ? "on" : "off");
             }
             // The game's crosshair picture and menu pointer (the Project Page's), loaded
             // when they change.

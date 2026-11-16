@@ -122,9 +122,12 @@ struct Biome {
     std::string name;
     double temperature_min = -100.0, temperature_max = 100.0;  // degrees Celsius
     double moisture_min = 0.0, moisture_max = 1.0;             // 0 dry to 1 lush
-    glm::vec3 color{0.27f, 0.42f, 0.16f};                      // sRGB, lush
-    glm::vec3 dry_color{0.55f, 0.50f, 0.28f};                  // sRGB, dry
-    GroundTexture texture, dry_texture;                        // (6.0b) lush and dry
+    // On a planet or a hollow world: the band of latitude it lies in, in degrees from the
+    // equator, north and south alike (60 to 90: both polar caps); elsewhere it has no effect.
+    double latitude_min = 0.0, latitude_max = 90.0;
+    glm::vec3 color{0.27f, 0.42f, 0.16f};      // sRGB, lush
+    glm::vec3 dry_color{0.55f, 0.50f, 0.28f};  // sRGB, dry
+    GroundTexture texture, dry_texture;        // (6.0b) lush and dry
     bool operator==(const Biome&) const = default;
 };
 
@@ -328,6 +331,8 @@ public:
     // The biome at a point: x moisture (0 dry to 1 lush), y fine detail (-1 to 1), z painted
     // ground (-1 sand to 1 rock), with the paint stamps.
     glm::vec4 biome_at(int face, double u, double v) const;
+    // Degrees from the equator (north or south alike) on a planet or a hollow world; else 0.
+    double latitude_at(int face, double u, double v) const;
     // The temperature (degrees Celsius, before the seasons) at a point `height` metres up, from
     // the climate; 0 without one.
     double temperature_at(int face, double u, double v, double height) const;

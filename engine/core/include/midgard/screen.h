@@ -7,7 +7,10 @@
 //                          loads, before anything else), "title" (shown when the game
 //                          starts), "pause" (the menu action opens it, and goes back from
 //                          it), "settings", "game_over" (shown when "stat" runs out: the
-//                          player died), or "" (only as scripts and buttons show it)
+//                          player died), "portal" (the menu Use opens at a portal, in place
+//                          of Midgard's own: its field is the portal's name, its list the
+//                          other portals, a "rename" button renames it), or "" (only as
+//                          scripts and buttons show it)
 //    "stat": "health",     a game_over screen's stat
 //    "modal": true,        takes the player's input and frees the mouse while shown
 //    "pauses": false,      the game stands still while it is shown
@@ -46,15 +49,20 @@
 //                                  where it arrived, its stats refilled), or event (scripts)
 //    "binds": "volume:music",      a slider: a bus's volume (master, music, effects, voice,
 //                                  ambience, interface), the player's setting
+//    "binds": "video:vsync",       a check: VSync (the player's setting: ticked, the picture
+//                                  waits for the display's refresh)
 //    "binds": "key:jump",          a button: the key for an action; clicked, the next key
 //                                  pressed becomes it (the player's setting)
 //    "min": 0, "max": 1, "step": 0.1, "value": 0.5}    a slider; a check's "value" is true/false
 //
 // Kinds: panel (a box that holds others), text, button, slider, check (a box to tick with its
-// text), option (one choice of a group, with its text), image (a picture alone: a logo). Lengths
-// are in dp, so a screen is the same size to the eye on every display, inside the safe area (clear
-// of a phone's notch). Scripts show and hide screens and hear their buttons (midgard.ui.show,
-// on_click); the runtime draws them with RmlUi (screen_rml).
+// text), option (one choice of a group, with its text), image (a picture alone: a logo), field
+// (a text box, read-only until made editable: a portal's name), list (rows of buttons the game
+// fills: a portal menu's destinations).
+// Action "rename": a portal menu's Rename button (it becomes Save while the name is edited).
+// Lengths are in dp, so a screen is the same size to the eye on every display, inside the safe area
+// (clear of a phone's notch). Scripts show and hide screens and hear their buttons
+// (midgard.ui.show, on_click); the runtime draws them with RmlUi (screen_rml).
 #pragma once
 
 #include <array>
@@ -116,7 +124,7 @@ struct ScreenDef {
 
 // The names the format knows.
 const std::vector<std::string>& screen_kinds();  // panel, text, button, slider, check, option,
-                                                 // image
+                                                 // image, field, list
 // The pictures a kind has for its states (besides its "image"): a button's hover, pressed and
 // disabled; a check's and an option's unchecked and checked; a slider's track and pointer.
 const std::vector<std::string>& screen_image_states(const std::string& kind);
@@ -145,6 +153,13 @@ std::string screen_image_name(const std::string& content);
 // name each is loaded under in the UI (Ui::add_font).
 std::vector<std::string> screen_fonts(const ScreenDef& screen);
 std::string screen_font_family(const std::string& font);
+
+// Midgard's own portal menu (a "portal" screen: the game shows it at a portal unless the game
+// has one of its own): a title, the portal's name with Rename, a line it says things on
+// (binds "portal:said"), the other portals, and Close.
+const ScreenDef& default_portal_screen();
+// Its JSON, as the Menu editor's Portal menu template starts.
+const char* default_portal_screen_json();
 
 // Text as RML shows it (<, >, & and quotes escaped).
 std::string rml_escape(const std::string& text);

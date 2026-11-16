@@ -7,10 +7,11 @@ the ground's cost and what the cook says."""
 import json
 
 import pytest
-from PySide6.QtCore import QPointF
+from PySide6.QtCore import QPointF, Qt
 
 from midgard_editor import engine, world_types
 from midgard_editor.docks.world_type_editor import (
+    BIOME_COLUMNS,
     MAP_BOX,
     PLACEMENT_COLUMNS,
     SPECS,
@@ -600,3 +601,47 @@ def test_a_rule_sets_its_objects_into_the_ground_by_a_share_of_their_height(pane
         problems = m.recipe_problems(json.dumps(latest(project)), json.dumps(
             {"id": "a", "shape": "bounded_area", "width": 2000, "length": 2000, "seed": 1}))
         assert not any("ground" in p for p in problems), problems
+
+
+def test_a_rules_biomes_are_ticked_in_a_list_and_follow_the_biomes(panel, project):
+    """A rule's biomes: chosen with checkboxes from the world type's biomes; a biome renamed,
+    its rules follow; one removed, it leaves their lists. A biome's latitude band is saved."""
+    panel.has_climate.setChecked(True)
+    panel.add_biome()
+    panel.add_biome()
+    panel.add_biome()
+    for row, name in enumerate(["Forest", "Marsh", "Heath"]):
+        panel.biomes.item(row, 0).setText(name)
+    assert [b["name"] for b in latest(project)["terrain"]["biomes"]] == ["Forest", "Marsh",
+                                                                          "Heath"]
+    panel.add_rule("obj_tree")
+    biomes_col = PLACEMENT_COLUMNS.index("Biomes")
+    assert panel.placements.item(0, biomes_col).text() == "(every biome)"
+    dialog = panel.biome_picker([])
+    assert [dialog.list.item(i).text() for i in range(dialog.list.count())] == [
+        "Forest", "Marsh", "Heath"]
+    dialog.list.item(0).setCheckState(Qt.CheckState.Checked)
+    dialog.list.item(1).setCheckState(Qt.CheckState.Checked)
+    assert dialog.ticked() == ["Forest", "Marsh"]
+    panel.set_rule_biomes(0, dialog.ticked())
+    assert latest(project)["terrain"]["placements"][0]["biomes"] == ["Forest", "Marsh"]
+    assert panel.placements.item(0, biomes_col).text() == "Forest, Marsh"
+    # Renamed: the rule follows.
+    panel.biomes.item(1, 0).setText("Bog")
+    assert latest(project)["terrain"]["placements"][0]["biomes"] == ["Forest", "Bog"]
+    # Removed: it leaves the rule (and the table shows so).
+    panel.biomes.setCurrentCell(0, 0)
+    panel.remove_biome()
+    assert [b["name"] for b in latest(project)["terrain"]["biomes"]] == ["Bog", "Heath"]
+    assert latest(project)["terrain"]["placements"][0]["biomes"] == ["Bog"]
+    assert panel.placements.item(0, biomes_col).text() == "Bog"
+    panel.biomes.setCurrentCell(0, 0)
+    panel.remove_biome()
+    assert "biomes" not in latest(project)["terrain"]["placements"][0]  # (every biome again)
+    # A band of latitude, north and south alike (none: everywhere).
+    lat_from = BIOME_COLUMNS.index("Latitude from")
+    assert "latitude" not in latest(project)["terrain"]["biomes"][0]
+    panel.biomes.item(0, lat_from).setText("60")
+    assert latest(project)["terrain"]["biomes"][0]["latitude"] == [60.0, 90.0]
+    panel.biomes.item(0, lat_from + 1).setText("120")  # (at most 90)
+    assert latest(project)["terrain"]["biomes"][0]["latitude"] == [60.0, 90.0]

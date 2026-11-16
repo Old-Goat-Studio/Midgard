@@ -183,7 +183,8 @@ render::TerrainLook TerrainStreamer::look() const {
     }
     for (const Biome& b : t.biomes)
         out.biomes.push_back({float(b.temperature_min), float(b.temperature_max),
-                              float(b.moisture_min), float(b.moisture_max), b.color, b.dry_color});
+                              float(b.moisture_min), float(b.moisture_max), b.color, b.dry_color,
+                              float(b.latitude_min), float(b.latitude_max)});
     // The layers' picture textures (6.0b), their maps in a material's order.
     const auto add = [&](int slot, const GroundTexture& g) {
         if (g.textures().empty()) return;  // (none, or all switched off)

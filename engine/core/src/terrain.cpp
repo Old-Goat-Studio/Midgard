@@ -248,6 +248,7 @@ TerrainSettings terrain_from_json(const nlohmann::json& j) {
             };
             range("temperature", biome.temperature_min, biome.temperature_max);
             range("moisture", biome.moisture_min, biome.moisture_max);
+            range("latitude", biome.latitude_min, biome.latitude_max);
             const auto colour = [&](const char* key, glm::vec3& into) {
                 if (!b.contains(key)) return;
                 const nlohmann::json& r = b.at(key);
@@ -363,6 +364,8 @@ nlohmann::json terrain_to_json(const TerrainSettings& t) {
                                  {"moisture", {b.moisture_min, b.moisture_max}},
                                  {"color", {b.color.r, b.color.g, b.color.b}},
                                  {"dry_color", {b.dry_color.r, b.dry_color.g, b.dry_color.b}}};
+            if (b.latitude_min != 0.0 || b.latitude_max != 90.0)  // (none: everywhere)
+                biome["latitude"] = {b.latitude_min, b.latitude_max};
             if (!b.texture.empty()) biome["texture"] = ground_texture_to_json(b.texture);
             if (!b.dry_texture.empty())
                 biome["dry_texture"] = ground_texture_to_json(b.dry_texture);
@@ -492,6 +495,8 @@ std::vector<std::string> terrain_problems(const TerrainSettings& t) {
             out.push_back(who + "its temperatures run from lowest to highest");
         if (!(b.moisture_min <= b.moisture_max && b.moisture_min >= 0.0 && b.moisture_max <= 1.0))
             out.push_back(who + "its moisture runs from lowest to highest, within 0 to 1");
+        if (!(b.latitude_min <= b.latitude_max && b.latitude_min >= 0.0 && b.latitude_max <= 90.0))
+            out.push_back(who + "its latitudes run from lowest to highest, within 0 to 90");
         for (const glm::vec3 c : {b.color, b.dry_color})
             if (!(c.r >= 0 && c.r <= 1 && c.g >= 0 && c.g <= 1 && c.b >= 0 && c.b <= 1)) {
                 out.push_back(who + "colours are 0 to 1");
@@ -1060,14 +1065,16 @@ double Terrain::v_at(const ChunkKey& k, int j) const {
     return double(std::int64_t(k.y) * kChunkQuads + j) / double(points_v(k.level));
 }
 
+double Terrain::latitude_at(int face, double u, double v) const {
+    if (!sphere(body_.shape.kind())) return 0.0;
+    const glm::dvec3 d = cube_direction(face, u, v);
+    return std::abs(det::atan2(d.y, det::sqrt(d.x * d.x + d.z * d.z))) * 57.29577951308232;
+}
+
 double Terrain::temperature_at(int face, double u, double v, double height) const {
     if (!settings_.climate) return 0.0;
     const Climate& c = *settings_.climate;
-    double latitude = 0.0;  // degrees
-    if (sphere(body_.shape.kind())) {
-        const glm::dvec3 d = cube_direction(face, u, v);
-        latitude = std::abs(det::atan2(d.y, det::sqrt(d.x * d.x + d.z * d.z))) * 57.29577951308232;
-    }
+    const double latitude = latitude_at(face, u, v);  // degrees
     const glm::dvec3 q = noise_position(face, u, v);
     const double noise = double(det::fbm(seed_ ^ det::tag("temperature"), q.x / 3000.0,
                                          q.y / 3000.0, q.z / 3000.0, 3)) /
@@ -1080,8 +1087,11 @@ int Terrain::biome_index(int face, double u, double v, double height) const {
     if (settings_.biomes.empty()) return -1;
     const double t = temperature_at(face, u, v, height);
     const double m = biome_at(face, u, v).x;
+    const bool round = sphere(body_.shape.kind());
+    const double latitude = round ? latitude_at(face, u, v) : 0.0;
     for (size_t i = 0; i < settings_.biomes.size(); ++i) {
         const Biome& b = settings_.biomes[i];
+        if (round && (latitude < b.latitude_min || latitude > b.latitude_max)) continue;
         if (t >= b.temperature_min && t <= b.temperature_max && m >= b.moisture_min &&
             m <= b.moisture_max)
             return int(i);

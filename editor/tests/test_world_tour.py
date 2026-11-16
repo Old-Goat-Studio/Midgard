@@ -258,9 +258,12 @@ def test_the_exit_the_tour_opens_at_its_title_scores_dies_and_respawns(tmp_path)
     if not about.runtime_candidates():
         pytest.skip("the runtime isn't built here")
     tour = world_tour.make_world_tour(tmp_path / "exit")
-    roles = {s["screen"].get("role"): s["id"] for s in menus.load_all(tour)}
+    roles = {s["screen"]["role"]: s["id"] for s in menus.load_all(tour)
+             if s["screen"].get("role")}
     assert roles == {"splash": "scr_splash", "title": "scr_title", "settings": "scr_settings",
-                     "pause": "scr_pause", "game_over": "scr_game_over", None: "scr_controls"}
+                     "pause": "scr_pause", "game_over": "scr_game_over"}
+    others = {s["id"] for s in menus.load_all(tour) if not s["screen"].get("role")}
+    assert {"scr_controls", "scr_sounds"} <= others  # (Settings' Controls and Sounds)
     assert menus.problems(tour) == []
     title = menus.load(tour, "scr_title")["screen"]
     assert {e["id"]: e.get("text") for e in title["elements"]}["play"] == "New game"

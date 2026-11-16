@@ -975,6 +975,48 @@ TEST_CASE("placing objects by biome, and on a planet") {
     CHECK(on_planet > 0);
 }
 
+TEST_CASE("a biome can keep to a band of latitude on a planet, north and south alike") {
+    // Polar caps from 60 degrees, temperate land up to them; on a planet and on flat ground.
+    const auto settings = [] {
+        return midgard::terrain_from_json(json::parse(R"({
+            "climate": {"temperature": 15, "variation": 0, "latitude_cooling": 0},
+            "biomes": [{"name": "Polar", "latitude": [60, 90]},
+                       {"name": "Temperate", "latitude": [0, 60]}]})"));
+    };
+    const midgard::TerrainSettings s = settings();
+    REQUIRE(s.biomes.size() == 2);
+    CHECK(s.biomes[0].latitude_min == 60.0);
+    CHECK(s.biomes[0].latitude_max == 90.0);
+    CHECK(midgard::terrain_to_json(s)["biomes"][0]["latitude"] == json::array({60.0, 90.0}));
+    CHECK_FALSE(midgard::terrain_to_json(midgard::terrain_from_json(
+        json::parse(R"({"biomes": [{"name": "Any"}]})")))["biomes"][0]
+                    .contains("latitude"));  // (none: everywhere, as before)
+    const midgard::Terrain planet(
+        midgard::body_from_json(
+            json::parse(R"({"id": "p", "shape": "sphere_outside", "radius": 3000, "seed": 11})")),
+        s);
+    // The +Y face's middle is the north pole; -Y's the south; a side face's middle the equator.
+    CHECK(planet.latitude_at(2, 0.5, 0.5) == doctest::Approx(90.0));
+    CHECK(planet.biome_index(2, 0.5, 0.5, 10.0) == 0);  // north: polar
+    CHECK(planet.biome_index(3, 0.5, 0.5, 10.0) == 0);  // south: polar too
+    CHECK(planet.latitude_at(0, 0.5, 0.5) == doctest::Approx(0.0));
+    CHECK(planet.biome_index(0, 0.5, 0.5, 10.0) == 1);  // the equator: temperate
+    // Flat ground has no latitude: the band doesn't apply (the first biome that suits).
+    const midgard::Terrain flat(
+        midgard::body_from_json(json::parse(
+            R"({"id": "a", "shape": "bounded_area", "width": 3000, "length": 2000, "seed": 7})")),
+        s);
+    CHECK(flat.biome_index(0, 0.5, 0.5, 10.0) == 0);
+    // The cook refuses a band outside 0 to 90, or the wrong way round.
+    midgard::TerrainSettings wrong = s;
+    wrong.biomes[0].latitude_min = 70.0;
+    wrong.biomes[0].latitude_max = 50.0;
+    CHECK_FALSE(midgard::terrain_problems(wrong).empty());
+    wrong.biomes[0].latitude_min = 0.0;
+    wrong.biomes[0].latitude_max = 95.0;
+    CHECK_FALSE(midgard::terrain_problems(wrong).empty());
+}
+
 TEST_CASE("ground layers and biomes take texture sets: every map, a tile, read and written") {
     const nlohmann::json j = nlohmann::json::parse(R"({
         "ground": {

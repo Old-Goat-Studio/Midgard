@@ -28,7 +28,8 @@ from .input_actions import SLOT_PATTERN
 from .project import Project
 
 KINDS = {"panel": "Panel", "text": "Text", "button": "Button", "slider": "Slider",
-         "check": "Check box", "option": "Option button", "image": "Picture"}
+         "check": "Check box", "option": "Option button", "image": "Picture",
+         "field": "Text box", "list": "List"}
 # The pictures each kind has: its "image", then those for its states ("images"), with the
 # names the Menu editor gives them. A state left empty falls back (the engine's screen.h).
 PICTURES: dict[str, list[tuple[str, str]]] = {
@@ -47,14 +48,52 @@ ANCHORS = {"top_left": "Top left", "top": "Top", "top_right": "Top right", "left
            "bottom": "Bottom", "bottom_right": "Bottom right", "fill": "Fill (stretch)"}
 ACTIONS = {"none": "Nothing", "close": "Close this screen", "open": "Open a screen…",
            "quit": "Quit the game", "respawn": "Respawn the player", "event": "Tell scripts only",
-           "reset_controls": "Reset the controls (the game's own again)"}
+           "reset_controls": "Reset the controls (the game's own again)",
+           "rename": "Rename (a portal menu's name; it says Save while editing)"}
 # What the game uses a screen for by itself (engine/core/include/midgard/screen.h).
 ROLES = {"": "Only when shown", "splash": "Splash screen (while the game loads)",
          "title": "Title screen (when the game starts)",
          "pause": "Pause menu (Esc, Start, a phone's Back)", "settings": "Settings",
-         "game_over": "Game over (when a stat runs out)"}
+         "game_over": "Game over (when a stat runs out)",
+         "portal": "Portal menu (Use at a portal)"}
+# What a portal menu's parts show (midgard/screen.h): its name, the other portals, a message.
+PORTAL_BINDS = {"field": ("portal:name", "The portal's name"),
+                "list": ("portal:destinations", "The other portals (a button each)"),
+                "text": ("portal:said", "What the menu says (\"Renamed.\")")}
 BUSES = {"master": "Volume (everything)", "music": "Music volume", "effects": "Effects volume",
-         "voice": "Voices volume", "ambience": "Ambience volume", "interface": "Menu sounds volume"}
+         "voice": "Dialogue (voices) volume", "ambience": "Ambience volume",
+         "interface": "Menu sounds volume"}
+# The player's settings a check can stand for (midgard/screen.h).
+CHECK_BINDS = {"video:vsync": "VSync (the picture waits for the display)"}
+
+
+def _volume_rows(rows: list[tuple[str, str, str]], top: float) -> list[dict]:
+    """A row each: the volume's name beside its slider (a finger's height), from `top`."""
+    out = []
+    for i, (eid, label, binds) in enumerate(rows):
+        y = top + 50 * i
+        out.append({"id": f"{eid}_label", "kind": "text", "parent": "panel",
+                    "anchor": "top_left", "x": 16, "y": y + 10, "w": 96, "h": 24,
+                    "text": label, "style": {"font_size": 16}})
+        out.append({"id": eid, "kind": "slider", "parent": "panel", "anchor": "top_left",
+                    "x": 112, "y": y, "w": 212, "h": 44, "binds": binds})
+    return out
+
+
+def _settings_rows() -> list[dict]:
+    """The Settings screen's rows (it fits a phone held either way: 340 by 330 dp): the main
+    volume and the music's, VSync, then Sounds (the other volumes), Controls and Back."""
+    return [*_volume_rows([("volume", "Volume", "volume:master"),
+                           ("music", "Music", "volume:music")], 56),
+            {"id": "vsync", "kind": "check", "parent": "panel", "anchor": "top_left", "x": 16,
+             "y": 156, "w": 308, "h": 44, "text": "VSync (wait for the display)", "value": True,
+             "binds": "video:vsync", "style": {"font_size": 16}},
+            {**_button("sounds", "Sounds", -66, {"do": "open", "screen": "{sounds}"}),
+             "anchor": "bottom", "x": -82, "w": 152, "h": 46},
+            {**_button("controls", "Controls", -66, {"do": "open", "screen": "{controls}"}),
+             "anchor": "bottom", "x": 82, "w": 152, "h": 46},
+            {**_button("back", "Back", -12, {"do": "close"}), "anchor": "bottom", "w": 316,
+             "h": 46}]
 
 
 def _button(eid: str, text: str, y: float, action: dict, **more) -> dict:
@@ -101,20 +140,18 @@ TEMPLATES: dict[str, tuple[str, dict]] = {
                      _button("quit", "Quit", 232, {"do": "quit"})]}),
     "settings": ("Settings", {
         "role": "settings", "modal": True, "pauses": True, "background": [0.0, 0.0, 0.0, 0.55],
-        "elements": [
-            # (it fits a phone held sideways: about 330 dp tall)
-            _panel(324), {**_title("Settings"), "y": 12, "h": 44},
-            {"id": "volume_label", "kind": "text", "parent": "panel", "anchor": "top", "x": 0,
-             "y": 62, "w": 280, "h": 22, "text": "Volume", "style": {"font_size": 16}},
-            {"id": "volume", "kind": "slider", "parent": "panel", "anchor": "top", "x": 0,
-             "y": 84, "w": 280, "h": 44, "binds": "volume:master"},
-            {"id": "music_label", "kind": "text", "parent": "panel", "anchor": "top", "x": 0,
-             "y": 134, "w": 280, "h": 22, "text": "Music", "style": {"font_size": 16}},
-            {"id": "music", "kind": "slider", "parent": "panel", "anchor": "top", "x": 0,
-             "y": 156, "w": 280, "h": 44, "binds": "volume:music"},
-            {**_button("controls", "Controls", 210, {"do": "open", "screen": "{controls}"}),
-             "h": 48},
-            {**_button("back", "Back", -12, {"do": "close"}), "anchor": "bottom", "h": 48}]}),
+        "elements": [{**_panel(326), "w": 340}, {**_title("Settings"), "y": 10, "h": 40,
+                                                 "w": 300},
+                     *_settings_rows()]}),
+    # (the volumes Settings has no room for: its Sounds button opens it)
+    "sounds": ("Sounds", {
+        "modal": True, "pauses": True, "background": [0.0, 0.0, 0.0, 0.55],
+        "elements": [{**_panel(268), "w": 340}, {**_title("Sounds"), "y": 10, "h": 40, "w": 300},
+                     *_volume_rows([("effects", "Effects", "volume:effects"),
+                                    ("dialogue", "Dialogue", "volume:voice"),
+                                    ("ambience", "Ambience", "volume:ambience")], 56),
+                     {**_button("back", "Back", -12, {"do": "close"}), "anchor": "bottom",
+                      "w": 316, "h": 46}]}),
     # (6.1 step 4) Its rows are the game's own controls, made when it is (controls_screen).
     "controls": ("Controls", {
         "modal": True, "pauses": True, "background": [0.0, 0.0, 0.0, 0.6], "elements": []}),
@@ -124,7 +161,27 @@ TEMPLATES: dict[str, tuple[str, dict]] = {
         "elements": [_panel(260), _title("You died", [1.0, 0.45, 0.4, 1.0]),
                      _button("again", "Try again", 100, {"do": "respawn"}),
                      _button("quit", "Quit", 168, {"do": "quit"})]}),
+    # Midgard's own portal menu (the engine's), to restyle: the game shows it at a portal.
+    "portal": ("Portal menu", {}),
 }
+
+
+def _portal_template() -> dict[str, Any]:
+    """The engine's own portal menu (midgard/screen.h's default_portal_screen), else a plain
+    one (no engine module)."""
+    from . import engine
+    m = engine.module()
+    if m is not None and hasattr(m, "default_portal_screen"):
+        return json.loads(m.default_portal_screen())
+    return {"role": "portal", "modal": True, "pauses": True, "music": False,
+            "background": [0.04, 0.05, 0.08, 0.7], "elements": [
+                _panel(470), _title("Portal"),
+                {"id": "name", "kind": "field", "parent": "panel", "anchor": "top", "x": 0,
+                 "y": 80, "w": 260, "h": 40, "binds": "portal:name"},
+                {**_button("rename", "Rename", 80, {"do": "rename"}), "x": 150, "w": 100},
+                {"id": "places", "kind": "list", "parent": "panel", "anchor": "top", "x": 0,
+                 "y": 140, "w": 420, "h": 240, "binds": "portal:destinations"},
+                {**_button("close", "Close", -14, {"do": "close"}), "anchor": "bottom"}]}
 
 
 def from_template(project: Project, kind: str) -> list[dict[str, Any]]:
@@ -136,6 +193,8 @@ def from_template(project: Project, kind: str) -> list[dict[str, Any]]:
 
     def add(which: str) -> dict:
         name, screen = TEMPLATES[which]
+        if which == "portal":
+            screen = _portal_template()
         names = {s["name"].lower() for s in screens}
         unique, n = name, 2
         while unique.lower() in names:
@@ -149,6 +208,7 @@ def from_template(project: Project, kind: str) -> list[dict[str, Any]]:
 
     settings = next((s for s in screens if s["screen"].get("role") == "settings"), None)
     controls = next((s for s in screens if is_controls(s["screen"])), None)
+    sounds = next((s for s in screens if is_sounds(s["screen"])), None)
     needs_settings = kind in ("title", "pause") and settings is None
     made = add(kind)
     if kind == "controls":
@@ -158,15 +218,24 @@ def from_template(project: Project, kind: str) -> list[dict[str, Any]]:
     if (kind == "settings" or needs_settings) and controls is None:
         controls = add("controls")
         controls["screen"]["elements"] = controls_elements(project)
+    if (kind == "settings" or needs_settings) and sounds is None:
+        sounds = add("sounds")
     for s in (made, settings):
         for e in (s or {}).get("screen", {}).get("elements", []):
             target = e.get("action", {}).get("screen")
-            if target in ("{settings}", "{controls}"):
-                found = settings if target == "{settings}" else controls
+            if target in ("{settings}", "{controls}", "{sounds}"):
+                found = {"{settings}": settings, "{controls}": controls,
+                         "{sounds}": sounds}[target]
                 e["action"]["screen"] = found["id"] if found else ""
                 if not found:
                     e["action"] = {"do": "none"}
     return screens  # (the made screen first, then the settings and controls it brought)
+
+
+def is_sounds(screen: dict[str, Any]) -> bool:
+    """A screen of the volumes Settings has no room for (the effects', and the rest)."""
+    return any(isinstance(e, dict) and e.get("binds") == "volume:effects"
+               for e in screen.get("elements", []))
 
 
 def is_controls(screen: dict[str, Any]) -> bool:
@@ -244,6 +313,10 @@ NEW_ELEMENT = {
     "option": {"kind": "option", "anchor": "center", "x": 0, "y": 0, "w": 260, "h": 44,
                "text": "Option", "group": "options", "value": False},
     "image": {"kind": "image", "anchor": "center", "x": 0, "y": 0, "w": 128, "h": 128},
+    "field": {"kind": "field", "anchor": "center", "x": 0, "y": 0, "w": 260, "h": 40,
+              "binds": "portal:name"},
+    "list": {"kind": "list", "anchor": "center", "x": 0, "y": 0, "w": 360, "h": 220,
+             "binds": "portal:destinations"},
 }
 # A new screen: a menu in a panel, a title and one button that closes it.
 NEW_SCREEN = {"modal": True, "pauses": False, "background": [0.0, 0.0, 0.0, 0.5],
@@ -509,6 +582,9 @@ def problems_of(screen: Any, screen_ids: set[str] | None = None) -> list[str]:
     found = []
     if screen.get("role", "") not in ROLES:
         found.append(f"it has an unknown role '{screen.get('role')}'")
+    if screen.get("role") == "portal" and not any(
+            isinstance(e, dict) and e.get("kind") == "list" for e in screen.get("elements", [])):
+        found.append("it's a portal menu without a List: the player can't choose where to go")
     for key in ("modal", "pauses"):
         if key in screen and not isinstance(screen[key], bool):
             found.append(f"'{key}' isn't true or false")
@@ -580,7 +656,9 @@ def problems_of(screen: Any, screen_ids: set[str] | None = None) -> list[str]:
         if binds and not ((kind == "slider" and isinstance(binds, str) and
                            binds.startswith("volume:") and binds[7:] in BUSES) or
                           (kind == "button" and isinstance(binds, str) and
-                           SLOT_PATTERN.match(binds))):
+                           SLOT_PATTERN.match(binds)) or
+                          (kind in PORTAL_BINDS and binds == PORTAL_BINDS[kind][0]) or
+                          (kind == "check" and binds in CHECK_BINDS)):
             found.append(f"{name} can't be tied to '{binds}' (a slider to a volume, a button "
                          "to a key)")
         if kind == "panel":

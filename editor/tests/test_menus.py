@@ -389,8 +389,14 @@ def test_ready_made_screens_work_as_they_are(editor, project):
     # screen that one's Controls button opens.
     title = editor.new_from_template("title")
     screens = menus.load_all(project)
-    assert [s["screen"].get("role") for s in screens] == ["title", "settings", None]
+    assert [s["screen"].get("role") for s in screens] == ["title", "settings", None, None]
     assert menus.is_controls(screens[2]["screen"])
+    # (and the Sounds screen its Sounds button opens: the volumes it has no room for)
+    assert menus.is_sounds(screens[3]["screen"])
+    assert element(project, screens[1]["id"], "sounds")["action"] == {
+        "do": "open", "screen": screens[3]["id"]}
+    assert element(project, screens[1]["id"], "vsync")["binds"] == "video:vsync"
+    assert element(project, screens[3]["id"], "dialogue")["binds"] == "volume:voice"
     assert editor.chosen_screen_id() == title
     settings = screens[1]["id"]
     assert element(project, title, "settings")["action"] == {"do": "open", "screen": settings}
@@ -400,7 +406,7 @@ def test_ready_made_screens_work_as_they_are(editor, project):
     over = editor.new_from_template("game_over")
     assert element(project, over, "again")["action"] == {"do": "respawn"}
     assert menus.load(project, over)["screen"]["stat"] == "health"
-    assert len(menus.load_all(project)) == 5
+    assert len(menus.load_all(project)) == 6
     # A second pause menu is a spare: only one screen is the pause menu.
     spare = editor.new_from_template("pause")
     assert "role" not in menus.load(project, spare)["screen"]
@@ -728,3 +734,63 @@ def test_changing_starts_forgets_the_players_window(tmp_path):
     _forget_window(profile)
     assert json.loads(profile.read_text(encoding="utf-8")) == {"view": "third"}
     _forget_window(tmp_path / "none.json")  # (nothing there: nothing to do)
+
+
+def test_the_portal_menu_is_a_screen_to_restyle(editor, project):
+    """A Portal menu (Midgard's own to start from): the game shows it at a portal. Its name is
+    a text box, its destinations a list, Rename a button; restyled, moved and resized here."""
+    offered = [a.text() for a in editor.new_menu.actions() if a.text()]
+    assert "Portal menu" in offered and "Sounds (volumes)" in offered
+    made = editor.new_from_template("portal")
+    screen = menus.load(project, made)["screen"]
+    assert screen["role"] == "portal"
+    kinds = {e["id"]: e["kind"] for e in screen["elements"]}
+    name = next(e for e in screen["elements"] if e["kind"] == "field")
+    places = next(e for e in screen["elements"] if e["kind"] == "list")
+    assert name["binds"] == "portal:name" and places["binds"] == "portal:destinations"
+    assert any(e.get("action", {}).get("do") == "rename" for e in screen["elements"]
+               if e["kind"] == "button")
+    assert "close" in kinds
+    assert menus.problems(project) == []
+    # The form: a list's look (its rows' font and colour) and what it shows.
+    editor.choose_element(places["id"])
+    assert editor.form.isRowVisible(editor.binds)
+    assert editor.binds.currentData() == "portal:destinations"
+    assert editor.form.isRowVisible(editor.font_size)
+    # Without a list it can't be used: the editor says so.
+    stripped = dict(menus.load(project, made))
+    stripped["screen"] = {**screen, "elements": [e for e in screen["elements"]
+                                                 if e["kind"] != "list"]}
+    menus.save_all(project, [s if s["id"] != made else stripped
+                             for s in menus.load_all(project)])
+    assert any("without a List" in p for p in menus.problems(project))
+    # The engine reads it, and draws it.
+    if engine.module() is not None:
+        editor.render()
+
+
+def test_the_elements_list_stays_where_it_was_scrolled_to(editor, project, qtbot):
+    """Changing an element (its font, its text) doesn't scroll the Elements list back to the
+    top; choosing another screen starts it at the top."""
+    from PySide6.QtWidgets import QApplication
+    made = editor.new_from_template("title")
+    editor.choose_screen(made)
+    for _ in range(30):  # (enough rows to scroll)
+        editor.add_element("text")
+    editor.resize(1200, 360)  # (a short list: it scrolls)
+    editor.show()
+    qtbot.waitExposed(editor)
+    QApplication.processEvents()
+    bar = editor.tree.verticalScrollBar()
+    if bar.maximum() == 0:
+        pytest.skip("the list is too short to scroll here")
+    bar.setValue(bar.maximum())
+    last = editor.tree.topLevelItem(editor.tree.topLevelItemCount() - 1)
+    editor.tree.setCurrentItem(last)
+    where = bar.value()
+    editor.font_size.setValue(23)
+    editor.font_size.editingFinished.emit()
+    assert bar.value() == where
+    other = editor.new_from_template("game_over")
+    editor.choose_screen(other)
+    assert bar.value() == 0

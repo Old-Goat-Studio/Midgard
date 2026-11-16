@@ -601,7 +601,9 @@ Terrain is the ground of a large world. It's made in three layers:
    how gravity pulls.
 2. **World Type** (the **World Types** panel): a *recipe* for the ground: how high the hills,
    how big, where the sea is, and its climate and **biomes** (zones such as forest, desert,
-   tundra, each with its own ground colour). It can also scatter objects (trees, rocks)
+   tundra, each with its own ground colour; on a planet or a hollow world a biome can keep to
+   a band of **latitude**, *Latitude from* and *to* in degrees from the equator, north and
+   south alike: 60 to 90 makes it both polar caps). It can also scatter objects (trees, rocks)
    automatically. A preview map and 3D view show the result. Its **Ground** tab is the recipe's
    graph: boxes (nodes) joined by lines, each working out part of the ground's height; click
    one to change its settings on the right, right-click the empty canvas to add one. **Zoom**
@@ -620,8 +622,9 @@ Terrain is the ground of a large world. It's made in three layers:
    the Asset Library…** opens the library's models, each shown turning in the preview as you
    pick it (the model is then one of your objects, in the **Objects** panel too), or choose
    one of your objects from the list. In the table, each rule's **Spacing** (metres between them), **Chance** (0 to 1),
-   the **Slope** and **Height** they grow on, the **Biomes** (names, with commas; empty: every
-   one), **Size** from and to, **Lean** (0 upright, 1 leaning with the ground) and
+   the **Slope** and **Height** they grow on, the **Biomes** (double-click it for a list of
+   the world type's biomes with a box to tick for each; none ticked: every biome. Rename a
+   biome and its rules follow; remove one and it leaves them), **Size** from and to, **Lean** (0 upright, 1 leaning with the ground) and
    **Distance** (how far from the camera they're shown), and **Sink %**: how much of each is
    set into the ground, as a share of its own height (0: standing on it; 30: the bottom
    third buried, for rocks half in the earth or trees with their roots hidden; bigger and
@@ -1351,8 +1354,14 @@ are, with no scripting:
   **Settings** opens the settings, **Quit** ends the game.
 - **Pause menu**: **Esc** (or a controller's **Start**, or a phone's **Back**) opens it while
   playing, the game paused. **Resume** (or Esc again) goes back to the game.
-- **Settings**: a **Volume** slider (everything) and a **Music** slider, and **Controls**,
-  which opens the controls screen. **Back** (or Esc) goes back to the menu it came from.
+- **Settings**: a **Volume** slider (everything), a **Music** slider, a **VSync** box (ticked,
+  the picture waits for the display, so it never tears; unticked, frames show as soon as
+  they're drawn, faster where the computer allows, though it may tear), **Sounds**, which opens
+  the sounds screen, and **Controls**, which opens the controls screen. **Back** (or Esc) goes
+  back to the menu it came from. (It fits a phone held either way.)
+- **Sounds**: **Effects**, **Dialogue** (voices) and **Ambience** sliders. Any slider can be
+  tied to a volume, and any check box to VSync, with its **Setting**: add them to a screen of
+  your own the same way.
 - **Controls**: a row for every control the player may change, made from your game's actions
   (the Input editor's, those whose **Players can change its keys and buttons** is ticked): its
   name, its **Key** and, for a button, its gamepad button (**Pad**); an axis has a row for each
@@ -1367,7 +1376,8 @@ are, with no scripting:
   where they arrived in the scene, health and the other stats refilled. **Quit** ends the game.
 
 A title screen or pause menu made when the project has no settings screen brings one with it,
-and a settings screen brings a controls screen.
+and a settings screen brings a controls screen and a sounds screen. (A settings screen made
+before these came along keeps its own two sliders: add the others, or make Settings again.)
 Change any of them as you like: colours, pictures, words, more buttons.
 
 Any button can do the same: its **Setting** can be a **Key for…** or **Gamepad button for…**
@@ -1508,13 +1518,22 @@ in this scene or another, with nothing to wire up.
 In the game, walking into a portal's box shows *Press E to use the portal* (the control for
 the device in use). Pressing **Use** (E, a gamepad's X) opens its menu, and the game waits:
 
-- At the top, the portal's **Name**. Type a new one and click **Rename** (or press Enter): every
-  other portal's list shows it from then on. A player's names are kept in their saved world, so
+- At the top, the portal's **Name**, read-only. Click **Rename**: the whole name is selected,
+  ready to type over, and the button says **Save**. Click **Save** (or press Enter): every
+  other portal's list shows the new name from then on. **Esc** (or a gamepad's **B**) gives up
+  and puts the name back. A player's names are kept in their saved world, so
   each player can name their own portals; the names you gave are where everyone starts.
 - **Travel to**: every other portal, by name (and its world, when that's a different name).
   Choose one: the picture fades, and the player arrives just in front of that portal, facing
   out of it.
 - **Close**, **Esc** or a gamepad's **B** goes back to the game.
+
+**Its look is yours to change.** In the **Menu editor**, **New ▸ Portal menu** makes a copy of
+Midgard's own: restyle it, move and resize its parts, give it pictures and fonts, as any
+screen. Its **Text box** is the portal's name, its **List** the other portals (a button each,
+in the list's font and colour), the button whose action is **Rename** renames it, and a text
+tied to *What the menu says* shows "Renamed.". The game shows yours at every portal; without
+one, Midgard's.
 
 The **World Tour** has one in every world, named for it (Archipelago, Habitat, Planet, Hollow
 World), and one in the hub, **Hub**. The Planet's stands on its equator, a quarter of the way
