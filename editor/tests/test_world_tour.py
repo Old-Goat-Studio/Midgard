@@ -127,6 +127,12 @@ def test_the_sounds_are_midgards_cc0_samples_in_the_projects_library(tour):
         assert by_name[name].licence == "CC0-1.0", name
     assert by_name["Desert Theme"].author == "yd"
     assert by_name["Sea"].author == "Nox Sound"
+    # The hub's bell: Midgard's own synthesised bell, a sound event the bell's script plays.
+    assert by_name["Bell"].licence == "CC0-1.0" and by_name["Bell"].author == "Midgard"
+    from midgard_editor import sound_events
+    assert any(e["name"] == "Bell" for e in sound_events.load_all(tour))
+    script = (tour.root / "scripts" / "bell.py").read_text(encoding="utf-8")
+    assert 'midgard.audio.play("Bell", at=entity)' in script
 
 
 @needs_engine

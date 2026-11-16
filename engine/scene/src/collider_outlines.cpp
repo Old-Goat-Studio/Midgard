@@ -123,6 +123,15 @@ void collider(Lines& lines, const Placement& p, const ColliderShape& s, const Me
             capsule(lines, centre, p.axis[1], p.axis[0], s.radius * std::max(p.scale.x, p.scale.z),
                     s.height * p.scale.y, c);
             break;
+        case Kind::Cylinder: {  // its two ends and four sides
+            const double r = s.radius * std::max(p.scale.x, p.scale.z);
+            const glm::dvec3 half = p.axis[1] * (0.5 * s.height * p.scale.y);
+            lines.circle(centre + half, p.axis[2], p.axis[0], r, c);
+            lines.circle(centre - half, p.axis[2], p.axis[0], r, c);
+            for (const glm::dvec3& side : {p.axis[0], -p.axis[0], p.axis[2], -p.axis[2]})
+                lines.add(centre - half + side * r, centre + half + side * r, c);
+            break;
+        }
         case Kind::Convex:
         case Kind::Mesh: {  // the mesh's edges (a convex collider wraps them)
             const render::MeshData* data = mesh(s.mesh.empty() ? own_mesh : s.mesh);

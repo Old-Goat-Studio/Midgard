@@ -47,6 +47,7 @@ NavGeometry nav_geometry(const Scene& scene, const glm::dvec3& origin, const Mes
                 add_box(g, glm::scale(world, glm::dvec3(2.0 * c.radius)), origin);
                 break;
             case Kind::Capsule:
+            case Kind::Cylinder:
                 add_box(g, glm::scale(world, glm::dvec3(2.0 * c.radius, c.height, 2.0 * c.radius)),
                         origin);
                 break;

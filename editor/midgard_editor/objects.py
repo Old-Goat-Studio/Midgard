@@ -24,10 +24,14 @@ from typing import Any
 
 from . import content_cache, engine
 
-# How an imported object collides: one box round it all (the default, cheap and stable), each
-# part's convex hull, each part's exact triangles (static scenery only), or not at all.
-COLLIDERS = {"box": "Box round it all", "convex": "Convex hull of each part",
+# How an imported object collides: one box round it all (the default, cheap and stable), a
+# tree's trunk (an upright cylinder as tall as the model, "trunk_width" across: the branches
+# and leaves let the player through), each part's convex hull, each part's exact triangles
+# (static scenery only), or not at all.
+COLLIDERS = {"box": "Box round it all", "trunk": "Tree trunk (upright cylinder)",
+             "convex": "Convex hull of each part",
              "mesh": "Exact triangles (static only)", "none": "None"}
+TRUNK_WIDTH = 0.5  # metres across, unless the object says
 TEXTURE_SLOTS = ("base_color", "metallic_roughness", "normal", "occlusion", "emissive")
 MODEL_SUFFIXES = (".gltf", ".glb")
 MIN_BOX = 0.01  # a flat model still gets a box this thick
@@ -160,8 +164,25 @@ def cook_object(objects_dir: Path, obj: ObjectDef) -> CookedObject:
             "transform": {"position": [(a + b) / 2 for a, b in zip(lo, hi, strict=True)]},
             "collider": {"size": [max(b - a, MIN_BOX) for a, b in zip(lo, hi, strict=True)]}}})
         part_materials.append(-1)
+    elif collider == "trunk":
+        parts.append({"name": "collider", "components": trunk_collider(
+            model["bounds"], float(obj.settings.get("trunk_width", TRUNK_WIDTH)))})
+        part_materials.append(-1)
     return CookedObject(parts, files, warnings, list(model["materials"]), list(model["bounds"]),
                         part_materials)
+
+
+def trunk_collider(bounds: list[float], width: float) -> dict[str, Any]:
+    """A tree's trunk: an upright cylinder from the model's foot to its top, `width` metres
+    across, round the model's own middle (its origin, where a tree's trunk stands) if that is
+    within it, else the middle of its bounds."""
+    lo, hi = bounds[:3], bounds[3:]
+    x = 0.0 if lo[0] <= 0.0 <= hi[0] else (lo[0] + hi[0]) / 2
+    z = 0.0 if lo[2] <= 0.0 <= hi[2] else (lo[2] + hi[2]) / 2
+    height = max(hi[1] - lo[1], MIN_BOX)
+    return {"transform": {"position": [x, (lo[1] + hi[1]) / 2, z]},
+            "collider": {"shape": "cylinder", "radius": max(width, MIN_BOX) / 2,
+                         "height": height}}
 
 
 def model_material(obj: ObjectDef, cooked: CookedObject, index: int) -> dict[str, Any]:

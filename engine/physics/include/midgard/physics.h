@@ -40,11 +40,11 @@ enum class Motion {
 
 // A collision shape, in the body's own space and units (the body's scale applies).
 struct Collider {
-    enum class Kind { Box, Sphere, Capsule, Convex, Mesh, Heightfield };
+    enum class Kind { Box, Sphere, Capsule, Convex, Mesh, Heightfield, Cylinder };
     Kind kind = Kind::Box;
     glm::vec3 size{1.0f};    // box: full size along x, y and z
-    float radius = 0.5f;     // sphere and capsule
-    float height = 1.0f;     // capsule: the whole height along y, ends included
+    float radius = 0.5f;     // sphere, capsule and cylinder
+    float height = 1.0f;     // capsule and cylinder: the whole height along y (ends included)
     glm::vec3 offset{0.0f};  // where the shape's centre is in the body
     // Convex: the points it wraps. Mesh: triangles (three indices each), for static bodies.
     std::vector<glm::vec3> points;

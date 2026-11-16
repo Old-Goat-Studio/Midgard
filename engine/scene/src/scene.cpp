@@ -256,6 +256,8 @@ void add_component(entt::registry& reg, entt::entity e, const std::string& name,
             s.kind = Kind::Sphere;
         else if (shape == "capsule")
             s.kind = Kind::Capsule;
+        else if (shape == "cylinder")
+            s.kind = Kind::Cylinder;
         else if (shape == "convex")
             s.kind = Kind::Convex;
         else if (shape == "mesh")
@@ -264,7 +266,7 @@ void add_component(entt::registry& reg, entt::entity e, const std::string& name,
             s.kind = Kind::Heightfield;
         else
             throw SceneError("collider: shape '" + shape +
-                             "' is not box, sphere, capsule, convex, "
+                             "' is not box, sphere, capsule, cylinder, convex, "
                              "mesh or heightfield");
         s.size = vec3(c, "size", glm::vec3(1.0f));
         s.radius = c.value("radius", 0.5f);

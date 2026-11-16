@@ -373,6 +373,7 @@ def on_trigger_exit(entity, other):
 def on_update(entity, dt):
     if near["on"] and midgard.pressed("ring"):
         near["rung"] += 1
+        midgard.audio.play("Bell", at=entity)
         midgard.ui.notify(f"Ding! The bell rings ({near['rung']})")
 '''
 
@@ -692,7 +693,7 @@ class _Builder:
 
         def event(asset: str, name: str, **settings) -> str:
             files = sorted(p for p in self.library[asset].folder.iterdir()
-                           if p.suffix == ".ogg")
+                           if p.suffix in (".ogg", ".wav"))
             e = sound_events.event_for_sound(self.p, files[0], name)
             if len(files) > 1:  # (one of them each time)
                 e["event"]["sounds"] = [
@@ -711,6 +712,7 @@ class _Builder:
                       ("Meadow birds", "Forest birds", "Night", "Sea", "Calm wind",
                        "Calm rain", "Sci-fi bunker", "Eerie drone")}
         tune = event("Desert Theme", "Desert Theme")
+        event("Bell", "Bell", volume=[0.85, 1.0], pitch=[0.98, 1.02])  # (the hub's bell)
         music.put(self.p, {"id": "mus_tour", "name": "World Tour", "playlist": {
             "tracks": [tune], "scenes": [], "crossfade": 3}})
         for type_id in ("rain", "thunderstorm"):  # rain you can hear

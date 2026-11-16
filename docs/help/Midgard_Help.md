@@ -146,7 +146,9 @@ editor can be undone with **Ctrl+Z**.
 
   A gold **bell** in the hub shows a game's own action (the Input editor's *Ring the bell*: R,
   a gamepad's right bumper, and a **Ring** touch button): walk up to it and a hint says what
-  rings it on the device you're using (a prompt, "Press {ring}"), and its script rings it. Its
+  rings it on the device you're using (a prompt, "Press {ring}"), and its script rings it (you
+  hear it: Midgard's own **Bell** sound, made by Midgard itself and free to use (CC0); it's in
+  the Asset Library's FX for your own games). Its
   key and button can be changed on the **Controls** screen (Settings ▸ Controls).
 
   It opens at its **title screen** (New game, Settings, Quit) and has a pause menu (Esc),
@@ -359,11 +361,16 @@ In the Master Asset Library program:
 
 - **Import…** brings in files, folders and zips (or drop them on its window), the same way as
   here, with **tags** to find them by later. Downloads are checked: a zip can't put anything
-  outside the library, and a file that isn't what its name says is left out.
+  outside the library, and a file that isn't what its name says is left out. Import starts
+  with the **Type** you used last time (images, music, models...), even after closing the
+  program.
 - **File ▸ Collect from a Midgard Project…** gathers what a project's library already has.
 - **Purchased** assets record who sold them, what, when, the order number, and the seller's
   licence (a file kept with the asset).
-- Search, filter by tag or licence, and look at any asset (models and textures in 3D).
+- Search, filter by tag or licence, and look at any asset (models and textures in 3D). A
+  `.txt` file or a licence file (LICENSE, Licence.md, COPYING, NOTICE) shows as plain text, to
+  read before you use the asset. **Expand All** and **Collapse All**, under the list, open or
+  close every collection at once.
 
 In Midgard:
 
@@ -392,6 +399,19 @@ The **Objects** panel holds templates made from 3D model files (`.glb` or `.gltf
 model there once, then use **Add ▸ Object** to place it as often as you like. Every copy uses
 the template, so changing the template's materials changes every copy. Each part of the model
 keeps its own material, which you can change in the Material editor.
+
+An imported object's **Collider** says how it is solid:
+
+- **Box round it all** (the usual): one box the size of the whole model.
+- **Tree trunk (upright cylinder)**: for trees. It's an upright cylinder as tall as the model
+  and **Trunk width** across (0.5 m unless you change it), round the model's middle. You bump
+  into the trunk, but walk under the branches and leaves. Turn on **Colliders** in the
+  Viewport to see it.
+- **Convex hull of each part**: each part shrink-wrapped.
+- **Exact triangles**: the model exactly, for scenery that never moves.
+- **None**: nothing stops you.
+
+Trees a world type places (its **Placements**) are solid the same way.
 
 You can also make an object from things you've built: select a **group** and choose **Save as
 Object…** in the Inspector.
@@ -1031,7 +1051,7 @@ change something here; your first change makes the scene's own copy to edit.
 Add these with **Add Component**:
 
 - **Collider**: makes it solid. Choose a shape: **box**, **sphere**, **capsule** (a pill),
-  **convex** (shrink-wrapped round the model) or **mesh** (exactly the model's triangles: for
+  **cylinder** (upright, with flat ends: a post, a trunk, a pillar), **convex** (shrink-wrapped round the model) or **mesh** (exactly the model's triangles: for
   scenery that never moves). An entity with only a collider is solid scenery.
 - **Rigid body**: makes it move by physics:
   - **dynamic**: it falls, tumbles and is pushed (a crate, a ball).

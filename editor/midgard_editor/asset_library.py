@@ -926,6 +926,8 @@ SAMPLES = (
           ("Eerie drone", "A low, eerie hum (a loop).", "atmosphere_drone_hum_eerie_loop"))),
     ("music", "Desert Theme", "A calm desert tune (yd's 'caravan').",
      ("sounds/music/caravan.ogg",), "desert_theme"),
+    ("effects", "Bell", "A struck hand bell, ringing out over four seconds (Midgard's own, "
+     "synthesised).", ("sounds/midgard/bell.wav",), "midgard_sounds"),
 )
 
 

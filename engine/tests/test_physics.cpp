@@ -499,3 +499,25 @@ TEST_CASE("the character swims on the water and walks out up a beach") {
     CHECK(c.on_ground());
     CHECK(c.position().y > 0.5);
 }
+
+TEST_CASE("a cylinder collider: upright, flat-topped, only as wide as its radius") {
+    World world;
+    BodyDesc trunk;  // a tree's trunk: 0.5 m across, 4 m tall, its middle 2 m up
+    trunk.collider.kind = Collider::Kind::Cylinder;
+    trunk.collider.radius = 0.25f;
+    trunk.collider.height = 4.0f;
+    trunk.position = {0, 2, 0};
+    world.add(trunk);
+    auto side = world.raycast({-3, 1, 0}, {1, 0, 0}, 10.0);
+    REQUIRE(side.has_value());
+    CHECK(side->point.x == doctest::Approx(-0.25).epsilon(0.02));
+    CHECK(side->normal.x < -0.9f);
+    CHECK_FALSE(world.raycast({-3, 1, 0.4}, {1, 0, 0}, 10.0));  // (beside it: past)
+    auto top = world.raycast({0.1, 10, 0}, {0, -1, 0}, 20.0);   // (a flat top, not round)
+    REQUIRE(top.has_value());
+    CHECK(top->point.y == doctest::Approx(4.0).epsilon(0.01));
+    CHECK(top->normal.y > 0.99f);
+    BodyDesc bad = trunk;
+    bad.collider.height = 0.0f;
+    CHECK_THROWS_AS(world.add(bad), PhysicsError);
+}

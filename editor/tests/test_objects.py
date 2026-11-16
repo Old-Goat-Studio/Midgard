@@ -170,6 +170,29 @@ def test_the_collider_setting_shapes_the_parts(project, tmp_path, collider):
                                                    else None)
 
 
+def test_a_trunk_collider_stands_upright_round_the_models_middle():
+    from midgard_editor.objects import trunk_collider
+    tree = trunk_collider([-2.0, 0.0, -1.5, 3.0, 6.0, 2.5], 0.5)  # (its origin at the trunk)
+    assert tree["collider"] == {"shape": "cylinder", "radius": 0.25, "height": 6.0}
+    assert tree["transform"]["position"] == [0.0, 3.0, 0.0]
+    off = trunk_collider([1.0, 0.0, 1.0, 3.0, 2.0, 5.0], 1.0)  # (its origin off to one side)
+    assert off["transform"]["position"] == [2.0, 1.0, 3.0]
+    assert off["collider"]["radius"] == 0.5
+
+
+@needs_import
+def test_the_trunk_setting_cooks_a_cylinder_as_tall_as_the_model(project, tmp_path):
+    write_crate(project.objects_dir / "crate")
+    project.put_object(ObjectDef("obj_crate", "Crate", "crate/crate.gltf",
+                                 {"collider": "trunk", "scale": 2.0, "trunk_width": 0.8}))
+    place(project, "obj_crate")
+    parts = cooked_parts(cook(project, tmp_path / "pkg").out_dir, "obj_crate")
+    trunk = [p["components"] for p in parts if p["components"].get("collider")]
+    assert len(trunk) == 1
+    assert trunk[0]["collider"] == pytest.approx(
+        {"shape": "cylinder", "radius": 0.4, "height": 4.0})
+
+
 @needs_import
 @pytest.mark.skipif(not about.runtime_candidates(), reason="engine not built here")
 def test_the_game_draws_an_imported_object_with_its_texture(project, tmp_path):

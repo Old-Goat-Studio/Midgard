@@ -15,6 +15,7 @@
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
+#include <Jolt/Physics/Collision/Shape/CylinderShape.h>
 #include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
@@ -155,6 +156,17 @@ JPH::ShapeRefC make_shape(const Collider& c, const glm::vec3& scale) {
             if (height < 2.0f * radius)
                 throw PhysicsError("collider: a capsule must be at least as tall as it is wide");
             shape = make(JPH::CapsuleShapeSettings(0.5f * height - radius, radius));
+            scaled = true;
+            break;
+        }
+        case Collider::Kind::Cylinder: {  // upright, flat ends (a tree's trunk)
+            const float radius = c.radius * std::max(s.x, s.z);
+            const float height = c.height * s.y;
+            if (radius <= 0.0f || height <= 0.0f)
+                throw PhysicsError("collider: a cylinder needs a radius and a height above zero");
+            shape = make(JPH::CylinderShapeSettings(
+                0.5f * height, radius,
+                std::min(JPH::cDefaultConvexRadius, 0.2f * std::min(radius, 0.5f * height))));
             scaled = true;
             break;
         }

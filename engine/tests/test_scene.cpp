@@ -757,6 +757,8 @@ TEST_CASE("collider outlines: each shape's lines, coloured by how it moves") {
         {"e4_zone", R"(NULL, '{"trigger": {"size": [2, 2, 2]}}')"},
         {"e5_rock", R"(NULL, '{"mesh": {"asset": "mesh_cube"}, "collider": {"shape": "convex"}}')"},
         {"e6_player", R"(NULL, '{"transform": {"position": [0, 0.5, 5]}, "player": {}}')"},
+        {"e7_trunk", R"(NULL, '{"collider": {"shape": "cylinder", "radius": 0.25,
+                       "height": 4}}')"},
     });
     midgard::Game game(pkg.dir);
     const auto& scene = game.scene();
@@ -793,6 +795,7 @@ TEST_CASE("collider outlines: each shape's lines, coloured by how it moves") {
     CHECK(lines_of("e4_zone").size() == 12);
     CHECK(lines_of("e5_rock").size() == 30);  // the cube's edges and face diagonals
     CHECK(lines_of("e6_player").size() == 2 * 24 + 4 + 4 * 12);  // its capsule
+    CHECK(lines_of("e7_trunk").size() == 2 * 24 + 4);            // two rings, four sides
     // Colours: static, dynamic, kinematic, trigger and player all differ.
     const std::set<std::array<float, 3>> colours = {
         {box[0].color.r, box[0].color.g, box[0].color.b},
@@ -805,10 +808,10 @@ TEST_CASE("collider outlines: each shape's lines, coloured by how it moves") {
     CHECK(colours.size() == 5);
 
     // The whole scene, through the game, capped when asked.
-    CHECK(game.debug_lines(glm::dvec3(0.0)).size() == 12 + 72 + 100 + 12 + 30 + 100);
+    CHECK(game.debug_lines(glm::dvec3(0.0)).size() == 12 + 72 + 100 + 12 + 30 + 100 + 52);
     CHECK(midgard::collider_outlines(scene, glm::dvec3(0.0), [](const std::string&) {
               return static_cast<const midgard::render::MeshData*>(nullptr);
-          }).size() == 12 + 72 + 100 + 12 + 100);  // no mesh, no rock outline
+          }).size() == 12 + 72 + 100 + 12 + 100 + 52);  // no mesh, no rock outline
     CHECK(midgard::collider_outlines(
               scene, glm::dvec3(0.0), [&](const std::string&) { return &cube; }, 50)
               .size() == 50);

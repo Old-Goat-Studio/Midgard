@@ -132,10 +132,12 @@ class EntityForm(QWidget):
                    "script": "Only from a script"}
     SKY_COLOURS = {"color": "Sky colour", "ambient": "Ambient light"}
     COLLIDER_SHAPES = {"box": "Box", "sphere": "Sphere", "capsule": "Capsule",
+                       "cylinder": "Cylinder (upright)",
                        "convex": "Convex (wraps its mesh)", "mesh": "Mesh (static only)"}
     # Which collider settings each shape uses.
     COLLIDER_ROWS = {"box": {"size", "offset"}, "sphere": {"radius", "offset"},
-                     "capsule": {"radius", "height", "offset"}, "convex": {"offset"},
+                     "capsule": {"radius", "height", "offset"},
+                     "cylinder": {"radius", "height", "offset"}, "convex": {"offset"},
                      "mesh": {"offset"}, "heightfield": set()}
     MOTIONS = {"dynamic": "Dynamic (falls, gets pushed)", "kinematic": "Kinematic (moved by "
                "the game)", "static": "Static (never moves)"}

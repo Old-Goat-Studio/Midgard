@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
 from ..objects import (
     CACHE,
     COLLIDERS,
+    TRUNK_WIDTH,
     ObjectDef,
     ObjectError,
     ObjectRenderer,
@@ -175,6 +176,15 @@ class ObjectsPanel(QWidget):
             self.collider.addItem(label, key)
         self.collider.currentIndexChanged.connect(
             lambda _i: self.set_setting("collider", self.collider.currentData()))
+        self.trunk_width = QDoubleSpinBox()
+        self.trunk_width.setRange(0.02, 20.0)
+        self.trunk_width.setDecimals(2)
+        self.trunk_width.setSingleStep(0.05)
+        self.trunk_width.setSuffix(" m")
+        self.trunk_width.setToolTip("How wide the trunk's collider is, across (as tall as the "
+                                    "model; branches and leaves let things through)")
+        self.trunk_width.editingFinished.connect(
+            lambda: self.set_setting("trunk_width", round(self.trunk_width.value(), 3)))
         self.materials = QListWidget()
         self.materials.setMaximumHeight(110)
         self.materials.setToolTip("The model's materials, one part each: double-click one to "
@@ -218,12 +228,15 @@ class ObjectsPanel(QWidget):
         form.addRow("Scale", self.scale)
         form.addRow("Up axis", self.up_axis)
         form.addRow("Collider", self.collider)
+        form.addRow("Trunk width", self.trunk_width)
         form.addRow("Materials", self.materials)
         form.addRow("", self.edit_material_button)
         form.addRow("Levels of detail", lod_box)
         form.addRow(self.make_object)
         form.addRow(self.warnings)
-        self.imported_rows = [self.scale, self.up_axis, self.collider, lod_box]
+        self.imported_rows = [self.scale, self.up_axis, self.collider, self.trunk_width,
+                              lod_box]
+        form.setRowVisible(self.trunk_width, False)  # (only for a tree's trunk)
         # The form fits the panel's width (long names are cut short, not scrolled to).
         self.source.setWordWrap(True)
         for combo in (self.up_axis, self.collider):
@@ -417,6 +430,8 @@ class ObjectsPanel(QWidget):
             self.up_axis.setCurrentIndex(1 if obj.settings.get("z_up") else 0)
             self.collider.setCurrentIndex(max(self.collider.findData(
                 obj.settings.get("collider", "box")), 0))
+            self.trunk_width.setValue(float(obj.settings.get("trunk_width", TRUNK_WIDTH)))
+            self.form.setRowVisible(self.trunk_width, obj.settings.get("collider") == "trunk")
             for i, lod in enumerate(obj.settings.get("lods", [])):
                 self.lods.insertRow(i)
                 self.lods.setItem(i, 0, QTableWidgetItem(lod.get("source", "")))
@@ -508,7 +523,8 @@ class ObjectsPanel(QWidget):
         obj = self.selected_object()
         if self._loading or obj is None or not obj.source:
             return
-        default = {"scale": 1.0, "z_up": False, "collider": "box"}.get(key)
+        default = {"scale": 1.0, "z_up": False, "collider": "box",
+                   "trunk_width": TRUNK_WIDTH}.get(key)
         if obj.settings.get(key, default) == value:
             return
         settings = dict(obj.settings)
@@ -516,7 +532,8 @@ class ObjectsPanel(QWidget):
             settings.pop(key, None)
         else:
             settings[key] = value
-        label = {"scale": "scale", "z_up": "up axis", "collider": "collider"}.get(key, key)
+        label = {"scale": "scale", "z_up": "up axis", "collider": "collider",
+                 "trunk_width": "trunk width"}.get(key, key)
         self._push(ObjectDef(obj.id, obj.name, obj.source, settings, obj.parts), label)
 
     def _set_lods(self, obj: ObjectDef, lods: list[dict], label: str) -> None:
