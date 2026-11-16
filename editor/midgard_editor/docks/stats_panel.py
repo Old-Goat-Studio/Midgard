@@ -7,6 +7,10 @@ start, and how fast it refills by itself after how long without dropping; a scor
 and a start; a counter a least, a start and a target. A position (where the player is) and a
 date and time (the parts ticked) only show on the HUD. What's wrong with one is said under it.
 
+Under those, how it looks on the HUD: the group it stands in (HUD Groups: each at one of nine
+places, a panel behind it or none), its name's and its value's font, size, colour, bold and
+italic, and a preview of the two.
+
 Every change is a step on the project's undo stack (typing in one field is one step), and
 reaches a game playing under the editor at once (stats.put), its values kept.
 """
@@ -30,8 +34,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import stats
+from .. import menus, stats
 from ..project import Project
+from .stat_look import GroupsDialog, LookEditor, preview_html
 
 ID_ROLE = Qt.ItemDataRole.UserRole
 BIG = 1.0e9
@@ -130,6 +135,32 @@ class StatsPanel(QWidget):
         self.form.addRow("Shows", self.parts_box)
         self.form.addRow("Looks like", self.example)
         self.form.addRow("", self.on_hud)
+        # Its look on the HUD: its group, its name's and value's looks, a preview.
+        self.group = QComboBox()
+        self.group.setToolTip("The group it shows in on the HUD (each group stands at its own "
+                              "place on the screen, a panel behind it or not)")
+        self.group.activated.connect(lambda _i: self._set_group())
+        self.groups_button = QPushButton("HUD Groups...")
+        self.groups_button.setToolTip("The HUD's groups: name them, place them (top left to "
+                                      "bottom right), give them a panel")
+        self.groups_button.clicked.connect(self.edit_groups)
+        group_row = QHBoxLayout()
+        group_row.setContentsMargins(0, 0, 0, 0)
+        group_row.addWidget(self.group, 1)
+        group_row.addWidget(self.groups_button)
+        group_box = QWidget()
+        group_box.setLayout(group_row)
+        self.label_look = LookEditor("Name")
+        self.label_look.changed.connect(lambda look, k: self._set_look("label_style", look, k))
+        self.value_look = LookEditor("Value")
+        self.value_look.changed.connect(lambda look, k: self._set_look("value_style", look, k))
+        self.preview = QLabel()
+        self.preview.setTextFormat(Qt.TextFormat.RichText)
+        self.preview.setToolTip("How the HUD shows it (its starting value)")
+        self.form.addRow("Group", group_box)
+        self.form.addRow("Name looks", self.label_look)
+        self.form.addRow("Value looks", self.value_look)
+        self.form.addRow("Preview", self.preview)
         self.form.addRow("In scripts", self.id_label)
         right = QWidget()
         right_layout = QVBoxLayout(right)
@@ -159,9 +190,11 @@ class StatsPanel(QWidget):
     def set_project(self, project: Project | None) -> None:
         if self.project is not None:
             self.project.stats_changed.disconnect(self._changed)
+            self.project.game_settings_changed.disconnect(self._changed)
         self.project = project
         if project is not None:
             project.stats_changed.connect(self._changed)
+            project.game_settings_changed.connect(self._changed)
         self.setEnabled(project is not None and stats.has_table(project))
         self.refresh()
 
@@ -246,6 +279,28 @@ class StatsPanel(QWidget):
                 box.setChecked(key in shows)
             self.example.setText(self._example(s["name"], kind, shows))
             self.on_hud.setChecked(stat.get("hud", True) is not False)
+            groups = stats.hud_groups(self.project)
+            self.group.clear()
+            for g in groups:
+                self.group.addItem(f"{g.get('name', g['id'])} "
+                                   f"({stats.PLACES.get(g.get('anchor', 'top_left'), '')})",
+                                   g["id"])
+            own = stat.get("group", "")
+            if own and self.group.findData(own) < 0:
+                self.group.addItem(f"(missing) {own}", own)
+            shown_in = stats.group_of(stat, groups)
+            self.group.setCurrentIndex(max(0, self.group.findData(
+                own if own and self.group.findData(own) >= 0 else
+                (shown_in or {}).get("id", ""))))
+            self.label_look.set_look(self.project, stat.get("label_style", {}))
+            self.value_look.set_look(self.project, stat.get("value_style", {}))
+            self.preview.setText(preview_html(
+                self.project, s, shown_in,
+                self._example(s["name"], kind, shows).split("<br>")[0].removeprefix(
+                    s["name"] + " ") if display else ""))
+            for w in (self.group, self.groups_button, self.label_look, self.value_look,
+                      self.preview):
+                w.setEnabled(stat.get("hud", True) is not False)
             self.id_label.setText("Only on the HUD (it has no value)" if display else
                                   f'<code>midgard.stats.get("{s["id"]}")</code>')
             found = stats.problems_of(stat)
@@ -341,6 +396,65 @@ class StatsPanel(QWidget):
             else:
                 stat["stat"]["hud"] = False
         self._edit_chosen(change, f"{'Show' if on else 'Hide'} '{s['name']}' on the HUD")
+
+    def _set_group(self) -> None:
+        s = self.chosen()
+        gid = self.group.currentData() or ""
+        if self._filling or s is None or gid == s["stat"].get("group", ""):
+            return
+        kind_group = stats.group_of({"kind": s["stat"].get("kind", "stat")},
+                                    stats.hud_groups(self.project))
+
+        def change(stat: dict) -> None:
+            if kind_group is not None and gid == kind_group.get("id"):
+                stat["stat"].pop("group", None)  # (its kind's own: no need to say)
+            else:
+                stat["stat"]["group"] = gid
+        self._edit_chosen(change, f"Put '{s['name']}' in the HUD group "
+                          f"'{self.group.currentText().split(' (')[0]}'")
+
+    def _set_look(self, key: str, look: dict[str, Any], part_key: str = "") -> None:
+        s = self.chosen()
+        if self._filling or s is None or look == s["stat"].get(key, {}):
+            return
+
+        def change(stat: dict) -> None:
+            if look:
+                stat["stat"][key] = look
+            else:
+                stat["stat"].pop(key, None)
+        part = "name" if key == "label_style" else "value"
+        self._edit_chosen(change, f"Set the look of {s['name']}'s {part}",
+                          merge_key=f"{s['id']}:{key}:size" if part_key == "font_size" else "")
+
+    def edit_groups(self) -> bool:
+        """The HUD Groups dialog; OK saves them (one undo step), stats in a deleted group
+        going back to their kind's."""
+        if self.project is None:
+            return False
+        groups = stats.hud_groups(self.project)
+        everything = self.all()
+
+        def count(gid: str) -> int:
+            return sum(1 for s in everything
+                       if (stats.group_of(s["stat"], groups) or {}).get("id") == gid)
+        dialog = GroupsDialog(groups, count, self)
+        self._groups_dialog = dialog  # (for tests)
+        if not dialog.exec():
+            return False
+        return self.set_groups(dialog.groups)
+
+    def set_groups(self, groups: list[dict[str, Any]]) -> bool:
+        if self.project is None or groups == stats.hud_groups(self.project):
+            return False
+        settings = menus.game_settings(self.project)
+        if groups == stats.DEFAULT_GROUPS:
+            settings.pop("hud_groups", None)
+        else:
+            settings["hud_groups"] = groups
+        self.project.undo_stack.push(menus.SetGameSettingsCommand(
+            self.project, settings, "Change the HUD's groups"))
+        return True
 
     @staticmethod
     def _example(name: str, kind: str, shows: list[str]) -> str:

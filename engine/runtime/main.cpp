@@ -378,6 +378,8 @@ public:
     }
     // A HUD is shown from now on (the game makes what only it needs: the minimap's ground).
     virtual void hud_shown() {}
+    // The Asset Library fonts the HUD's stats are drawn in ("ui:" folders).
+    virtual std::vector<std::string> hud_fonts() const { return {}; }
     // The full map open, its picture made (a screenshot's --show-map).
     virtual void show_map_now() {}
     // The portal menu open at a portal (a screenshot's --show-portal).
@@ -753,8 +755,13 @@ public:
             if (s.display() && text.empty()) continue;  // (a clock that shows nothing)
             d.stats.push_back({s.id, s.name, s.kind == midgard::stats::Kind::stat,
                                game_.stats().get(s.id).value_or(0.0), s.capped() ? s.max : 0.0,
-                               std::move(text)});
+                               std::move(text), s.group, midgard::text_style_css(s.label_style),
+                               midgard::text_style_css(s.value_style)});
         }
+        // The groups they stand in (the Stats panel's; the game settings' hud_groups).
+        for (const midgard::HudGroup& g : gs.hud_groups)
+            d.groups.push_back({g.id, g.anchor, g.panel,
+                                g.background ? std::optional(*g.background) : std::nullopt});
         for (const midgard::hud::Timer& t : h.timers())
             d.timers.push_back({t.id, t.label, t.value});
         for (const midgard::hud::Note& n : h.notes()) d.notes.push_back({n.text, n.opacity()});
@@ -801,6 +808,13 @@ public:
         return d;
     }
     void hud_shown() override { game_.want_minimap(); }
+    std::vector<std::string> hud_fonts() const override {
+        std::vector<std::string> out;
+        for (const midgard::stats::StatDef& s : game_.stats().defs())
+            for (const midgard::ScreenStyle* style : {&s.label_style, &s.value_style})
+                if (style->font.starts_with("ui:")) out.push_back(style->font);
+        return out;
+    }
     void open_portal_now(const std::string& id) override { game_.open_portal(id); }
     void show_map_now() override {
         // (past the title: a screen that pauses the game hides the map)
@@ -975,6 +989,9 @@ public:
         }
         if (type == "stats.put") {  // the Stats panel
             try {
+                for (const auto& [font, folder] :  // (the fonts their looks use)
+                     message.value("fonts", nlohmann::json::object()).items())
+                    if (folder.is_string()) ui_font_folders_[font] = folder.get<std::string>();
                 game_.set_stat_data(message.at("stats"));
             } catch (const std::exception& ex) {
                 warn("live link: %s\n", ex.what());
@@ -2090,7 +2107,8 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
         std::unique_ptr<midgard::ui::TouchControls> touch;
         std::unique_ptr<midgard::ui::PortalMenu> portal_menu;  // (after the UI: it goes first)
         std::string portal_shown;                              // the portal it is open at
-        std::set<std::string> portal_tried;  // (its screen's pictures and fonts, loaded once)
+        std::set<std::string> portal_tried;     // (its screen's pictures and fonts, loaded once)
+        std::set<std::string> hud_fonts_tried;  // (the HUD stats' fonts, loaded once)
         open_gamepads();  // (those already plugged in: the game reads them alongside the keys)
         std::unique_ptr<midgard::ui::Screens> screens;  // the Menu editor's, as the game shows
         // The touch controls: on a phone without a controller, or asked for (with the mouse as
@@ -2473,6 +2491,18 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
                 capture(!is_modal && !link);
                 was_modal = is_modal;
             }
+            // The fonts the HUD's stats are drawn in (each loaded once, as a screen's are).
+            if (hud && ui)
+                for (const std::string& font : source.hud_fonts()) {
+                    if (hud_fonts_tried.contains(font)) continue;
+                    midgard::ScreenDef uses;
+                    midgard::ScreenElement e;
+                    e.style.font = font;
+                    uses.elements.push_back(e);
+                    midgard::ui::load_fonts(
+                        *ui, uses, [&source](const std::string& f) { return source.ui_fonts(f); },
+                        hud_fonts_tried);
+                }
             // VSync as the player has it (a Settings check: the swapchain made again).
             if (source.vsync() != renderer.vsync()) {
                 renderer.set_vsync(source.vsync());

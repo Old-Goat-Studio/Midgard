@@ -5,8 +5,9 @@
 // Midgard's own HUD screen (midgard://hud.rml) shows them all; a game's own HUD screens (the
 // Menu editor, step 6) bind to the same model, "hud":
 //   visible, crosshair          true or false
-//   bars                        the stats shown as bars: {id, name, text ("87/100"), percent}
-//   numbers                     scores and counters: {id, name, text ("40", "3/5")}
+//   anchors                     where groups of stats stand, each {name (top_left ...
+//                               bottom_right), groups: [{id, panel, css, rows: [{id, bar,
+//                               name, text ("87/100", "40"), percent, name_css, value_css}]}]}
 //   timers                      {id, label, text ("1:05")}
 //   notes                       {text, opacity}
 //   prompt, has_prompt          the prompt's text, and whether there is one
@@ -25,6 +26,7 @@
 //   bigmap_hint                 how to close it ("M or Esc to close")
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -51,10 +53,20 @@ struct HudData {
         std::string id, name;
         bool bar = true;  // a stat: a bar; a score or counter: a number
         double value = 0.0;
-        double max = 0.0;  // a bar's most; a counter's target (0: none)
-        std::string text;  // a number's own text in place of its value (a position, a clock)
+        double max = 0.0;   // a bar's most; a counter's target (0: none)
+        std::string text;   // a number's own text in place of its value (a position, a clock)
+        std::string group;  // the group it shows in (groups' id; unknown: its kind's)
+        std::string name_css, value_css;  // its name's and value's look (CSS; "": the HUD's)
     };
     std::vector<Stat> stats;
+    // Where the stats stand: groups, each at one of nine places (top_left ... bottom_right),
+    // with a panel behind or not. None: bars top left, numbers top right.
+    struct Group {
+        std::string id, anchor = "top_left";
+        bool panel = false;
+        std::optional<std::array<double, 4>> background;
+    };
+    std::vector<Group> groups;
     struct Timer {
         std::string id, label;
         double seconds = 0.0;

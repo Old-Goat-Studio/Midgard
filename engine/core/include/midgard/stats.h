@@ -24,6 +24,8 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include "midgard/screen.h"
+
 namespace midgard::stats {
 
 class StatError : public std::runtime_error {
@@ -47,6 +49,11 @@ struct StatDef {
     bool hud = true;     // shown on the HUD (a bar for a stat, a number for the others)
     // A clock's parts, in clock_parts()'s order.
     std::vector<std::string> show;
+    // On the HUD: the group it shows in (the game settings' hud_groups; "": its kind's: bars
+    // or numbers), and the look of its name and of its value (midgard/screen.h: font, size,
+    // colour, bold, italic; unset: the HUD's own).
+    std::string group;
+    ScreenStyle label_style, value_style;
     // Shown on the HUD only, with no value (scripts can't read or change it).
     bool display() const { return kind == Kind::position || kind == Kind::clock; }
     // Whole numbers: scores and counters.

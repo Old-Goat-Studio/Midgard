@@ -11,8 +11,15 @@
 //                                               none; a screen can say not to)
 //    "touch": {"buttons": [...]},               the touch controls' buttons (6.1;
 //                                               midgard/touch_layout.h); none: Midgard's
-//    "window": "windowed"}                      how the game starts on a computer: "windowed"
+//    "window": "windowed",                      how the game starts on a computer: "windowed"
 //                                               or "fullscreen" (F11 or Alt+Enter switches)
+//    "hud_groups": [{"id": "bars",              the HUD's groups of stats, in order: each where
+//                    "name": "Bars",            on the screen it stands ("anchor": top_left,
+//                    "anchor": "top_left",      top, top_right, left, center, right,
+//                    "panel": true,             bottom_left, bottom, bottom_right), and a panel
+//                    "background": [r,g,b,a]}]} behind it or none; groups at one place stack.
+//                                               None: Midgard's two, bars top left and numbers
+//                                               top right (default_hud_groups)
 //
 // Pictures are "ui:" content (PNG or JPEG from the Asset Library's GUI section), packed in
 // game.pak. The splash is a screen (midgard/screen.h's role "splash"): the runtime reads it,
@@ -33,6 +40,22 @@
 
 namespace midgard {
 
+// One of the HUD's groups of stats (each stat names its group: midgard/stats.h).
+struct HudGroup {
+    std::string id, name;
+    std::string anchor = "top_left";
+    bool panel = false;
+    std::optional<Rgba> background;  // the panel's colour (none: Midgard's)
+    bool operator==(const HudGroup&) const = default;
+};
+// Midgard's own: "bars" top left (stats' bars) and "numbers" top right (scores, counters, the
+// position and the date), as the HUD has always shown them.
+const std::vector<HudGroup>& default_hud_groups();
+// The group a stat shows in: its own, if there's such a group; else its kind's ("bars" for a
+// stat's bar, "numbers" for the rest), else the first group (the last, for numbers).
+const HudGroup* hud_group_for(const std::vector<HudGroup>& groups, const std::string& group,
+                              bool bar);
+
 struct GameSettings {
     std::string crosshair;
     std::string crosshair_views = "first";
@@ -41,6 +64,7 @@ struct GameSettings {
     std::string menu_music;
     TouchLayout touch = default_touch_layout();
     std::string window = "windowed";  // or "fullscreen"
+    std::vector<HudGroup> hud_groups = default_hud_groups();
 };
 
 inline constexpr const char* kGameSettingsKey = "game.settings";

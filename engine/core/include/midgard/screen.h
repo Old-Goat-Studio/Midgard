@@ -91,7 +91,14 @@ struct ScreenStyle {
     // a font from the Asset Library's Fonts section: "ui:" and its folder (all its .ttf and
     // .otf files: regular, bold, italic, as it has them).
     std::string font;
+    bool operator==(const ScreenStyle&) const = default;
 };
+
+// A text's look from JSON ({"font_size", "color", "bold", "italic", "font"}: what a HUD stat's
+// label and value take, midgard/stats.h); `who` names it in a ScreenError.
+ScreenStyle text_style_from_json(const std::string& json, const std::string& who);
+// The CSS for it (font-size, color, font-weight, font-style, font-family), for RmlUi.
+std::string text_style_css(const ScreenStyle& style);
 
 struct ScreenElement {
     std::string id, kind, parent;

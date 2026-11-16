@@ -10,8 +10,21 @@
         div, p, span { pointer-events: none; }
         .shadow { font-effect: shadow(1dp 1dp #000000c0); }
 
-        #bars { position: absolute; left: 16dp; top: 16dp; width: 240dp; }
-        .stat { margin-bottom: 8dp; }
+        /* The stats' groups, at nine places (groups at one place stack); the timers and the
+           notes under those at the top right. */
+        .anchor { position: absolute; width: 260dp; }
+        .anchor.top_left { left: 16dp; top: 16dp; }
+        .anchor.top { left: 50%; margin-left: -130dp; top: 52dp; text-align: center; }
+        .anchor.top_right { right: 16dp; top: 16dp; text-align: right; }
+        .anchor.left { left: 16dp; top: 38%; }
+        .anchor.center { left: 50%; margin-left: -130dp; top: 38%; text-align: center; }
+        .anchor.right { right: 16dp; top: 38%; text-align: right; }
+        .anchor.bottom_left { left: 16dp; bottom: 16dp; }
+        .anchor.bottom { left: 50%; margin-left: -130dp; bottom: 110dp; text-align: center; }
+        .anchor.bottom_right { right: 16dp; bottom: 192dp; text-align: right; }
+        .group { margin-bottom: 8dp; }
+        .group.panel { padding: 8dp 10dp; background-color: #10141cb0; border-radius: 6dp; }
+        .stat { margin-bottom: 8dp; text-align: left; }
         .stat .name { display: inline; }
         .stat .value { display: inline; float: right; color: #d8dee8; }
         .track { height: 12dp; margin-top: 3dp; background-color: #00000080;
@@ -21,7 +34,6 @@
         #bar-stamina .fill { background-color: #e0b040; }
         #bar-mana .fill { background-color: #4f86d9; }
 
-        #right { position: absolute; right: 16dp; top: 16dp; width: 260dp; text-align: right; }
         .number { margin-bottom: 4dp; font-size: 20dp; }
         .number .name { color: #c8d0dc; font-size: 16dp; }
         .timer { margin-bottom: 4dp; font-size: 20dp; color: #ffd27a; }
@@ -106,36 +118,46 @@
 
         /* A phone held upright: the two sides share the width. */
         @media (orientation: portrait) {
-            #bars { width: 44%; top: 52dp; }
-            #right { width: 44%; top: 52dp; }
+            .anchor { width: 44%; }
+            .anchor.top_left, .anchor.top_right { top: 52dp; }
+            .anchor.top, .anchor.center, .anchor.bottom { margin-left: -22%; }
             #minimap { width: 120dp; height: 120dp; }
             #prompt { bottom: 150dp; }
         }
         /* With the touch controls (the stick and buttons fill the bottom corners): the minimap
            at the top right, the numbers under it, the prompt above the controls. */
         #frame.touch #minimap { top: 16dp; bottom: auto; width: 120dp; height: 120dp; }
-        #frame.touch #right { top: 148dp; }
+        #frame.touch .anchor.top_right { top: 148dp; }
+        #frame.touch .anchor.bottom_left, #frame.touch .anchor.bottom_right { bottom: 280dp; }
         @media (orientation: portrait) {
             #frame.touch #minimap { top: 52dp; width: 104dp; height: 104dp; }
-            #frame.touch #right { top: 168dp; }
+            #frame.touch .anchor.top_right { top: 168dp; }
             #frame.touch #prompt { bottom: 280dp; }
         }
     </style>
 </head>
 <body data-model="hud">
     <div id="frame" data-if="visible" data-class-touch="touch">
-        <div id="bars">
-            <div class="stat shadow" data-for="bar : bars" data-attr-id="'bar-' + bar.id">
-                <span class="name">{{bar.name}}</span><span class="value">{{bar.text}}</span>
-                <div class="track"><div class="fill" data-style-width="bar.percent + '%'"></div></div>
+        <div data-for="a : anchors" data-attr-id="'anchor-' + a.name"
+             data-attr-class="'anchor ' + a.name">
+            <div class="group" data-for="g : a.groups" data-attr-id="'group-' + g.id"
+                 data-class-panel="g.panel" data-attr-style="g.css">
+                <div data-for="r : g.rows">
+                    <div class="stat shadow" data-if="r.bar" data-attr-id="'bar-' + r.id">
+                        <span class="name" data-attr-style="r.name_css">{{r.name}}</span><span
+                            class="value" data-attr-style="r.value_css">{{r.text}}</span>
+                        <div class="track"><div class="fill" data-style-width="r.percent + '%'"></div></div>
+                    </div>
+                    <div class="number shadow" data-if="!r.bar">
+                        <span class="name" data-attr-style="r.name_css">{{r.name}} </span><span
+                            data-attr-style="r.value_css">{{r.text}}</span></div>
+                </div>
             </div>
-        </div>
-        <div id="right">
-            <div class="number shadow" data-for="n : numbers">
-                <span class="name">{{n.name}} </span>{{n.text}}</div>
-            <div class="timer shadow" data-for="t : timers">{{t.label}} {{t.text}}</div>
-            <div id="notes">
-                <div class="note" data-for="note : notes" data-style-opacity="note.opacity">{{note.text}}</div>
+            <div data-if="a.name == 'top_right'">
+                <div class="timer shadow" data-for="t : timers">{{t.label}} {{t.text}}</div>
+                <div id="notes">
+                    <div class="note" data-for="note : notes" data-style-opacity="note.opacity">{{note.text}}</div>
+                </div>
             </div>
         </div>
         <p id="prompt" data-if="has_prompt"><span class="shadow">{{prompt}}</span></p>

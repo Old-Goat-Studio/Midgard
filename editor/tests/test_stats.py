@@ -246,3 +246,86 @@ def test_the_message_has_every_stat_in_order(project):
     message = stats.live_message(project)
     assert [s["id"] for s in message] == ["health", "stamina", "score"]
     assert json.loads(json.dumps(message)) == message
+
+
+def test_a_stats_look_and_group_are_set_with_undo_and_previewed(panel, project):
+    panel.choose("score")
+    # Midgard's two groups; a score shows in "numbers", top right.
+    assert [panel.group.itemData(i) for i in range(panel.group.count())] == ["bars", "numbers"]
+    assert panel.group.currentData() == "numbers"
+    # Its name red, larger, bold: one step each, previewed.
+    panel.label_look.size.setValue(26)
+    panel.label_look.bold.setChecked(True)
+    panel.label_look.colour.set_rgba([1.0, 0.0, 0.0, 1.0])
+    panel.label_look.colour.chosen.emit([1.0, 0.0, 0.0, 1.0])
+    look = stats.load(project, "score")["stat"]["label_style"]
+    assert look == {"font_size": 26.0, "bold": True, "color": [1.0, 0.0, 0.0, 1.0]}
+    assert "font-size: 26px" in panel.preview.text()
+    assert "rgba(255, 0, 0" in panel.preview.text()
+    # The value in OpenDyslexic, italic.
+    panel.value_look.font.setCurrentIndex(panel.value_look.font.findData("OpenDyslexic"))
+    panel.value_look.font.activated.emit(panel.value_look.font.currentIndex())
+    panel.value_look.italic.setChecked(True)
+    assert stats.load(project, "score")["stat"]["value_style"] == {
+        "font": "OpenDyslexic", "italic": True}
+    project.undo_stack.undo()
+    assert stats.load(project, "score")["stat"]["value_style"] == {"font": "OpenDyslexic"}
+    panel.choose("score")
+    panel.value_look.reset.click()
+    assert "value_style" not in stats.load(project, "score")["stat"]
+    assert stats.problems(project) == []
+
+    # A group of its own: bottom middle, on a panel; Score moved into it.
+    groups = stats.hud_groups(project) + [
+        {"id": "points", "name": "Points", "anchor": "bottom", "panel": True,
+         "background": [0.0, 0.0, 0.5, 0.75]}]
+    assert panel.set_groups(groups)
+    assert stats.hud_groups(project)[-1]["anchor"] == "bottom"
+    panel.choose("score")
+    panel.group.setCurrentIndex(panel.group.findData("points"))
+    panel.group.activated.emit(panel.group.currentIndex())
+    assert stats.load(project, "score")["stat"]["group"] == "points"
+    assert "on a panel" in panel.preview.text() and "bottom middle" in panel.preview.text()
+    # Back into its kind's own group: no need to say it.
+    panel.group.setCurrentIndex(panel.group.findData("numbers"))
+    panel.group.activated.emit(panel.group.currentIndex())
+    assert "group" not in stats.load(project, "score")["stat"]
+    # Undo both moves and the groups: Midgard's own again (nothing kept in the settings).
+    for _ in range(3):
+        project.undo_stack.undo()
+    assert stats.hud_groups(project) == stats.DEFAULT_GROUPS
+
+
+def test_the_groups_dialog_names_places_and_panels_groups(qtbot):
+    from midgard_editor.docks.stat_look import GroupsDialog
+    d = GroupsDialog(stats.DEFAULT_GROUPS, lambda gid: 2 if gid == "bars" else 1)
+    qtbot.addWidget(d)
+    assert d.list.count() == 2 and "2 stats" in d.list.item(0).text()
+    d.new_group()
+    assert d.groups[-1]["id"] == "group_1" and d.groups[-1]["panel"] is True
+    d.place.setCurrentIndex(d.place.findData("right"))
+    d.place.activated.emit(d.place.currentIndex())
+    d.name.setText("Ammo")
+    d.name.textEdited.emit("Ammo")
+    assert d.groups[-1]["anchor"] == "right" and d.groups[-1]["name"] == "Ammo"
+    assert "Middle right" in d.list.item(2).text()
+    d.delete_group()
+    assert len(d.groups) == 2
+    # The last group can't go (the HUD needs one).
+    d.list.setCurrentRow(0)
+    d.delete_group()
+    d.delete_group()
+    assert len(d.groups) == 1 and not d.delete_button.isEnabled()
+
+
+def test_the_engine_reads_a_stats_look_and_the_huds_groups(project, tmp_path):
+    """The cook's game reads the looks and groups (a bad look is refused by name)."""
+    all_stats = stats.load_all(project)
+    all_stats[0]["stat"]["label_style"] = {"font_size": 22, "color": [1, 0, 0], "bold": True}
+    all_stats[0]["stat"]["group"] = "vitals"
+    stats.save_all(project, all_stats)
+    assert stats.problems(project) == []
+    assert stats.fonts_of({"label_style": {"font": "ui:fonts/Fancy"},
+                           "value_style": {"font": "OpenDyslexic"}}) == ["ui:fonts/Fancy"]
+    assert stats.problems_of({"value_style": {"font_size": "big"}}) == [
+        "its value's size isn't a number"]

@@ -50,6 +50,40 @@ NEW = {
 }
 
 
+# The HUD's places for groups of stats (midgard/game_settings.h's hud_groups), and Midgard's
+# own two groups when the game has none.
+PLACES = {"top_left": "Top left", "top": "Top middle", "top_right": "Top right",
+          "left": "Middle left", "center": "Middle", "right": "Middle right",
+          "bottom_left": "Bottom left", "bottom": "Bottom middle",
+          "bottom_right": "Bottom right"}
+DEFAULT_GROUPS = [{"id": "bars", "name": "Bars", "anchor": "top_left", "panel": False},
+                  {"id": "numbers", "name": "Numbers", "anchor": "top_right", "panel": False}]
+# A stat's looks: its name's and its value's (font, size, colour, bold, italic).
+LOOKS = {"label_style": "Name", "value_style": "Value"}
+
+
+def hud_groups(project: Project) -> list[dict[str, Any]]:
+    """The HUD's groups of stats, in order (Midgard's two when the game has none)."""
+    from . import menus
+    groups = menus.game_settings(project).get("hud_groups")
+    if isinstance(groups, list) and groups:
+        return [g for g in groups if isinstance(g, dict) and g.get("id")]
+    return copy.deepcopy(DEFAULT_GROUPS)
+
+
+def group_of(stat: dict[str, Any], groups: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The group a stat shows in (its own; else its kind's: a stat's bar in "bars", the rest in
+    "numbers"; else the first, or the last for numbers), as the engine places it."""
+    if not groups:
+        return None
+    bar = stat.get("kind", "stat") == "stat"
+    for gid in (stat.get("group", ""), "bars" if bar else "numbers"):
+        for g in groups:
+            if gid and g.get("id") == gid:
+                return g
+    return groups[0] if bar else groups[-1]
+
+
 def clock_shows(stat: dict[str, Any]) -> list[str]:
     """The parts a clock shows, in their order (as the engine reads them)."""
     show = stat.get("show", NEW["clock"]["show"])
@@ -114,6 +148,15 @@ def problems_of(stat: Any) -> list[str]:
         return [f"has an unknown kind '{kind}'"]
     if "hud" in stat and not isinstance(stat["hud"], bool):
         found.append("'hud' isn't true or false")
+    if "group" in stat and not isinstance(stat["group"], str):
+        found.append("'group' isn't a group's id")
+    for key, part in LOOKS.items():
+        look = stat.get(key, {})
+        if not isinstance(look, dict):
+            found.append(f"its {part.lower()}'s look isn't a set of settings")
+        elif "font_size" in look and (isinstance(look["font_size"], bool) or
+                                      not isinstance(look["font_size"], int | float)):
+            found.append(f"its {part.lower()}'s size isn't a number")
     if kind in DISPLAY:
         show = stat.get("show", [])
         if kind == "clock" and not isinstance(show, list):
@@ -180,6 +223,28 @@ def script_problems(project: Project, scripts: dict[str, Path]) -> list[str]:
                     found.append(f"Script '{module}' (line {line_no}) uses stat '{name}', which "
                                  "the project doesn't have (see the Stats panel).")
     return found
+
+
+def fonts_of(stat: dict[str, Any]) -> list[str]:
+    """The Asset Library fonts ("ui:" folders) a stat's looks use."""
+    out = []
+    for key in LOOKS:
+        look = stat.get(key)
+        font = look.get("font", "") if isinstance(look, dict) else ""
+        if isinstance(font, str) and font.startswith("ui:") and font not in out:
+            out.append(font)
+    return out
+
+
+def font_folders(project: Project) -> dict[str, str]:
+    """The fonts the stats' looks use, by "ui:" folder: the folders (those that are there)."""
+    from . import menus
+    out = {}
+    for s in load_all(project):
+        for font in fonts_of(s["stat"]):
+            if (folder := menus.font_folder(project, font)) is not None:
+                out[font] = str(folder)
+    return out
 
 
 def live_message(project: Project) -> list[dict[str, Any]]:

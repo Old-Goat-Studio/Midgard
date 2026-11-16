@@ -481,6 +481,47 @@ std::string rules(const ScreenDef& screen) {
 
 }  // namespace
 
+ScreenStyle text_style_from_json(const std::string& text, const std::string& who) {
+    const json j = json::parse(text, nullptr, false);
+    if (!j.is_object()) throw ScreenError(who + ": its look isn't a set of settings");
+    ScreenStyle s;
+    if (j.contains("font_size")) {
+        if (!j.at("font_size").is_number()) throw ScreenError(who + ": its size isn't a number");
+        s.font_size = std::clamp(j.at("font_size").get<double>(), 4.0, 200.0);
+    }
+    if (j.contains("color")) {
+        const json& c = j.at("color");
+        if (!c.is_array() || c.size() < 3 || c.size() > 4)
+            throw ScreenError(who + ": its colour isn't [r, g, b] or [r, g, b, a]");
+        Rgba rgba{0.0, 0.0, 0.0, 1.0};
+        for (size_t i = 0; i < c.size(); ++i) {
+            if (!c[i].is_number()) throw ScreenError(who + ": its colour isn't numbers");
+            rgba[i] = std::clamp(c[i].get<double>(), 0.0, 1.0);
+        }
+        s.color = rgba;
+    }
+    s.bold = j.value("bold", false);
+    s.italic = j.value("italic", false);
+    s.font = j.value("font", std::string());
+    if (!s.font.empty() && s.font != "Inconsolata" && s.font != "OpenDyslexic" &&
+        !s.font.starts_with("ui:"))
+        throw ScreenError(who + ": no font '" + s.font +
+                          "' (Inconsolata, OpenDyslexic, or one from the Asset Library's Fonts)");
+    return s;
+}
+
+std::string text_style_css(const ScreenStyle& s) {
+    std::string out;
+    if (s.font_size) out += "font-size: " + dp(*s.font_size) + "; ";
+    if (s.color) out += "color: " + colour(*s.color) + "; ";
+    if (s.bold) out += "font-weight: bold; ";
+    if (s.italic) out += "font-style: italic; ";
+    if (!s.font.empty())
+        out += "font-family: " + (s.font.starts_with("ui:") ? screen_font_family(s.font) : s.font) +
+               "; ";
+    return out;
+}
+
 const char* default_portal_screen_json() {
     return R"({"role": "portal", "modal": true, "pauses": true, "music": false,
   "background": [0.04, 0.05, 0.08, 0.7],

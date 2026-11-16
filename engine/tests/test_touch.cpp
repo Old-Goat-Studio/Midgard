@@ -225,7 +225,7 @@ TEST_CASE("touch: the screen shows the controls where they work, clear of the sa
     hud.show(d);
     u.update(0.3);
     Rml::Element* minimap = hud.document()->GetElementById("minimap");
-    Rml::Element* right = hud.document()->GetElementById("right");
+    Rml::Element* right = hud.document()->GetElementById("anchor-top_right");
     REQUIRE(minimap);
     REQUIRE(right);
     const float map_bottom = minimap->GetAbsoluteOffset(Rml::BoxArea::Border).y +

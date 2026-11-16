@@ -70,6 +70,18 @@ StatDef stat_from_json(const std::string& id, const std::string& name, const std
         if (!j.at("hud").is_boolean()) throw StatError(who + ": 'hud' isn't true or false");
         d.hud = j.at("hud").get<bool>();
     }
+    if (j.contains("group")) {
+        if (!j.at("group").is_string()) throw StatError(who + ": 'group' isn't a group's id");
+        d.group = j.at("group").get<std::string>();
+    }
+    try {  // (its look on the HUD)
+        if (j.contains("label_style"))
+            d.label_style = text_style_from_json(j.at("label_style").dump(), who + "'s name");
+        if (j.contains("value_style"))
+            d.value_style = text_style_from_json(j.at("value_style").dump(), who + "'s value");
+    } catch (const ScreenError& e) {
+        throw StatError(e.what());
+    }
     if (d.display()) {  // (no numbers: only what a clock shows)
         d.min = d.max = d.start = 0.0;
         if (d.kind == Kind::clock) {

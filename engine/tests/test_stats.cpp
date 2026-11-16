@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "midgard/game_settings.h"
 #include "midgard/stats.h"
 
 using namespace midgard::stats;
@@ -161,4 +162,48 @@ TEST_CASE("a position and a clock only show on the HUD: they have no value") {
     CHECK_THROWS_AS(stat_from_json("x", "X", R"({"kind": "clock", "show": ["fortnight"]})"),
                     StatError);
     CHECK_THROWS_AS(stat_from_json("x", "X", R"({"kind": "clock", "show": "time"})"), StatError);
+}
+
+TEST_CASE("a stat's looks and group: read, said as CSS, a bad look refused by name") {
+    const StatDef d = stat_from_json(
+        "health", "Health",
+        R"({"group": "vitals", "label_style": {"font_size": 22, "color": [1, 0, 0], "bold": true},
+            "value_style": {"font": "OpenDyslexic", "italic": true}})");
+    CHECK(d.group == "vitals");
+    CHECK(*d.label_style.font_size == 22.0);
+    CHECK(d.label_style.bold);
+    const std::string label = midgard::text_style_css(d.label_style);
+    CHECK(label.find("font-size: 22dp") != std::string::npos);
+    CHECK(label.find("color: #ff0000ff") != std::string::npos);
+    CHECK(label.find("font-weight: bold") != std::string::npos);
+    const std::string value = midgard::text_style_css(d.value_style);
+    CHECK(value.find("font-family: OpenDyslexic") != std::string::npos);
+    CHECK(value.find("font-style: italic") != std::string::npos);
+    CHECK(midgard::text_style_css(StatDef{}.label_style).empty());
+    // A clock (no numbers) keeps its looks too.
+    CHECK(stat_from_json("c", "Clock", R"({"kind": "clock", "label_style": {"bold": true}})")
+              .label_style.bold);
+    CHECK_THROWS_WITH_AS(stat_from_json("h", "Health", R"({"value_style": {"font": "Comic"}})"),
+                         doctest::Contains("Health"), StatError);
+    CHECK_THROWS_AS(stat_from_json("h", "Health", R"({"label_style": {"color": "red"}})"),
+                    StatError);
+}
+
+TEST_CASE("the HUD's groups: Midgard's two, or the game's, each stat finding its own") {
+    const midgard::GameSettings none = midgard::game_settings_from_json("{}");
+    REQUIRE(none.hud_groups.size() == 2);
+    CHECK(none.hud_groups[0].anchor == "top_left");
+    CHECK(none.hud_groups[1].anchor == "top_right");
+    const midgard::GameSettings s = midgard::game_settings_from_json(
+        R"({"hud_groups": [{"id": "vitals", "name": "Vitals", "anchor": "bottom_left",
+                            "panel": true, "background": [0, 0, 1, 0.5]},
+                           {"id": "points", "anchor": "nowhere"}]})");
+    REQUIRE(s.hud_groups.size() == 2);
+    CHECK(s.hud_groups[0].panel);
+    CHECK((*s.hud_groups[0].background)[3] == 0.5);
+    CHECK(s.hud_groups[1].anchor == "top_left");  // (an unknown place: the first)
+    CHECK(s.hud_groups[1].name == "points");
+    CHECK(midgard::hud_group_for(s.hud_groups, "points", true)->id == "points");
+    CHECK(midgard::hud_group_for(s.hud_groups, "", true)->id == "vitals");       // (a bar: first)
+    CHECK(midgard::hud_group_for(s.hud_groups, "gone", false)->id == "points");  // (last)
 }

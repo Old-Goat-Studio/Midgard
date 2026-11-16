@@ -35,7 +35,47 @@ GameSettings game_settings_from_json(const std::string& text) {
     if (j.contains("window") && j["window"].is_string() &&
         (j["window"] == "windowed" || j["window"] == "fullscreen"))
         s.window = j["window"].get<std::string>();
+    if (j.contains("hud_groups") && j["hud_groups"].is_array() && !j["hud_groups"].empty()) {
+        std::vector<HudGroup> groups;
+        for (const nlohmann::json& g : j["hud_groups"]) {
+            if (!g.is_object() || !g.contains("id") || !g["id"].is_string()) continue;
+            HudGroup h;
+            h.id = g["id"].get<std::string>();
+            h.name = g.value("name", h.id);
+            const std::string anchor = g.value("anchor", std::string("top_left"));
+            const auto& known = screen_anchors();
+            if (anchor != "fill" && std::find(known.begin(), known.end(), anchor) != known.end())
+                h.anchor = anchor;
+            h.panel = g.value("panel", false);
+            if (g.contains("background") && g["background"].is_array() &&
+                g["background"].size() >= 3) {
+                Rgba c{0.0, 0.0, 0.0, 1.0};
+                for (size_t i = 0; i < std::min<size_t>(4, g["background"].size()); ++i)
+                    if (g["background"][i].is_number())
+                        c[i] = std::clamp(g["background"][i].get<double>(), 0.0, 1.0);
+                h.background = c;
+            }
+            groups.push_back(std::move(h));
+        }
+        if (!groups.empty()) s.hud_groups = std::move(groups);
+    }
     return s;
+}
+
+const std::vector<HudGroup>& default_hud_groups() {
+    static const std::vector<HudGroup> groups = {
+        {"bars", "Bars", "top_left", false, std::nullopt},
+        {"numbers", "Numbers", "top_right", false, std::nullopt}};
+    return groups;
+}
+
+const HudGroup* hud_group_for(const std::vector<HudGroup>& groups, const std::string& group,
+                              bool bar) {
+    if (groups.empty()) return nullptr;
+    for (const std::string& id : {group, std::string(bar ? "bars" : "numbers")})
+        for (const HudGroup& g : groups)
+            if (!id.empty() && g.id == id) return &g;
+    return bar ? &groups.front() : &groups.back();
 }
 
 GameSettings load_game_settings(const std::filesystem::path& database) {

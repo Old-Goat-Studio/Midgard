@@ -161,13 +161,22 @@ void load_fonts(Ui& ui, const ScreenDef& screen, const Screens::FontLoader& font
                 std::set<std::string>& tried) {
     for (const std::string& font : screen_fonts(screen)) {
         if (!fonts || !tried.insert(font).second) continue;
+        // (a font without an italic face: its plain one stands in, upright, so italic text
+        // still shows; the UI draws nothing in a style a family has no face for)
+        bool has_italic = false;
+        std::vector<uint8_t> plain;
         for (auto& [name, bytes] : fonts(font)) {
             std::string lower = name;
             for (char& c : lower) c = char(std::tolower(static_cast<unsigned char>(c)));
             const bool italic = lower.find("italic") != std::string::npos ||
                                 lower.find("oblique") != std::string::npos;
+            has_italic = has_italic || italic;
+            if (!italic && (plain.empty() || lower.find("bold") == std::string::npos))
+                plain = bytes;
             ui.add_font(screen_font_family(font), std::move(bytes), italic);
         }
+        if (!has_italic && !plain.empty())
+            ui.add_font(screen_font_family(font), std::move(plain), true);
     }
 }
 

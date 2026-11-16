@@ -435,7 +435,8 @@ class PlaySession(QObject):
         values (fitted to the new ranges)."""
         if self.socket is None:
             return
-        self.send({"type": "stats.put", "stats": stats.live_message(self.project)})
+        self.send({"type": "stats.put", "stats": stats.live_message(self.project),
+                   "fonts": stats.font_folders(self.project)})
 
     def _screens_changed(self, _screen_id: str) -> None:
         """The Menu editor's edits: the running game's screens follow at once (a shown one is

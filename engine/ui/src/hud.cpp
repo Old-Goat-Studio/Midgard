@@ -14,15 +14,26 @@
 namespace midgard::ui {
 namespace {
 
-struct BarRow {
-    Rml::String id, name, text;
+// A stat on the HUD: a bar (a stat's) or a number (the rest), in its group.
+struct StatRow {
+    Rml::String id, name, text, name_css, value_css;
+    bool bar = false;
     float percent = 0.0f;
-    bool operator==(const BarRow&) const = default;
+    bool operator==(const StatRow&) const = default;
 };
-struct NumberRow {
-    Rml::String id, name, text;
-    bool operator==(const NumberRow&) const = default;
+struct GroupRow {
+    Rml::String id, css;
+    bool panel = false;
+    Rml::Vector<StatRow> rows;
+    bool operator==(const GroupRow&) const = default;
 };
+struct AnchorRow {
+    Rml::String name;
+    Rml::Vector<GroupRow> groups;
+    bool operator==(const AnchorRow&) const = default;
+};
+const char* const kAnchors[] = {"top_left", "top",         "top_right", "left",        "center",
+                                "right",    "bottom_left", "bottom",    "bottom_right"};
 struct TimerRow {
     Rml::String id, label, text;
     bool operator==(const TimerRow&) const = default;
@@ -98,8 +109,7 @@ struct Hud::Impl {
     bool visible = true, crosshair = false, has_prompt = false, crosshair_picture = false;
     float crosshair_size = 32.0f, crosshair_offset = -16.0f;  // (half of it, back)
     Rml::String prompt;
-    Rml::Vector<BarRow> bars;
-    Rml::Vector<NumberRow> numbers;
+    Rml::Vector<AnchorRow> anchors;
     Rml::Vector<TimerRow> timers;
     Rml::Vector<NoteRow> notes;
     bool compass = false, minimap = false, has_ground = false, touch = false;
@@ -130,17 +140,28 @@ Hud::Hud(Ui& ui) : impl_(std::make_unique<Impl>(ui)) {
     Impl& h = *impl_;
     Rml::DataModelConstructor model = ui.context()->CreateDataModel("hud");
     if (!model) throw UiError("The HUD's data model couldn't be made");
-    if (auto s = model.RegisterStruct<BarRow>()) {
-        s.RegisterMember("id", &BarRow::id);
-        s.RegisterMember("name", &BarRow::name);
-        s.RegisterMember("text", &BarRow::text);
-        s.RegisterMember("percent", &BarRow::percent);
+    if (auto s = model.RegisterStruct<StatRow>()) {
+        s.RegisterMember("id", &StatRow::id);
+        s.RegisterMember("name", &StatRow::name);
+        s.RegisterMember("text", &StatRow::text);
+        s.RegisterMember("name_css", &StatRow::name_css);
+        s.RegisterMember("value_css", &StatRow::value_css);
+        s.RegisterMember("bar", &StatRow::bar);
+        s.RegisterMember("percent", &StatRow::percent);
     }
-    if (auto s = model.RegisterStruct<NumberRow>()) {
-        s.RegisterMember("id", &NumberRow::id);
-        s.RegisterMember("name", &NumberRow::name);
-        s.RegisterMember("text", &NumberRow::text);
+    model.RegisterArray<Rml::Vector<StatRow>>();
+    if (auto s = model.RegisterStruct<GroupRow>()) {
+        s.RegisterMember("id", &GroupRow::id);
+        s.RegisterMember("css", &GroupRow::css);
+        s.RegisterMember("panel", &GroupRow::panel);
+        s.RegisterMember("rows", &GroupRow::rows);
     }
+    model.RegisterArray<Rml::Vector<GroupRow>>();
+    if (auto s = model.RegisterStruct<AnchorRow>()) {
+        s.RegisterMember("name", &AnchorRow::name);
+        s.RegisterMember("groups", &AnchorRow::groups);
+    }
+    model.RegisterArray<Rml::Vector<AnchorRow>>();
     if (auto s = model.RegisterStruct<TimerRow>()) {
         s.RegisterMember("id", &TimerRow::id);
         s.RegisterMember("label", &TimerRow::label);
@@ -150,8 +171,6 @@ Hud::Hud(Ui& ui) : impl_(std::make_unique<Impl>(ui)) {
         s.RegisterMember("text", &NoteRow::text);
         s.RegisterMember("opacity", &NoteRow::opacity);
     }
-    model.RegisterArray<Rml::Vector<BarRow>>();
-    model.RegisterArray<Rml::Vector<NumberRow>>();
     model.RegisterArray<Rml::Vector<TimerRow>>();
     model.RegisterArray<Rml::Vector<NoteRow>>();
     if (auto s = model.RegisterStruct<CompassMark>()) {
@@ -199,8 +218,7 @@ Hud::Hud(Ui& ui) : impl_(std::make_unique<Impl>(ui)) {
     model.Bind("crosshair_offset", &h.crosshair_offset);
     model.Bind("has_prompt", &h.has_prompt);
     model.Bind("prompt", &h.prompt);
-    model.Bind("bars", &h.bars);
-    model.Bind("numbers", &h.numbers);
+    model.Bind("anchors", &h.anchors);
     model.Bind("timers", &h.timers);
     model.Bind("notes", &h.notes);
     h.handle = model.GetModelHandle();
@@ -230,20 +248,63 @@ Rml::ElementDocument* Hud::document() {
 
 void Hud::show(const HudData& data) {
     Impl& h = *impl_;
-    Rml::Vector<BarRow> bars;
-    Rml::Vector<NumberRow> numbers;
+    // The stats, each in its group (its own, else its kind's: bars or numbers), the groups
+    // at their places (top right always: the timers and notes go there).
+    std::vector<HudData::Group> groups = data.groups;
+    if (groups.empty()) {
+        HudData::Group bars, numbers;
+        bars.id = "bars";
+        numbers.id = "numbers";
+        numbers.anchor = "top_right";
+        groups = {bars, numbers};
+    }
+    Rml::Vector<GroupRow> group_rows(groups.size());
+    for (size_t i = 0; i < groups.size(); ++i) {
+        group_rows[i].id = groups[i].id;
+        group_rows[i].panel = groups[i].panel;
+        if (groups[i].background) {
+            const auto& c = *groups[i].background;
+            char css[64];
+            std::snprintf(css, sizeof(css), "background-color: #%02x%02x%02x%02x;",
+                          int(std::lround(std::clamp(c[0], 0.0, 1.0) * 255.0)),
+                          int(std::lround(std::clamp(c[1], 0.0, 1.0) * 255.0)),
+                          int(std::lround(std::clamp(c[2], 0.0, 1.0) * 255.0)),
+                          int(std::lround(std::clamp(c[3], 0.0, 1.0) * 255.0)));
+            group_rows[i].css = css;
+        }
+    }
+    const auto group_of = [&](const HudData::Stat& s) -> GroupRow& {
+        for (const std::string& id : {s.group, std::string(s.bar ? "bars" : "numbers")})
+            for (size_t i = 0; i < groups.size(); ++i)
+                if (!id.empty() && groups[i].id == id) return group_rows[i];
+        return s.bar ? group_rows.front() : group_rows.back();
+    };
     for (const HudData::Stat& s : data.stats) {
+        StatRow r;
+        r.id = s.id;
+        r.name = s.name;
+        r.name_css = s.name_css;
+        r.value_css = s.value_css;
+        r.bar = s.bar;
         if (s.bar) {
             const double max = s.max > 0.0 ? s.max : 1.0;
             const float percent = float(std::clamp(s.value / max * 100.0, 0.0, 100.0));
-            bars.push_back({s.id, s.name, whole(s.value) + "/" + whole(s.max),
-                            std::round(percent * 10.0f) / 10.0f});
+            r.text = whole(s.value) + "/" + whole(s.max);
+            r.percent = std::round(percent * 10.0f) / 10.0f;
         } else if (!s.text.empty()) {
-            numbers.push_back({s.id, s.name, s.text});
+            r.text = s.text;
         } else {
-            numbers.push_back(
-                {s.id, s.name, s.max > 0.0 ? whole(s.value) + "/" + whole(s.max) : whole(s.value)});
+            r.text = s.max > 0.0 ? whole(s.value) + "/" + whole(s.max) : whole(s.value);
         }
+        group_of(s).rows.push_back(std::move(r));
+    }
+    Rml::Vector<AnchorRow> anchors;
+    for (const char* place : kAnchors) {
+        AnchorRow a;
+        a.name = place;
+        for (size_t i = 0; i < groups.size(); ++i)
+            if (groups[i].anchor == place) a.groups.push_back(group_rows[i]);
+        if (!a.groups.empty() || a.name == "top_right") anchors.push_back(std::move(a));
     }
     Rml::Vector<TimerRow> timers;
     for (const HudData::Timer& t : data.timers)
@@ -258,8 +319,7 @@ void Hud::show(const HudData& data) {
     h.set(h.crosshair_offset, -std::round(data.crosshair_size) / 2.0f, "crosshair_offset");
     h.set(h.has_prompt, !data.prompt.empty(), "has_prompt");
     h.set(h.prompt, Rml::String(data.prompt), "prompt");
-    h.set(h.bars, std::move(bars), "bars");
-    h.set(h.numbers, std::move(numbers), "numbers");
+    h.set(h.anchors, std::move(anchors), "anchors");
     h.set(h.timers, std::move(timers), "timers");
     h.set(h.notes, std::move(notes), "notes");
 

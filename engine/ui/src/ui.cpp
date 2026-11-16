@@ -507,16 +507,20 @@ Ui::Ui(render::Renderer& renderer, Options options) {
     g.in_use = true;
     using FS = Rml::Style::FontStyle;
     using FW = Rml::Style::FontWeight;
-    const auto font = [](std::span<const uint8_t> data, const char* family, FW weight,
+    const auto font = [](std::span<const uint8_t> data, const char* family, FS style, FW weight,
                          bool fallback) {
         if (!Rml::LoadFontFace({reinterpret_cast<const Rml::byte*>(data.data()), data.size()},
-                               family, FS::Normal, weight, fallback))
+                               family, style, weight, fallback))
             throw UiError(std::string("Can't read the built-in font ") + family);
     };
     try {
-        font(fonts::inconsolata(), "Inconsolata", FW::Normal, true);
-        font(fonts::opendyslexic_regular(), "OpenDyslexic", FW::Normal, false);
-        font(fonts::opendyslexic_bold(), "OpenDyslexic", FW::Bold, false);
+        font(fonts::inconsolata(), "Inconsolata", FS::Normal, FW::Normal, true);
+        font(fonts::opendyslexic_regular(), "OpenDyslexic", FS::Normal, FW::Normal, false);
+        font(fonts::opendyslexic_bold(), "OpenDyslexic", FS::Normal, FW::Bold, false);
+        // (no italic faces: the upright ones stand in, so italic text still shows)
+        font(fonts::inconsolata(), "Inconsolata", FS::Italic, FW::Normal, false);
+        font(fonts::opendyslexic_regular(), "OpenDyslexic", FS::Italic, FW::Normal, false);
+        font(fonts::opendyslexic_bold(), "OpenDyslexic", FS::Italic, FW::Bold, false);
         impl_->context = Rml::CreateContext(
             "midgard", {int(impl_->options.width), int(impl_->options.height)}, &impl_->bridge);
         if (!impl_->context) throw UiError("RmlUi couldn't make its context");

@@ -1213,12 +1213,41 @@ with the same name, and a script that names a stat the project doesn't have.
 The game keeps the player's stats in its saved world, so they're as the player left them next
 time. **F3** in the game lists them all, hidden ones too.
 
+#### How a stat looks on the HUD, and where
+
+Under a stat's settings are the ones for how it looks on the HUD:
+
+- **Group**: the group of stats it shows in. Each group stands at its own place on the screen.
+  At first there are two: **Bars** at the top left (where stats go) and **Numbers** at the top
+  right (where scores, counters, positions and dates go).
+- **Name looks** and **Value looks**: the look of the stat's name (`Health`) and of its value
+  (`72/100`). Each has a **font** (Midgard's own, or one from the Asset Library's Fonts, each
+  shown in itself; rest the pointer on one to see a sample), a **size** (`HUD's` is the HUD's
+  own size), a **colour** (click the button to choose; you can make it see-through), **Bold**
+  and **Italic**. **HUD's own** puts it back as the HUD draws it. (Italic only slants a font
+  that has an italic face. Midgard's own fonts, and Asset Library fonts without an italic
+  file, stay upright.)
+- **Preview**: the stat as the HUD shows it, in your looks, on its group's panel if it has
+  one. Under it is the group it's in and where that group stands.
+
+**HUD Groups...** (beside Group) opens the groups. **New** makes one; give it a **Name**, choose
+**Where** it stands (Top left, Top middle, Top right, Middle left, Middle, Middle right, Bottom
+left, Bottom middle or Bottom right), and tick **A panel behind it** for a dark box behind its
+stats (**Panel colour** chooses the box's colour). **Delete** removes the chosen group; its stats
+go back to Bars or Numbers. Click **OK** to keep the changes. Groups at the same place stack one
+under another, in the order of the list. The timers and notes always show at the top right,
+under any groups there.
+
+To put stats into a new group, choose each stat in the list, then choose the group under
+**Group**. While the game plays, it follows these changes at once.
+
 ### The HUD: what the player sees on top of the game
 
 Every game shows a **HUD** over the game by itself:
 
 - **Bars** at the top left: each stat (Health red, Stamina gold, Mana blue, others green), with
-  its value, such as `72/100`.
+  its value, such as `72/100`. (You can move stats into groups of your own, placed anywhere,
+  in their own fonts and colours: see "How a stat looks on the HUD" above.)
 - **Numbers** at the top right: scores (`Score 1250`), counters (`Keys 3/5`), the player's
   position (`Location 12.35° N, 45.60° E`) and the date and time (`Today Spring, 14:05`).
 - **Timers** under them, from your scripts (`Escape 1:05`).

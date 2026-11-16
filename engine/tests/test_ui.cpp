@@ -372,13 +372,15 @@ TEST_CASE("the HUD shows the game's stats, timers, notes and prompt, and follows
     REQUIRE(bar);
     const std::string text = bar->GetInnerRML();
     CHECK(text.find("72/100") != std::string::npos);
-    Rml::ElementList fills;
-    doc->GetElementsByClassName(fills, "fill");
+    Rml::ElementList all_fills, fills;
+    doc->GetElementsByClassName(all_fills, "fill");
+    for (Rml::Element* f : all_fills)  // (the numbers' rows keep a hidden bar)
+        if (f->IsVisible(true)) fills.push_back(f);
     REQUIRE(fills.size() == 1);
     const float track = fills[0]->GetParentNode()->GetBox().GetSize().x;
     CHECK(fills[0]->GetBox().GetSize(Rml::BoxArea::Border).x ==
           doctest::Approx(track * 0.72f).epsilon(0.02));
-    const std::string right = doc->GetElementById("right")->GetInnerRML();
+    const std::string right = doc->GetElementById("anchor-top_right")->GetInnerRML();
     CHECK(right.find("40") != std::string::npos);
     CHECK(right.find("3/5") != std::string::npos);
     CHECK(right.find("Bomb 1:05") != std::string::npos);
@@ -484,6 +486,60 @@ TEST_CASE("the full map covers 3/4 of the window, in its own proportions, with i
     hud.show(d);
     u.update(0.4);
     CHECK_FALSE(shown("bigmap"));
+}
+
+TEST_CASE("the HUD's stats in groups: each at its place, a panel behind or not, each its look") {
+    auto renderer = offscreen(1280, 720);
+    if (!renderer) return;
+    ui::Ui u(*renderer, sized(1280, 720));
+    ui::Hud hud(u);
+    ui::HudData d;
+    // Health in "vitals" (bottom left, on a panel), Score in "points" (top middle), Keys in no
+    // group of its own (a number: "numbers", not there: the last group).
+    d.stats = {{"health", "Health", true, 72.0, 100.0, "", "vitals",
+                "font-size: 22dp; color: #ff0000ff; ", "font-weight: bold; "},
+               {"score", "Score", false, 40.0, 0.0, "", "points", "", "color: #00ff00ff; "},
+               {"keys", "Keys", false, 3.0, 5.0, "", "", "",
+                "font-family: OpenDyslexic; font-style: italic; "}};
+    d.groups = {{"vitals", "bottom_left", true, std::array<double, 4>{0.0, 0.0, 1.0, 0.5}},
+                {"points", "top", false, std::nullopt}};
+    hud.show(d);
+    u.update(0.0);
+    Rml::ElementDocument* doc = hud.document();
+    Rml::Element* vitals = doc->GetElementById("group-vitals");
+    REQUIRE(vitals);
+    CHECK(vitals->IsClassSet("panel"));
+    CHECK(vitals->GetParentNode()->GetId() == "anchor-bottom_left");
+    CHECK(vitals->GetInnerRML().find("72/100") != std::string::npos);
+    Rml::Element* points = doc->GetElementById("group-points");
+    REQUIRE(points);
+    CHECK_FALSE(points->IsClassSet("panel"));
+    CHECK(points->GetParentNode()->GetId() == "anchor-top");
+    CHECK(points->GetInnerRML().find("40") != std::string::npos);
+    CHECK(points->GetInnerRML().find("3/5") != std::string::npos);  // (Keys: the last group)
+    // Placed where their places are: bottom left low and left; top middle high and central.
+    const auto box = [](Rml::Element* e) { return e->GetAbsoluteOffset(Rml::BoxArea::Border); };
+    CHECK(box(vitals).x < 100.0f);
+    CHECK(box(vitals).y > 400.0f);
+    CHECK(std::abs(box(points->GetParentNode()).x + 130.0f - 640.0f) < 20.0f);
+    CHECK(box(points).y < 120.0f);
+    // The looks: Health's name red and larger, its value bold.
+    Rml::ElementList names;
+    vitals->GetElementsByClassName(names, "name");
+    Rml::Element* name = nullptr;
+    for (Rml::Element* n : names)
+        if (n->IsVisible(true)) name = n;
+    REQUIRE(name);
+    CHECK(name->GetProperty<float>("font-size") == doctest::Approx(22.0f).epsilon(0.05));
+    CHECK(name->GetProperty(Rml::PropertyId::Color)->Get<Rml::Colourb>() ==
+          Rml::Colourb(255, 0, 0, 255));
+    // Keys' value in italic OpenDyslexic (which has no italic face): still drawn.
+    Rml::ElementList spans;
+    points->GetElementsByTagName(spans, "span");
+    bool drawn = false;
+    for (Rml::Element* e : spans)
+        if (e->GetInnerRML() == "3/5") drawn = e->GetBox().GetSize(Rml::BoxArea::Content).x > 10.0f;
+    CHECK(drawn);
 }
 
 TEST_CASE("the HUD's compass slides to the heading, and the minimap places its marks") {
