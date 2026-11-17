@@ -59,7 +59,54 @@ GameSettings game_settings_from_json(const std::string& text) {
         }
         if (!groups.empty()) s.hud_groups = std::move(groups);
     }
+    if (const auto it = j.find("new_world"); it != j.end() && it->is_object()) {
+        const nlohmann::json& n = *it;
+        if (n.contains("shapes") && n["shapes"].is_array())
+            for (const nlohmann::json& shape : n["shapes"])
+                if (shape.is_string()) s.new_world.shapes.push_back(shape.get<std::string>());
+        const auto size = [&](const char* key) -> std::optional<double> {
+            if (n.contains(key) && n[key].is_number() && n[key].get<double>() > 0.0)
+                return n[key].get<double>();
+            return std::nullopt;
+        };
+        s.new_world.size_min = size("size_min");
+        s.new_world.size_max = size("size_max");
+        if (s.new_world.size_min && s.new_world.size_max &&
+            *s.new_world.size_max < *s.new_world.size_min)
+            std::swap(s.new_world.size_min, s.new_world.size_max);
+        if (n.contains("seed") && n["seed"].is_boolean()) s.new_world.seed = n["seed"].get<bool>();
+    }
+    if (const auto it = j.find("difficulties"); it != j.end() && it->is_array()) {
+        for (const nlohmann::json& d : *it) {
+            if (!d.is_object() || !d.contains("id") || !d["id"].is_string()) continue;
+            Difficulty level;
+            level.id = d["id"].get<std::string>();
+            level.name = d.contains("name") && d["name"].is_string()
+                             ? d["name"].get<std::string>()
+                             : level.id;
+            const auto scale = [&](const char* key, double& out) {
+                if (d.contains(key) && d[key].is_number())
+                    out = std::clamp(d[key].get<double>(), 0.0, 100.0);
+            };
+            scale("damage_taken", level.damage_taken);
+            scale("damage_dealt", level.damage_dealt);
+            scale("survival_scale", level.survival_scale);
+            if (d.contains("values") && d["values"].is_object())
+                for (const auto& [name, value] : d["values"].items())
+                    if (value.is_number()) level.values.emplace_back(name, value.get<double>());
+            s.difficulties.push_back(std::move(level));
+        }
+    }
+    if (const auto it = j.find("difficulty"); it != j.end() && it->is_string())
+        s.difficulty = it->get<std::string>();
     return s;
+}
+
+Difficulty GameSettings::difficulty_for(const std::string& id) const {
+    for (const std::string& wanted : {id, difficulty})
+        for (const Difficulty& d : difficulties)
+            if (!wanted.empty() && d.id == wanted) return d;
+    return difficulties.empty() ? Difficulty{} : difficulties.front();
 }
 
 const std::vector<HudGroup>& default_hud_groups() {

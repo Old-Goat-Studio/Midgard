@@ -535,6 +535,10 @@ class StatsApi:
     def add(self, stat: str, amount: float = 1.0) -> float | int:
         """Adds to a stat (a negative amount takes away); its new value."""
 
+    def damage(self, stat: str, amount: float) -> float | int:
+        """Hurts the player: takes `amount` off a stat (health), times the difficulty's damage
+        taken (midgard.difficulty.damage_taken); its new value."""
+
     def min(self, stat: str) -> float | int:
         """A stat's least."""
 
@@ -722,6 +726,10 @@ class Worlds:
     home_type: str
     """The home world's World Type: the one the scene a new game starts in is made from, which a
     world's seed, shape and size are for ("" if that scene has none; read-only)."""
+    new_world: dict
+    """What a player's New World may choose, as the Project Page sets it: "shapes" (a list;
+    empty: any the World Type allows), "size_min" and "size_max" (metres, or None: the World
+    Type's) and "seed" (whether the seed is shown) (read-only). `create` keeps to them."""
 
     def list(self) -> list[dict]:
         """The player's worlds, the last played first."""
@@ -790,6 +798,36 @@ class Character:
 
 character: Character
 """The player's characters."""
+
+
+class Difficulty:
+    """The difficulty the world is played at (midgard.difficulty), as the Project Page's
+    Difficulty sets it. A game with no levels of its own plays at Midgard's Normal (everything
+    1). All read-only."""
+
+    id: str
+    name: str
+    damage_taken: float
+    """How much the player is hurt: midgard.stats.damage multiplies by it."""
+    damage_dealt: float
+    """How much the player hurts others: multiply your scripts' damage by it."""
+    survival_scale: float
+    """How fast stats that drain by themselves (hunger, thirst) drain."""
+    values: dict[str, float]
+    """Your own numbers for this level, by name."""
+    default: str
+    """The id of the level a new world starts at ("" when the game has no levels)."""
+
+    def value(self, name: str, default: float = 0.0) -> float:
+        """One of your own numbers for this level (`default` if it has none by that name)."""
+
+    def levels(self) -> list[dict]:
+        """The game's levels in order: dicts of "id", "name", "damage_taken", "damage_dealt",
+        "survival_scale" and "values"."""
+
+
+difficulty: Difficulty
+"""The difficulty the world is played at."""
 
 
 class Nav:

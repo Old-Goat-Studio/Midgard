@@ -1499,6 +1499,37 @@ clicked, waits for a new one. **Respawn the player** is one more thing a button 
   starts full screen next time; quit in a window and it starts in a window. Under the editor,
   Play remembers it too.
 
+**New World** (also on the Project Page) sets what a player can choose when they make a new
+world. A new world changes the game's **home world**, the World Type of the scene a new game
+starts in.
+
+- **Shapes**: tick the shapes a player may pick for the home world (a planet, a hollow world, a
+  bounded area and so on). Tick none and they may pick any shape the World Type allows.
+- **Least size** and **Most size**: the smallest and largest world a player may make, in metres
+  (a planet's radius, a bounded area's width, a flat cylinder's distance round). Left at **As the
+  World Type allows**, the World Type's own limits apply.
+- **Seed**: ticked, players see the seed and can type one in, to get the same world as a friend.
+  Unticked, every new world gets a new seed and players never see it.
+
+A world asked for outside these limits is brought inside them: a shape that isn't allowed
+becomes the scene's own (or the only one allowed), and a size is moved to the nearest allowed.
+
+**Difficulty** (also on the Project Page) is a table of levels, one row each. With no levels, the
+game plays at Midgard's **Normal**, where everything is × 1. **Add Easy, Normal and Hard** gives
+you three to start from. Double-click a cell to change it:
+
+| Column | What it does |
+|---|---|
+| **Name** | What players see. |
+| **Damage taken ×** | How much the player is hurt. `midgard.stats.damage` multiplies by it: 2 doubles every hurt, 0.5 halves it. |
+| **Damage dealt ×** | How much the player hurts others, for your scripts to multiply by. |
+| **Hunger and thirst ×** | How fast stats that drain by themselves drain (a stat whose refill is negative, such as Hunger). 2 drains twice as fast. |
+| your own numbers | **Add Number…** adds a column of your own, such as `loot` or `enemy_health`, for scripts to read with `midgard.difficulty.value("loot")`. |
+
+**Add Level** and **Remove Level** add and remove rows (Remove takes the selected row). **Remove
+Number** removes the selected column of your own. **New worlds start at** chooses the level a
+new world starts at; each world keeps its own level after that.
+
 All their pictures come from the **GUI** section of the Asset Library, and the cook packs them.
 
 **Showing a screen.** A screen shows when a script asks: `midgard.ui.show("scr_pause")` (its
@@ -2039,6 +2070,7 @@ you built them.
 | `.rename(id, name, description="")` | A new name and description. |
 | `.delete(id)` | Deletes a world for good. You can't delete the one being played. |
 | `.home_type` | The home world's World Type. |
+| `.new_world` | What New World may choose, as the Project Page sets it: a dict of `shapes`, `size_min`, `size_max` and `seed`. `.create` keeps to it. |
 
 Shapes are `"bounded_area"`, `"flat_cylinder"`, `"curved_cylinder"`, `"sphere_outside"` (a
 planet) and `"sphere_inside"` (a hollow world). The size is in metres: a bounded area's width, a
@@ -2054,6 +2086,28 @@ def on_trigger_enter(entity, other):   # a stone that makes a small planet and g
 
 In the editor, **Play** keeps its worlds in the project's play folder, and **Play Fresh**
 clears them all. Worlds, New World and character screens for the Menu editor are coming next.
+
+### Difficulty: `midgard.difficulty`
+
+The level the world is played at, set on the Project Page's **Difficulty**. Each world keeps
+its own level (`.create(..., difficulty="hard")`; without one, the game's default).
+
+| What | Meaning |
+|---|---|
+| `.id`, `.name` | Which level (`"normal"` and `"Normal"` when the game has no levels). |
+| `.damage_taken` | How much the player is hurt; `midgard.stats.damage` already uses it. |
+| `.damage_dealt` | How much the player hurts others: multiply your own damage by it. |
+| `.survival_scale` | How fast hunger and thirst drain; the game already uses it. |
+| `.value("loot", 1)` | One of your own numbers for this level (the second number if it has none). `.values` gives them all. |
+| `.levels()` | All the game's levels, in order. `.default` is the id of the one new worlds start at. |
+
+```python
+import midgard
+
+def on_trigger_enter(entity, other):   # a trap: it hurts more at Hard, and drops more
+    midgard.stats.damage("health", 10)  # gold at Easy
+    midgard.stats.add("score", round(5 * midgard.difficulty.value("loot", 1)))
+```
 
 ### Characters: `midgard.character`
 
@@ -2177,6 +2231,7 @@ Each stat by its id or its name, as the Stats panel has them (`"health"` or `"He
 | `midgard.stats.get("health")` or `midgard.stats["health"]` | Its value now. Scores and counters are whole numbers. |
 | `midgard.stats.set("health", 50)` or `midgard.stats["health"] = 50` | Sets it, kept within its least and most. |
 | `midgard.stats.add("score", 10)` | Adds to it (a negative number takes away) and gives the new value. |
+| `midgard.stats.damage("health", 25)` | Hurts the player: takes 25 off, times the difficulty's **Damage taken**, and gives the new value. Use it for spikes, fire and enemies, so the difficulty counts. |
 | `midgard.stats.max("health")`, `midgard.stats.min("health")` | Its most and least (a score has no most: `None`). |
 | `midgard.stats.set_max("health", 150)` | A new most: more health as the player grows stronger, or a counter's new target. |
 | `midgard.stats.reset("health")` | Back to where it starts. `midgard.stats.reset()` resets them all. |

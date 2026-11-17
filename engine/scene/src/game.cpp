@@ -43,6 +43,7 @@ Game::Game(const std::filesystem::path& package_dir)
     camera_->follow(scene_, 0.0f, camera_sweep());
     note_exits_inside();
     settings_ = load_game_settings(package_dir / package_.manifest.database);
+    use_difficulty();
     // The title screen, as the game starts.
     if (const ScreenDef* title = screen_for("title")) hud_.show_screen(title->id);
     // Characters' feet stand on what physics has (the ground, and anything solid).
@@ -139,6 +140,7 @@ void Game::update_sun() {
 void Game::use_world(const std::filesystem::path& folder) {
     world_ = WorldSave::open(folder, package_.manifest.game_name);
     world_->mark_played();
+    use_difficulty();
     pick_character();  // (who plays it)
     // The home world as its player chose it (milestone 6.2): the scene made again, if it's it.
     home_ = world_->info().home;
@@ -356,6 +358,25 @@ std::vector<WorldEntry> Game::worlds() const {
 
 std::string Game::create_world(WorldInfo wanted) {
     if (worlds_folder_.empty()) throw WorldError("this game keeps no worlds");
+    // As the game's New World options allow.
+    const NewWorldOptions& allowed = settings_.new_world;
+    if (wanted.home) {
+        WorldHome& h = *wanted.home;
+        if (!h.shape.empty() && !allowed.shapes.empty() &&
+            std::find(allowed.shapes.begin(), allowed.shapes.end(), h.shape) ==
+                allowed.shapes.end())
+            h.shape = allowed.shapes.size() == 1 ? allowed.shapes.front() : std::string();
+        if (h.size) {
+            if (allowed.size_min) h.size = std::max(*h.size, *allowed.size_min);
+            if (allowed.size_max) h.size = std::min(*h.size, *allowed.size_max);
+        }
+    }
+    if (wanted.difficulty.empty() ||
+        std::none_of(settings_.difficulties.begin(), settings_.difficulties.end(),
+                     [&](const Difficulty& d) { return d.id == wanted.difficulty; }))
+        wanted.difficulty = settings_.difficulties.empty()
+                                ? std::string()
+                                : settings_.difficulty_for(wanted.difficulty).id;
     return WorldSave::create(worlds_folder_, package_.manifest.game_name, std::move(wanted))
         .info()
         .id;
@@ -426,6 +447,7 @@ void Game::switch_world(const std::filesystem::path& folder, bool save) {
     carried_name_.clear();
     stats_ = stats::Stats{};
     stats_.define(scene_.stats);
+    use_difficulty();
     use_world(folder);
 }
 
@@ -1022,6 +1044,16 @@ void Game::set_game_settings(const nlohmann::json& settings) {
     menu_music_on_ = false;
     settings_ = game_settings_from_json(settings.dump());
     if (music_) music_->reserve(settings_.menu_music);
+    use_difficulty();
+}
+
+void Game::use_difficulty() {
+    difficulty_ = settings_.difficulty_for(world_ ? world_->info().difficulty : std::string());
+    stats_.set_drain_scale(difficulty_.survival_scale);
+}
+
+std::optional<double> Game::damage(const std::string& stat, double amount) {
+    return stats_.add(stat, -amount * difficulty_.damage_taken);
 }
 
 const ScreenDef* Game::screen_for(const std::string& role) const {

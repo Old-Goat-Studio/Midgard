@@ -20,6 +20,19 @@
 //                    "background": [r,g,b,a]}]} behind it or none; groups at one place stack.
 //                                               None: Midgard's two, bars top left and numbers
 //                                               top right (default_hud_groups)
+//    "new_world": {"shapes": ["sphere_outside"],  what a player's New World may choose (milestone
+//                  "size_min": 1000,              6.2): the home world's shapes (none: any its
+//                  "size_max": 8000,              World Type allows), the least and most size in
+//                  "seed": true},                 metres (none: the World Type's), and whether
+//                                               the seed is shown (false: always a new one)
+//    "difficulties": [{"id": "normal",          the difficulty levels a world can be played at
+//                      "name": "Normal",        (none: just Midgard's Normal): how much damage
+//                      "damage_taken": 1.0,     the player takes (midgard.stats.damage) and
+//                      "damage_dealt": 1.0,     deals (for scripts), how fast draining stats
+//                      "survival_scale": 1.0,   drain (hunger, thirst), and the designer's own
+//                      "values": {"loot": 2}}], numbers for scripts
+//    "difficulty": "normal"}                    the level a new world starts at (none: the
+//                                               first)
 //
 // Pictures are "ui:" content (PNG or JPEG from the Asset Library's GUI section), packed in
 // game.pak. The splash is a screen (midgard/screen.h's role "splash"): the runtime reads it,
@@ -56,6 +69,22 @@ const std::vector<HudGroup>& default_hud_groups();
 const HudGroup* hud_group_for(const std::vector<HudGroup>& groups, const std::string& group,
                               bool bar);
 
+// What a player's New World may choose (milestone 6.2).
+struct NewWorldOptions {
+    std::vector<std::string> shapes;  // midgard/body.h's shape names; empty: any allowed
+    std::optional<double> size_min, size_max;
+    bool seed = true;  // the seed shown (and chosen) on New World
+    bool operator==(const NewWorldOptions&) const = default;
+};
+
+// A difficulty level (milestone 6.2).
+struct Difficulty {
+    std::string id = "normal", name = "Normal";
+    double damage_taken = 1.0, damage_dealt = 1.0, survival_scale = 1.0;
+    std::vector<std::pair<std::string, double>> values;  // the designer's own, in their order
+    bool operator==(const Difficulty&) const = default;
+};
+
 struct GameSettings {
     std::string crosshair;
     std::string crosshair_views = "first";
@@ -65,6 +94,11 @@ struct GameSettings {
     TouchLayout touch = default_touch_layout();
     std::string window = "windowed";  // or "fullscreen"
     std::vector<HudGroup> hud_groups = default_hud_groups();
+    NewWorldOptions new_world;
+    std::vector<Difficulty> difficulties;  // none: Midgard's Normal
+    std::string difficulty;                // a new world's (empty: the first)
+    // A level by id: that one, else the default (`difficulty`), else the first, else Normal.
+    Difficulty difficulty_for(const std::string& id) const;
 };
 
 inline constexpr const char* kGameSettingsKey = "game.settings";

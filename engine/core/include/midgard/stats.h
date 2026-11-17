@@ -97,6 +97,10 @@ public:
     // A stat's most (a stat's; a counter's target), the value fitted to it. False if there is
     // no such stat, or it is a score.
     bool set_max(std::string_view stat, double max);
+    // How fast stats that drain by themselves (a negative regen: hunger, thirst) drain: the
+    // difficulty's survival scale (1: as defined).
+    void set_drain_scale(double scale) { drain_scale_ = scale; }
+    double drain_scale() const { return drain_scale_; }
     // Back to its start (and its most as defined); every stat with no argument.
     bool reset(std::string_view stat);
     void reset_all();
@@ -122,6 +126,7 @@ private:
 
     std::vector<StatDef> defs_;  // (their max is the current one: set_max changes it)
     std::vector<StatDef> defined_;
+    double drain_scale_ = 1.0;
     std::map<std::string, Value> values_;
     std::vector<Change> changes_;
 };

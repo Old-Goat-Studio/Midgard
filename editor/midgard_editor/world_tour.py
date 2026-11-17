@@ -394,7 +394,7 @@ def on_trigger_exit(entity, other):
 
 def on_update(entity, dt):
     if burning["on"]:
-        midgard.stats.add("health", -40.0 * dt)
+        midgard.stats.damage("health", 40.0 * dt)  # (more at a harder difficulty)
 '''
 
 LAUNCH_PAD = '''"""The Planet's launch pad: a jetpack. Step on it and you fly.

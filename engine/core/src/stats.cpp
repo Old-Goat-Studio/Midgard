@@ -250,7 +250,7 @@ void Stats::update(double dt) {
         v.since_drop += dt;
         if (d.kind != Kind::stat || d.regen == 0.0 || v.since_drop < d.delay) continue;
         const double before = v.value;
-        v.value = fit(d, v.value + d.regen * dt);
+        v.value = fit(d, v.value + d.regen * (d.regen < 0.0 ? drain_scale_ : 1.0) * dt);
         changed(d.id, before, v.value);
     }
 }

@@ -5859,3 +5859,70 @@ TEST_CASE("characters: one goes from world to world with their look and stats; w
     CHECK(later.delete_character(bjorn));
     CHECK(later.player_characters().size() == 1);
 }
+
+TEST_CASE("difficulty and New World options: the levels, damage, draining, and what's allowed") {
+    const midgard::GameSettings none = midgard::game_settings_from_json("{}");
+    CHECK(none.difficulties.empty());
+    CHECK(none.difficulty_for("hard").name == "Normal");
+    CHECK(none.new_world.seed);
+    const nlohmann::json settings = nlohmann::json::parse(R"({
+        "new_world": {"shapes": ["sphere_outside"], "size_min": 3000, "size_max": 8000,
+                      "seed": false},
+        "difficulties": [
+            {"id": "easy", "name": "Easy", "damage_taken": 0.5, "survival_scale": 0.5,
+             "values": {"loot": 2}},
+            {"id": "hard", "name": "Hard", "damage_taken": 2, "damage_dealt": 0.75,
+             "survival_scale": 2}],
+        "difficulty": "hard"})");
+    const midgard::GameSettings s = midgard::game_settings_from_json(settings.dump());
+    REQUIRE(s.difficulties.size() == 2);
+    CHECK(s.difficulty_for("easy").values ==
+          std::vector<std::pair<std::string, double>>{{"loot", 2.0}});
+    CHECK(s.difficulty_for("").id == "hard");         // (the default)
+    CHECK(s.difficulty_for("nowhere").id == "hard");  // (likewise)
+    CHECK(s.difficulty_for("hard").damage_dealt == doctest::Approx(0.75));
+    CHECK(s.new_world.shapes == std::vector<std::string>{"sphere_outside"});
+    CHECK(*s.new_world.size_max == doctest::Approx(8000.0));
+    CHECK_FALSE(s.new_world.seed);
+
+    const auto pkg = home_world();
+    const fs::path worlds = pkg->dir / "worlds";
+    midgard::Game game(pkg->dir);
+    game.set_game_settings(settings);
+    game.set_worlds_folder(worlds);
+    // A shape not offered: the one that is; a size past the most: the most; no difficulty: the
+    // game's default.
+    midgard::WorldInfo wanted;
+    wanted.home = midgard::WorldHome{5, "curved_cylinder", 50000.0};
+    const std::string hard = game.create_world(wanted);
+    const midgard::WorldInfo made = midgard::WorldSave::open(worlds / hard, "Game").info();
+    CHECK(made.home->shape == "sphere_outside");
+    CHECK(*made.home->size == doctest::Approx(8000.0));
+    CHECK(made.difficulty == "hard");
+    wanted.difficulty = "easy";
+    wanted.home = midgard::WorldHome{5, "sphere_outside", 100.0};
+    const std::string easy = game.create_world(wanted);
+    CHECK(*midgard::WorldSave::open(worlds / easy, "Game").info().home->size ==
+          doctest::Approx(3000.0));
+
+    // Played at Hard: damage doubled, and a draining stat drains twice as fast.
+    game.use_world(worlds / hard);
+    CHECK(game.difficulty().id == "hard");
+    REQUIRE(game.stats().get("health"));
+    game.stats().set("health", 100.0);
+    CHECK(*game.damage("health", 10.0) == doctest::Approx(80.0));
+    midgard::stats::Stats hunger;
+    hunger.define({midgard::stats::stat_from_json(
+        "hunger", "Hunger", R"({"kind": "stat", "max": 100, "start": 100, "regen": -1})")});
+    hunger.set_drain_scale(game.difficulty().survival_scale);
+    hunger.update(10.0);
+    CHECK(*hunger.get("hunger") == doctest::Approx(80.0));
+    // At Easy: halved.
+    REQUIRE(game.play_world(easy));
+    midgard::Actions actions(midgard::InputMap::defaults());
+    game.update(actions, 1.0f / 60.0f);
+    CHECK(game.difficulty().name == "Easy");
+    game.stats().set("health", 100.0);
+    CHECK(*game.damage("health", 10.0) == doctest::Approx(95.0));
+    CHECK(game.stats().drain_scale() == doctest::Approx(0.5));
+}

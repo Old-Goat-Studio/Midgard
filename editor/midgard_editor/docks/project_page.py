@@ -33,6 +33,7 @@ from ..project import (
     Project,
 )
 from ..undo import SetConfigCommand, SetStringCommand
+from .difficulty_editor import DifficultyEditor, NewWorldOptions
 from .fresh_combo import FreshComboBox, decorate_pictures
 
 PREVIEW = {"logo": 160, "icon": 96}
@@ -196,6 +197,13 @@ class ProjectPage(QScrollArea):
         layout.addLayout(form)
         layout.addWidget(QLabel("<h3>Game screens</h3>"))
         layout.addLayout(screens)
+        # Worlds (6.2): what New World may choose, and the difficulty levels.
+        self.new_world = NewWorldOptions()
+        self.difficulty = DifficultyEditor()
+        layout.addWidget(QLabel("<h3>New World</h3>"))
+        layout.addWidget(self.new_world)
+        layout.addWidget(QLabel("<h3>Difficulty</h3>"))
+        layout.addWidget(self.difficulty)
         layout.addStretch()
 
         self.title.editingFinished.connect(lambda: self._text_edited(
@@ -217,6 +225,8 @@ class ProjectPage(QScrollArea):
             self.project.string_changed.disconnect(self.refresh)
             self.project.game_settings_changed.disconnect(self.refresh)
         self.project = project
+        self.new_world.set_project(project)
+        self.difficulty.set_project(project)
         if project is not None:
             project.config_changed.connect(self.refresh)
             project.string_changed.connect(self.refresh)
@@ -278,6 +288,8 @@ class ProjectPage(QScrollArea):
         self.crosshair_size.setValue(int(settings.get("crosshair_size", 32)))
         self.window_mode.setCurrentIndex(max(0, self.window_mode.findData(
             settings.get("window", "windowed"))))
+        self.new_world.refresh()
+        self.difficulty.refresh()
 
     def _set_game(self, key: str, value) -> None:
         """One of the game's screen settings: one undo step."""

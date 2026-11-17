@@ -61,6 +61,7 @@ entt::registry& registry() {
 struct RoomsHandle {};     // midgard.rooms
 struct WorldsHandle {};    // midgard.worlds
 struct CharacterHandle {};  // midgard.character
+struct DifficultyHandle {};  // midgard.difficulty
 struct AudioHandle {};     // midgard.audio
 struct MusicHandle {};     // midgard.music
 struct AmbienceHandle {};  // midgard.ambience
@@ -842,6 +843,22 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
             "home_type", [](const WorldsHandle&) { return current_game().home_world_type(); },
             "The home world's World Type (the one a new game starts in): what a new world's "
             "seed, shape and size are for.")
+        .def_property_readonly(
+            "new_world",
+            [](const WorldsHandle&) {
+                const NewWorldOptions& n = current_game().game_settings().new_world;
+                py::dict d;
+                py::list shapes;
+                for (const std::string& shape : n.shapes) shapes.append(shape);
+                d["shapes"] = shapes;
+                d["size_min"] = n.size_min ? py::object(py::float_(*n.size_min)) : py::none();
+                d["size_max"] = n.size_max ? py::object(py::float_(*n.size_max)) : py::none();
+                d["seed"] = n.seed;
+                return d;
+            },
+            "What a player's New World may choose, as the Project Page sets it: shapes (empty: "
+            "any the World Type allows), size_min and size_max (metres; None: the World "
+            "Type's), and seed (whether the seed is shown).")
         .def(
             "list",
             [world_dict](const WorldsHandle&) {
@@ -919,6 +936,79 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
             "Whether it was deleted.")
         .def("__repr__", [](const WorldsHandle&) { return std::string("<midgard.worlds>"); });
     m.attr("worlds") = WorldsHandle{};
+
+    // midgard.difficulty (milestone 6.2): the level the world is played at.
+    const auto difficulty_dict = [](const Difficulty& d) {
+        py::dict out;
+        out["id"] = d.id;
+        out["name"] = d.name;
+        out["damage_taken"] = d.damage_taken;
+        out["damage_dealt"] = d.damage_dealt;
+        out["survival_scale"] = d.survival_scale;
+        py::dict values;
+        for (const auto& [name, value] : d.values) values[py::str(name)] = value;
+        out["values"] = values;
+        return out;
+    };
+    py::class_<DifficultyHandle>(
+        m, "Difficulty",
+        "The difficulty the world is played at (midgard.difficulty; milestone 6.2), as the "
+        "Project Page's Difficulty sets it.")
+        .def_property_readonly(
+            "id", [](const DifficultyHandle&) { return current_game().difficulty().id; },
+            "Its id (\"normal\" when the game has no levels of its own).")
+        .def_property_readonly(
+            "name", [](const DifficultyHandle&) { return current_game().difficulty().name; },
+            "Its name, as players see it.")
+        .def_property_readonly(
+            "damage_taken",
+            [](const DifficultyHandle&) { return current_game().difficulty().damage_taken; },
+            "How much the player is hurt (midgard.stats.damage multiplies by it).")
+        .def_property_readonly(
+            "damage_dealt",
+            [](const DifficultyHandle&) { return current_game().difficulty().damage_dealt; },
+            "How much the player hurts others: for scripts to multiply their damage by.")
+        .def_property_readonly(
+            "survival_scale",
+            [](const DifficultyHandle&) { return current_game().difficulty().survival_scale; },
+            "How fast stats that drain by themselves (hunger, thirst) drain.")
+        .def(
+            "value",
+            [](const DifficultyHandle&, const std::string& name, double otherwise) {
+                for (const auto& [n, v] : current_game().difficulty().values)
+                    if (n == name) return v;
+                return otherwise;
+            },
+            py::arg("name"), py::arg("default") = 0.0,
+            "One of your own numbers for this level (`default` if it has none by that name).")
+        .def_property_readonly(
+            "values",
+            [](const DifficultyHandle&) {
+                py::dict out;
+                for (const auto& [n, v] : current_game().difficulty().values) out[py::str(n)] = v;
+                return out;
+            },
+            "All your own numbers for this level, by name.")
+        .def(
+            "levels",
+            [difficulty_dict](const DifficultyHandle&) {
+                py::list out;
+                for (const Difficulty& d : current_game().game_settings().difficulties)
+                    out.append(difficulty_dict(d));
+                return out;
+            },
+            "The game's levels, in order (dicts of id, name, damage_taken, damage_dealt, "
+            "survival_scale and values); empty when the game has none of its own.")
+        .def_property_readonly(
+            "default",
+            [](const DifficultyHandle&) {
+                const GameSettings& g = current_game().game_settings();
+                return g.difficulties.empty() ? std::string() : g.difficulty_for("").id;
+            },
+            "The level a new world starts at (its id; \"\" when the game has no levels).")
+        .def("__repr__",
+             [](const DifficultyHandle&) { return std::string("<midgard.difficulty>"); });
+    m.attr("difficulty") = DifficultyHandle{};
 
     // midgard.character (milestone 6.2): who the player plays as, from world to world.
     const auto character_dict = [](const CharacterInfo& c) {
@@ -1472,6 +1562,15 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
             },
             py::arg("stat"), py::arg("amount") = 1.0,
             "Adds to a stat (a negative amount takes away) and gives its new value.")
+        .def(
+            "damage",
+            [](const StatsHandle&, const std::string& stat, double amount) {
+                const stats::StatDef& d = stat_def(stat);
+                return stat_value(d, *current_game().damage(d.id, amount));
+            },
+            py::arg("stat"), py::arg("amount"),
+            "Hurts the player: takes `amount` off a stat (health), times the difficulty's "
+            "damage taken (midgard.difficulty), and gives its new value.")
         .def(
             "max",
             [](const StatsHandle&, const std::string& stat) -> py::object {

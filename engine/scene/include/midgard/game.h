@@ -173,8 +173,10 @@ public:
     const std::filesystem::path& worlds_folder() const { return worlds_folder_; }
     // The player's worlds, the last played first.
     std::vector<WorldEntry> worlds() const;
-    // Makes a new world, not played yet (midgard/world_save.h's create); returns its id. Throws
-    // WorldError (also without a worlds folder).
+    // Makes a new world, not played yet (midgard/world_save.h's create); returns its id. What
+    // the game's New World options don't allow is changed to what they do (a shape not offered:
+    // the scene's own; a size: the nearest allowed), and no difficulty is the game's default.
+    // Throws WorldError (also without a worlds folder).
     std::string create_world(WorldInfo wanted);
     // Plays another world from the next update: this one saved, then the game as it starts,
     // then that world as it was left. False if there's no such world.
@@ -187,6 +189,13 @@ public:
     // The home world type: the World Type of the scene a new game starts in (empty: none). A
     // world's chosen seed, shape and size are for it (midgard/world_home.h).
     const std::string& home_world_type() const { return home_type_; }
+    // The difficulty the world is played at (the game settings' levels: its own, else the
+    // game's default; Midgard's Normal without any). Its survival scale sets how fast draining
+    // stats drain.
+    const Difficulty& difficulty() const { return difficulty_; }
+    // The player hurt: `amount` off a stat (health), times the difficulty's damage taken. Its
+    // new value; none if there's no such stat.
+    std::optional<double> damage(const std::string& stat, double amount);
 
     // ---- characters (milestone 6.2) ----
     // The folder the player's characters are kept in (midgard/character_save.h): use_profile
@@ -667,6 +676,8 @@ private:
     std::string home_type_;              // the entry scene's world type
     std::optional<WorldHome> home_;      // the world's home, as its player chose it
     std::optional<std::filesystem::path> world_wanted_;  // (play_world's, at the next update)
+    Difficulty difficulty_;
+    void use_difficulty();  // (the world's, or the game's default, as the settings have them)
     bool remember_left_ = true;          // load_scene keeps the scene left as it was
     void switch_world(const std::filesystem::path& folder, bool save = true);
     std::filesystem::path characters_folder_;
