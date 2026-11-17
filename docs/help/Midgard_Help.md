@@ -2032,7 +2032,7 @@ you built them.
 
 | What | Meaning |
 |---|---|
-| `.current` | The world being played: a dict of `id`, `name`, `description`, `seed`, `difficulty`, `created`, `played` and `home` (`None` while nothing is saved, as under Play Fresh in tests). |
+| `.current` | The world being played: a dict of `id`, `name`, `description`, `seed`, `difficulty`, `created`, `played`, `character` (who played it last) and `home` (`None` while nothing is saved, as under Play Fresh in tests). |
 | `.list()` | All the player's worlds, the last played first. |
 | `.create(name, description="", seed=None, shape="", size=None, difficulty="")` | Makes a new world (not played yet) and gives its id. Leave out seed, shape and size to keep the home world as you built it. |
 | `.play(id)` | Plays that world from the next frame. The one being played is saved first. |
@@ -2054,6 +2054,43 @@ def on_trigger_enter(entity, other):   # a stone that makes a small planet and g
 
 In the editor, **Play** keeps its worlds in the project's play folder, and **Play Fresh**
 clears them all. Worlds, New World and character screens for the Menu editor are coming next.
+
+### Characters: `midgard.character`
+
+A **character** is who the player plays as. A player can make several. Each one has a name, a
+**look** and their own **stats** (health, hunger and the rest), and takes them from world to
+world: hurt in one world, still hurt when they walk into another. Each world remembers who
+played it last, and opens with them again.
+
+If no character has been made, the game plays as the player you built, as before.
+
+| What | Meaning |
+|---|---|
+| `.current` | The character being played: a dict of `id`, `name`, `look`, `created` and `played` (`None` when playing as the player you built). |
+| `.list()` | All the player's characters, the last played first. |
+| `.create(name, look=None)` | Makes a new character and gives its id. |
+| `.choose(id)` | Plays as that character from the next frame (`""`: the player you built). The world is saved first, then carries on with them. |
+| `.rename(id, name)` | A new name. |
+| `.set_look(id, look)` | A new look. The character being played changes at the next frame. |
+| `.delete(id)` | Deletes a character for good. You can't delete the one being played. |
+
+A **look** is a dict of the player's components to change, written as in the player's own
+components. Only what you name changes; the rest stays as you built the player. Where the player
+stands and the Player component itself are never changed.
+
+```python
+import midgard
+
+# A red character, and one with a different model.
+red = midgard.character.create("Astrid", {"material": {"color": [1, 0, 0, 1]}})
+knight = midgard.character.create(
+    "Sir Bors", {"character": {"model": "asset:characters/knight.glb"}})
+midgard.character.choose(red)
+```
+
+Characters are kept with the player's settings (in a `characters` folder beside the profile),
+not inside a world, so every world can use them. In the editor, **Play Fresh** clears them along
+with the worlds.
 
 ### Navigation: `midgard.nav`
 

@@ -5746,3 +5746,116 @@ TEST_CASE("worlds: switching plays the other as it was left, then the first as i
     CHECK(game.delete_world(first));
     CHECK(game.worlds().size() == 1);
 }
+
+TEST_CASE("characters: made, listed, renamed, deleted; a look laid over the player's components") {
+    std::random_device rd;
+    const fs::path folder = fs::temp_directory_path() / ("midgard_chars_" + std::to_string(rd()));
+    namespace cs = midgard::character_save;
+    const midgard::CharacterInfo a = cs::create(folder, "Astrid", R"({"material": {"color": [1, 0, 0, 1]}})");
+    const midgard::CharacterInfo b = cs::create(folder, "Bjorn", "not a look");
+    CHECK(b.look == "{}");
+    CHECK(cs::load(folder, a.id).name == "Astrid");
+    CHECK(cs::list(folder).size() == 2);
+    midgard::CharacterInfo again = cs::load(folder, a.id);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1100));  // (times are to the second)
+    cs::mark_played(folder, again);
+    CHECK(cs::list(folder).front().id == a.id);
+    again.name = "Astrid the Bold";
+    again.stats = R"({"health": {"value": 40, "max": 100}})";
+    cs::save(folder, again);
+    const midgard::CharacterInfo read = cs::load(folder, a.id);
+    CHECK(read.name == "Astrid the Bold");
+    CHECK(nlohmann::json::parse(read.stats).at("health").at("value") == 40);
+    // A damaged one isn't offered; an id that isn't one is refused.
+    std::ofstream(folder / "0badbad0.json") << "{not json";
+    CHECK(cs::list(folder).size() == 2);
+    CHECK_THROWS_AS(cs::load(folder, "../world"), midgard::CharacterError);
+    cs::remove(folder, b.id);
+    CHECK(cs::list(folder).size() == 1);
+    // The look: laid over the components, but never where the player stands or that it is one.
+    const std::string dressed = cs::dress(
+        R"({"transform": {"position": [1, 2, 3]}, "player": {"speed": 7},
+            "material": {"color": [0, 0, 1, 1], "roughness": 0.5}})",
+        R"({"material": {"color": [1, 0, 0, 1]}, "transform": {"position": [0, 0, 0]},
+            "player": null})");
+    const nlohmann::json d = nlohmann::json::parse(dressed);
+    CHECK(d.at("material").at("color") == nlohmann::json({1, 0, 0, 1}));
+    CHECK(d.at("material").at("roughness") == 0.5);
+    CHECK(d.at("transform").at("position") == nlohmann::json({1, 2, 3}));
+    CHECK(d.at("player").at("speed") == 7);
+    std::error_code ec;
+    fs::remove_all(folder, ec);
+}
+
+TEST_CASE("characters: one goes from world to world with their look and stats; worlds remember") {
+    const auto pkg = two_rooms();
+    const fs::path worlds = pkg->dir / "worlds";
+    midgard::Game game(pkg->dir);
+    midgard::Actions actions(midgard::InputMap::defaults());
+    const auto frame = [&] { game.update(actions, 1.0f / 60.0f); };
+    game.set_worlds_folder(worlds);
+    game.use_profile(pkg->dir / "profile" / "profile.json");
+    CHECK(game.characters_folder() == pkg->dir / "profile" / "characters");
+    midgard::WorldInfo wanted;
+    wanted.name = "First";
+    const std::string first = game.create_world(wanted);
+    wanted.name = "Second";
+    const std::string second = game.create_world(wanted);
+    const auto colour = [&] {
+        const midgard::Scene& s = game.scene();
+        return s.registry.get<midgard::Material>(s.find("e1_player")).color;
+    };
+    // Nobody made yet: the game's own player.
+    game.use_world(worlds / first);
+    frame();
+    CHECK(game.character() == nullptr);
+    CHECK(colour().r == doctest::Approx(0.9f));
+    // Astrid, in red, chosen: the world played again with her.
+    const std::string astrid =
+        game.create_character("Astrid", R"({"material": {"color": [1, 0, 0, 1]}})");
+    const std::string bjorn = game.create_character("Bjorn", "{}");
+    REQUIRE(game.choose_character(astrid));
+    CHECK_FALSE(game.choose_character("0000"));
+    frame();
+    REQUIRE(game.character() != nullptr);
+    CHECK(game.character()->name == "Astrid");
+    CHECK(colour().r == doctest::Approx(1.0f));
+    CHECK(colour().g == doctest::Approx(0.0f));
+    CHECK(game.world()->info().character == astrid);
+    game.stats().set("health", 40.0);
+    // To the second world: she goes too, hurt as she was, and still in red.
+    REQUIRE(game.play_world(second));
+    frame();
+    CHECK(game.world()->info().name == "Second");
+    REQUIRE(game.character() != nullptr);
+    CHECK(game.character()->id == astrid);
+    CHECK(game.stats().get("health") == doctest::Approx(40.0).epsilon(0.01));
+    CHECK(colour().r == doctest::Approx(1.0f));
+    CHECK_FALSE(game.delete_character(astrid));  // (being played)
+    // Bjorn, in this world: the game's colour back, his own health.
+    REQUIRE(game.choose_character(bjorn));
+    frame();
+    CHECK(game.character()->id == bjorn);
+    CHECK(colour().r == doctest::Approx(0.9f));
+    CHECK(game.stats().get("health") == doctest::Approx(40.0).epsilon(0.01));  // (his first: the world's)
+    game.stats().set("health", 75.0);
+    game.save_world();
+    // Astrid kept hers.
+    CHECK(nlohmann::json::parse(midgard::character_save::load(game.characters_folder(), astrid)
+                                    .stats)
+              .at("health")
+              .at("value") == doctest::Approx(40.0).epsilon(0.01));
+    // A new start (the game run again) on the first world: Astrid, who played it last.
+    midgard::Game later(pkg->dir);
+    later.set_worlds_folder(worlds);
+    later.use_profile(pkg->dir / "profile" / "profile.json");
+    later.use_world(worlds / first);
+    REQUIRE(later.character() != nullptr);
+    CHECK(later.character()->id == astrid);
+    CHECK(later.stats().get("health") == doctest::Approx(40.0).epsilon(0.01));
+    // Renamed; Bjorn deleted.
+    later.rename_character(astrid, "Astrid the Bold");
+    CHECK(later.character()->name == "Astrid the Bold");
+    CHECK(later.delete_character(bjorn));
+    CHECK(later.player_characters().size() == 1);
+}

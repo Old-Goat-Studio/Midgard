@@ -85,6 +85,7 @@ nlohmann::json info_json(const WorldInfo& i) {
                         {"created", i.created}};
     if (!i.played.empty()) j["played"] = i.played;
     if (!i.difficulty.empty()) j["difficulty"] = i.difficulty;
+    if (!i.character.empty()) j["character"] = i.character;
     if (i.home) {
         nlohmann::json h = {{"seed", std::to_string(i.home->seed)}};
         if (!i.home->shape.empty()) h["shape"] = i.home->shape;
@@ -123,6 +124,7 @@ WorldInfo read_info(const std::filesystem::path& file, const std::string& game) 
     i.created = text_of("created", "");
     i.played = text_of("played", "");
     i.difficulty = text_of("difficulty", "");
+    i.character = text_of("character", "");
     if (const auto h = j.find("home"); h != j.end() && h->is_object()) {
         WorldHome home;
         home.seed = seed_of(h->value("seed", nlohmann::json(std::to_string(i.seed))), file);
@@ -191,6 +193,7 @@ WorldSave WorldSave::create(const std::filesystem::path& worlds, const std::stri
     wanted.game = game;
     wanted.created = now_utc();
     wanted.played.clear();
+    wanted.character.clear();
     wanted.seed = wanted.home ? wanted.home->seed : (std::uint64_t(rd()) << 32) ^ rd();
     if (wanted.name.empty()) wanted.name = "World";
     const std::filesystem::path folder = worlds / wanted.id;
@@ -243,6 +246,14 @@ void WorldSave::rename(const std::string& name, const std::string& description) 
 void WorldSave::mark_played() {
     WorldInfo next = info_;
     next.played = now_utc();
+    write_info(folder_, next);
+    info_ = std::move(next);
+}
+
+void WorldSave::set_character(const std::string& id) {
+    if (info_.character == id) return;
+    WorldInfo next = info_;
+    next.character = id;
     write_info(folder_, next);
     info_ = std::move(next);
 }

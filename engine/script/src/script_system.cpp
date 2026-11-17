@@ -60,6 +60,7 @@ entt::registry& registry() {
 // midgard.Entity: a handle on an entity of the running scene, by id.
 struct RoomsHandle {};     // midgard.rooms
 struct WorldsHandle {};    // midgard.worlds
+struct CharacterHandle {};  // midgard.character
 struct AudioHandle {};     // midgard.audio
 struct MusicHandle {};     // midgard.music
 struct AmbienceHandle {};  // midgard.ambience
@@ -812,6 +813,7 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
         d["difficulty"] = w.difficulty;
         d["created"] = w.created;
         d["played"] = w.played;
+        d["character"] = w.character;
         if (w.home) {
             py::dict h;
             h["seed"] = w.home->seed;
@@ -917,6 +919,105 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
             "Whether it was deleted.")
         .def("__repr__", [](const WorldsHandle&) { return std::string("<midgard.worlds>"); });
     m.attr("worlds") = WorldsHandle{};
+
+    // midgard.character (milestone 6.2): who the player plays as, from world to world.
+    const auto character_dict = [](const CharacterInfo& c) {
+        py::dict d;
+        d["id"] = c.id;
+        d["name"] = c.name;
+        d["look"] = py::module_::import("json").attr("loads")(c.look);
+        d["created"] = c.created;
+        d["played"] = c.played;
+        return d;
+    };
+    const auto look_text = [](const py::object& look) -> std::string {
+        if (look.is_none()) return "{}";
+        if (!py::isinstance<py::dict>(look)) throw py::type_error("a look is a dict");
+        return py::module_::import("json").attr("dumps")(look).cast<std::string>();
+    };
+    py::class_<CharacterHandle>(
+        m, "Character",
+        "The player's characters (midgard.character; milestone 6.2): who they play as. A "
+        "character's name, look and stats go with them from world to world.")
+        .def_property_readonly(
+            "current",
+            [character_dict](const CharacterHandle&) -> py::object {
+                const CharacterInfo* c = current_game().character();
+                if (!c) return py::none();
+                return character_dict(*c);
+            },
+            "The character being played: a dict of id, name, look, created and played; None "
+            "when the player is the game's own (no character made or chosen).")
+        .def(
+            "list",
+            [character_dict](const CharacterHandle&) {
+                py::list out;
+                for (const CharacterInfo& c : current_game().player_characters())
+                    out.append(character_dict(c));
+                return out;
+            },
+            "The player's characters, the last played first (dicts as `current`).")
+        .def(
+            "create",
+            [look_text](const CharacterHandle&, const std::string& name, const py::object& look) {
+                try {
+                    return current_game().create_character(name, look_text(look));
+                } catch (const CharacterError& e) {
+                    throw py::value_error(e.what());
+                }
+            },
+            py::arg("name") = "Character", py::arg("look") = py::none(),
+            "Makes a new character and gives its id. `look` is laid over the player's "
+            "components as the game made them: {\"character\": {\"model\": "
+            "\"asset:characters/knight.glb\"}} gives them another model, say ('transform' and "
+            "'player' are left alone). It starts with the stats of the world it first plays.")
+        .def(
+            "choose",
+            [](const CharacterHandle&, const std::string& id) {
+                if (!current_game().choose_character(id))
+                    throw py::value_error("there is no character '" + id + "'");
+            },
+            py::arg("id"),
+            "Plays as this character (\"\": the game's own player) from the next frame: the "
+            "world is saved with the one before, then played again with them, their stats and "
+            "look. Every world played after goes on with them.")
+        .def(
+            "rename",
+            [](const CharacterHandle&, const std::string& id, const std::string& name) {
+                try {
+                    current_game().rename_character(id, name);
+                } catch (const CharacterError& e) {
+                    throw py::value_error(e.what());
+                }
+            },
+            py::arg("id"), py::arg("name"), "Gives a character a new name.")
+        .def(
+            "set_look",
+            [look_text](const CharacterHandle&, const std::string& id, const py::object& look) {
+                try {
+                    current_game().set_character_look(id, look_text(look));
+                } catch (const CharacterError& e) {
+                    throw py::value_error(e.what());
+                }
+            },
+            py::arg("id"), py::arg("look"),
+            "Gives a character a new look (as in `create`); the one being played wears it from "
+            "the next frame.")
+        .def(
+            "delete",
+            [](const CharacterHandle&, const std::string& id) {
+                try {
+                    return current_game().delete_character(id);
+                } catch (const CharacterError& e) {
+                    throw py::value_error(e.what());
+                }
+            },
+            py::arg("id"),
+            "Deletes a character (there's no undoing it); not the one being played. Whether it "
+            "was deleted.")
+        .def("__repr__",
+             [](const CharacterHandle&) { return std::string("<midgard.character>"); });
+    m.attr("character") = CharacterHandle{};
 
     py::class_<RoomsHandle>(m, "Rooms",
                             "Moving between scenes (midgard.rooms; milestone 5.11a): the player "

@@ -53,6 +53,7 @@ struct WorldInfo {
     std::string played;      // when it was last played, UTC (empty: never)
     std::string difficulty;  // a difficulty's id (empty: the game's default)
     std::optional<WorldHome> home;  // none: the home world as the game made it
+    std::string character;          // who played it last (midgard/character_save.h; empty: none)
 };
 
 // A world in the list: who it is, and its folder.
@@ -92,6 +93,8 @@ public:
     void rename(const std::string& name, const std::string& description);
     // Notes that it is being played now (its `played`). Throws WorldError.
     void mark_played();
+    // Notes who is playing it (their character's id; empty: none). Throws WorldError.
+    void set_character(const std::string& id);
 
     const WorldInfo& info() const { return info_; }
     const std::filesystem::path& folder() const { return folder_; }

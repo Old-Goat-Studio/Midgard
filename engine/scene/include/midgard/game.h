@@ -18,6 +18,7 @@
 
 #include "midgard/calendar.h"
 #include "midgard/camera_rig.h"
+#include "midgard/character_save.h"
 #include "midgard/characters.h"
 #include "midgard/compass.h"
 #include "midgard/game_settings.h"
@@ -186,6 +187,34 @@ public:
     // The home world type: the World Type of the scene a new game starts in (empty: none). A
     // world's chosen seed, shape and size are for it (midgard/world_home.h).
     const std::string& home_world_type() const { return home_type_; }
+
+    // ---- characters (milestone 6.2) ----
+    // The folder the player's characters are kept in (midgard/character_save.h): use_profile
+    // sets it to characters/ beside the profile. None: the game's own player, and no others.
+    void set_characters_folder(const std::filesystem::path& folder) {
+        characters_folder_ = folder;
+    }
+    const std::filesystem::path& characters_folder() const { return characters_folder_; }
+    // The player's characters, the last played first.
+    std::vector<CharacterInfo> player_characters() const;
+    // The one being played (null: the game's own player). use_world chooses who, when nobody
+    // was chosen: the one who played that world last, else the one played last, else nobody.
+    // From then on the same one goes into every world played, until another is chosen. Its
+    // look is laid over the player's components; its stats replace the world's; save_world
+    // saves them back to it.
+    const CharacterInfo* character() const { return character_ ? &*character_ : nullptr; }
+    // Makes a new character (its look: a JSON object, see midgard/character_save.h); returns
+    // its id. Throws CharacterError (also without a characters folder).
+    std::string create_character(const std::string& name, const std::string& look);
+    // Plays as this one (empty: the game's own player) from the next update: the world saved
+    // with the one before, then played again with this one. False if there's no such character.
+    bool choose_character(const std::string& id);
+    // A character's new name, or look (the one being played wears it from the next update).
+    // Throws CharacterError.
+    void rename_character(const std::string& id, const std::string& name);
+    void set_character_look(const std::string& id, const std::string& look);
+    // Deletes a character; not the one being played (false). Throws CharacterError.
+    bool delete_character(const std::string& id);
 
     // ---- navigation (milestone 5.12) ----
     // Where agents can walk in a scene without terrain: built from its static colliders when
@@ -639,7 +668,16 @@ private:
     std::optional<WorldHome> home_;      // the world's home, as its player chose it
     std::optional<std::filesystem::path> world_wanted_;  // (play_world's, at the next update)
     bool remember_left_ = true;          // load_scene keeps the scene left as it was
-    void switch_world(const std::filesystem::path& folder);
+    void switch_world(const std::filesystem::path& folder, bool save = true);
+    std::filesystem::path characters_folder_;
+    std::optional<CharacterInfo> character_;
+    bool character_chosen_ = false;                // (by choose_character, or use_world)
+    std::optional<std::string> character_wanted_;  // (choose_character's, at the next update)
+    // Who plays the world just opened (use_world), and what that does to the player.
+    void pick_character();
+    // The carried player wearing the character's look (the look worn before taken off first).
+    void dress_player();
+    std::string carried_look_;  // the look the carried player wears (JSON object text)
     // The scene as this world has it (its home remade, if it is the home world type).
     void make_home_of(Scene& scene) const;
     // Terrain: its job system and streamer (none without a world shape and terrain settings),

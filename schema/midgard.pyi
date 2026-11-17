@@ -712,8 +712,9 @@ rooms: Rooms
 class Worlds:
     """The player's worlds (midgard.worlds): each its own playthrough, with its own seed,
     difficulty and save. A world's dict has "id", "name", "description", "seed", "difficulty",
-    "created" and "played" (UTC times, "" if never played) and "home": the home world as chosen
-    on New World ({"seed", "shape", "size"}), or None for the home world as the game made it."""
+    "created" and "played" (UTC times, "" if never played), "character" (the id of the character
+    who played it last, "" if none) and "home": the home world as chosen on New World ({"seed",
+    "shape", "size"}), or None for the home world as the game made it."""
 
     current: dict | None
     """The world being played, or None when nothing is kept (under the editor without
@@ -747,6 +748,48 @@ class Worlds:
 
 worlds: Worlds
 """The player's worlds."""
+
+
+class Character:
+    """The player's characters (midgard.character): who they play as. A character's name, look
+    and stats go with them from world to world. A character's dict has "id", "name", "look" (a
+    dict laid over the player's components as the game made them), "created" and "played" (UTC
+    times, "" if never played)."""
+
+    current: dict | None
+    """The character being played, or None when the player is the game's own (no character made
+    or chosen) (read-only). Opening a world, the game plays the one chosen before; else the one
+    who played that world last; else the one played last."""
+
+    def list(self) -> list[dict]:
+        """The player's characters, the last played first."""
+
+    def create(self, name: str = "Character", look: dict | None = None) -> str:
+        """Makes a new character and gives its id. `look` is laid over the player's components:
+        {"character": {"model": "asset:characters/knight.glb"}} gives them another model,
+        {"material": {"color": [1, 0, 0, 1]}} another colour ("transform" and "player" are left
+        alone). They start with the stats of the first world they play. ValueError if the game
+        keeps no characters."""
+
+    def choose(self, id: str) -> None:
+        """Plays as this character ("": the game's own player) from the next frame: the world is
+        saved with the one before, then played again with them, in their look and with their
+        stats. Every world played after goes on with them. ValueError if there's no such
+        character."""
+
+    def rename(self, id: str, name: str) -> None:
+        """Gives a character a new name."""
+
+    def set_look(self, id: str, look: dict) -> None:
+        """Gives a character a new look (as in `create`); the one being played wears it from the
+        next frame."""
+
+    def delete(self, id: str) -> bool:
+        """Deletes a character, for good; not the one being played (False)."""
+
+
+character: Character
+"""The player's characters."""
 
 
 class Nav:

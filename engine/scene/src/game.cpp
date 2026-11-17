@@ -25,6 +25,9 @@
 #include "midgard/world_surface.h"
 
 namespace midgard {
+namespace {
+std::string designed_components(const std::filesystem::path& database, const std::string& id);
+}  // namespace
 
 Game::Game(const std::filesystem::path& package_dir)
     : package_(open_package(package_dir)),
@@ -136,6 +139,7 @@ void Game::update_sun() {
 void Game::use_world(const std::filesystem::path& folder) {
     world_ = WorldSave::open(folder, package_.manifest.game_name);
     world_->mark_played();
+    pick_character();  // (who plays it)
     // The home world as its player chose it (milestone 6.2): the scene made again, if it's it.
     home_ = world_->info().home;
     if (home_ && !home_type_.empty() && scene_.settings.world &&
@@ -166,6 +170,7 @@ void Game::use_world(const std::filesystem::path& folder) {
             carried_id_ = p.value("id", "");
             carried_name_ = p.value("name", "");
             carried_player_ = p.value("components", "");
+            carried_look_ = p.value("look", "");
         }
     }
     if (const auto w = world_->value("weather")) {
@@ -180,6 +185,11 @@ void Game::use_world(const std::filesystem::path& folder) {
     }
     if (const auto s = world_->value("stats"))  // (the player's stats as they left them)
         stats_.restore(nlohmann::json::parse(*s, nullptr, false));
+    // The character playing it: their stats, as they were in the world they last played, and
+    // their look.
+    if (character_ && !character_->stats.empty())
+        stats_.restore(nlohmann::json::parse(character_->stats, nullptr, false));
+    dress_player();
     if (const auto p = world_->value("portals")) {  // (the names the player gave portals)
         const nlohmann::json j = nlohmann::json::parse(*p, nullptr, false);
         if (j.is_object())
@@ -227,6 +237,118 @@ void Game::make_home_of(Scene& scene) const {
         make_home(scene, *home_);
 }
 
+void Game::pick_character() {
+    if (characters_folder_.empty()) {
+        character_.reset();
+        return;
+    }
+    std::optional<CharacterInfo> who;
+    try {  // the one chosen (the same from world to world), else who played this world last
+        if (character_chosen_ && character_)
+            who = character_save::load(characters_folder_, character_->id);
+        else if (!character_chosen_ && !world_->info().character.empty())
+            who = character_save::load(characters_folder_, world_->info().character);
+    } catch (const CharacterError&) {  // (deleted since)
+    }
+    if (!who && !character_chosen_) {  // else the one played last
+        std::vector<CharacterInfo> all = character_save::list(characters_folder_);
+        if (!all.empty()) who = std::move(all.front());
+    }
+    character_ = std::move(who);
+    character_chosen_ = true;
+    if (character_) {
+        try {
+            character_save::mark_played(characters_folder_, *character_);
+        } catch (const CharacterError& e) {
+            throw WorldError(e.what());
+        }
+    }
+    world_->set_character(character_ ? character_->id : "");
+}
+
+void Game::dress_player() {
+    const std::string look = character_ ? character_->look : "{}";
+    const nlohmann::json worn = nlohmann::json::parse(carried_look_, nullptr, false);
+    const bool wears = worn.is_object() && !worn.empty();
+    const nlohmann::json wanted = nlohmann::json::parse(look, nullptr, false);
+    if (!wears && (!wanted.is_object() || wanted.empty())) return;  // (as the game made them)
+    std::string id = carried_id_;
+    std::string name = carried_name_;
+    if (id.empty())
+        for (const entt::entity e : scene_.registry.view<const Player>()) {
+            const EntityInfo& info = scene_.registry.get<EntityInfo>(e);
+            id = info.id;
+            name = info.name;
+        }
+    if (id.empty()) return;  // (no player to dress)
+    const nlohmann::json game = nlohmann::json::parse(
+        designed_components(package_.root / package_.manifest.database, id), nullptr, false);
+    nlohmann::json c = nlohmann::json::parse(carried_player_, nullptr, false);
+    if (!c.is_object()) c = game;
+    if (!c.is_object()) return;
+    if (wears)  // (the look worn before, taken off: those components as the game made them)
+        for (const auto& [key, value] : worn.items()) {
+            if (key == "transform" || key == "player") continue;
+            if (game.is_object() && game.contains(key))
+                c[key] = game.at(key);
+            else
+                c.erase(key);
+        }
+    carried_id_ = id;
+    carried_name_ = name;
+    carried_player_ = character_save::dress(c.dump(), look);
+    carried_look_ = look;
+}
+
+std::vector<CharacterInfo> Game::player_characters() const {
+    if (characters_folder_.empty()) return {};
+    return character_save::list(characters_folder_);
+}
+
+std::string Game::create_character(const std::string& name, const std::string& look) {
+    if (characters_folder_.empty()) throw CharacterError("this game keeps no characters");
+    return character_save::create(characters_folder_, name, look).id;
+}
+
+bool Game::choose_character(const std::string& id) {
+    if (!id.empty()) {
+        try {
+            character_save::load(characters_folder_, id);
+        } catch (const CharacterError&) {
+            return false;
+        }
+    }
+    character_wanted_ = id;
+    return true;
+}
+
+void Game::rename_character(const std::string& id, const std::string& name) {
+    if (characters_folder_.empty()) throw CharacterError("this game keeps no characters");
+    CharacterInfo c = character_save::load(characters_folder_, id);
+    if (!name.empty()) c.name = name;
+    character_save::save(characters_folder_, c);
+    if (character_ && character_->id == id) character_->name = c.name;
+}
+
+void Game::set_character_look(const std::string& id, const std::string& look) {
+    if (characters_folder_.empty()) throw CharacterError("this game keeps no characters");
+    CharacterInfo c = character_save::load(characters_folder_, id);
+    const nlohmann::json j = nlohmann::json::parse(look, nullptr, false);
+    c.look = j.is_object() ? j.dump() : "{}";
+    character_save::save(characters_folder_, c);
+    if (character_ && character_->id == id) {
+        character_->look = c.look;
+        character_wanted_ = id;  // (worn from the next update)
+    }
+}
+
+bool Game::delete_character(const std::string& id) {
+    if (characters_folder_.empty()) return false;
+    if (character_ && character_->id == id) return false;
+    character_save::remove(characters_folder_, id);
+    return true;
+}
+
 std::vector<WorldEntry> Game::worlds() const {
     if (worlds_folder_.empty()) return {};
     return WorldSave::list(worlds_folder_);
@@ -272,8 +394,8 @@ bool Game::delete_world(const std::string& id) {
     return false;
 }
 
-void Game::switch_world(const std::filesystem::path& folder) {
-    if (world_) save_world();
+void Game::switch_world(const std::filesystem::path& folder, bool save) {
+    if (world_ && save) save_world();
     if (leaving_) leaving_(package_.manifest.entry_scene);  // (the scripts stop, to start again)
     // The game as it starts: no scene remembered, nobody carried, the clock at its start, the
     // player's stats as the game has them; then the world as it was left.
@@ -283,6 +405,7 @@ void Game::switch_world(const std::filesystem::path& folder) {
     carried_player_.clear();
     carried_id_.clear();
     carried_name_.clear();
+    carried_look_.clear();
     portal_names_.clear();
     forced_.reset();
     exposure_ = Exposure{};
@@ -316,8 +439,8 @@ void Game::save_world() {
         state["player"] = nlohmann::json{
             {"id", carried_id_},
             {"name", carried_name_},
-            {"components",
-             carried_player_}}.dump();
+            {"components", carried_player_},
+            {"look", carried_look_}}.dump();
     nlohmann::json weather = {{"player_wetness", exposure_.wetness}};
     if (forced_) {
         weather["forced"] = forced_->weather;
@@ -331,6 +454,14 @@ void Game::save_world() {
     if (player != entt::null && scene_.registry.valid(player)) {
         const Transform& t = scene_.registry.get<Transform>(player);
         world_->save_place({t.position, t.rotation, scene_.id});
+    }
+    if (character_ && !characters_folder_.empty()) {  // (their stats, to take to other worlds)
+        character_->stats = stats_.save().dump();
+        try {
+            character_save::save(characters_folder_, *character_);
+        } catch (const CharacterError& e) {
+            throw WorldError(e.what());
+        }
     }
 }
 
@@ -374,6 +505,27 @@ bool Game::frozen() const {
 }
 
 void Game::update(const Actions& actions, float dt) {
+    if (character_wanted_) {  // (choose_character's: likewise)
+        const std::string id = *character_wanted_;
+        character_wanted_.reset();
+        std::optional<CharacterInfo> who;
+        try {
+            if (!id.empty()) who = character_save::load(characters_folder_, id);
+        } catch (const CharacterError&) {
+        }
+        if (id.empty() || who) {
+            if (world_) save_world();  // (the one before keeps what they had)
+            character_ = std::move(who);
+            character_chosen_ = true;
+            if (world_) {  // (the world played again, with them)
+                const std::filesystem::path folder = world_wanted_.value_or(world_->folder());
+                world_wanted_.reset();
+                switch_world(folder, false);
+            } else if (character_ && !character_->stats.empty()) {
+                stats_.restore(nlohmann::json::parse(character_->stats, nullptr, false));
+            }
+        }
+    }
     if (world_wanted_) {  // (play_world's: between frames, never inside a script)
         const std::filesystem::path folder = *world_wanted_;
         world_wanted_.reset();
@@ -442,6 +594,7 @@ void Game::update(const Actions& actions, float dt) {
 
 void Game::use_profile(const std::filesystem::path& file) {
     profile_file_ = file;
+    if (characters_folder_.empty()) characters_folder_ = file.parent_path() / "characters";
     saved_view_ = camera_->view();
     profile_ = PlayerProfile::load(file);  // (if damaged, the profile stays empty)
     if (!camera_->active()) return;
