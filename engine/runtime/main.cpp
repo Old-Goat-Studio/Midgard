@@ -53,10 +53,12 @@
 //                                       it in the user's data folder without this; under the
 //                                       editor and in tests there is none unless it is given.
 //   --world <dir>                       play the world in <dir> (world.json, world.db: its clock
-//                                       is restored, and saved when the game ends). An exported
-//                                       game in a window keeps worlds/default in the user's data
-//                                       folder without this; under the editor and in tests there
-//                                       is none unless it is given.
+//                                       is restored, and saved when the game ends); the player's
+//                                       other worlds are the folders beside it. An exported game
+//                                       in a window plays the world last played in worlds/ in
+//                                       the user's data folder without this (a new one if there
+//                                       is none); under the editor and in tests there is none
+//                                       unless it is given.
 //
 // In a window, F3 (or --debug-overlay) shows the frame rate and timings over the game, and F4
 // (or --debug-physics, which also works with --screenshot) outlines the physics shapes.
@@ -487,6 +489,7 @@ public:
     }
     void use_world(const std::filesystem::path& folder) override {
         try {
+            game_.set_worlds_folder(folder.parent_path());  // (the player's other worlds)
             game_.use_world(folder);
             say("World: %s\n", folder.string().c_str());
         } catch (const midgard::WorldError& e) {
@@ -2660,14 +2663,19 @@ std::optional<std::filesystem::path> player_profile_dir(const Options& opt, bool
     return std::nullopt;
 }
 
-// Where the world is kept: --world, or for an exported game in a window, worlds/default in the
-// user's data folder (until Phase 6's world list chooses one). Under the editor it's the one
-// Play passes (for Continue); in tests there is none, so play starts at the calendar's start.
+// Where the world is kept: --world, or for an exported game in a window, the world last played
+// in worlds/ in the user's data folder (milestone 6.2; worlds/default, made now, if there is
+// none). Under the editor it's the one Play passes (for Continue); in tests there is none, so
+// play starts at the calendar's start.
 std::optional<std::filesystem::path> world_dir(const Options& opt, bool windowed,
                                                const std::string& game) {
     if (opt.world) return std::filesystem::path(*opt.world);
     if (!windowed || opt.editor_link || opt.frames >= 0) return std::nullopt;
-    if (const auto dir = user_data_dir(game)) return *dir / "worlds" / "default";
+    if (const auto dir = user_data_dir(game)) {
+        const std::filesystem::path worlds = *dir / "worlds";
+        const auto all = midgard::WorldSave::list(worlds);
+        return all.empty() ? worlds / "default" : all.front().folder;
+    }
     return std::nullopt;
 }
 

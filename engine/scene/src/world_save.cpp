@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "midgard/world_save.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -72,6 +73,83 @@ std::string now_utc() {
     return out;
 }
 
+// world.json's contents (format 2 from milestone 6.2: the difficulty, when it was played, and
+// the home world chosen; format 1 worlds read the same, without them).
+nlohmann::json info_json(const WorldInfo& i) {
+    nlohmann::json j = {{"format", 2},
+                        {"id", i.id},
+                        {"name", i.name},
+                        {"description", i.description},
+                        {"seed", std::to_string(i.seed)},  // (JSON numbers are doubles elsewhere)
+                        {"game", i.game},
+                        {"created", i.created}};
+    if (!i.played.empty()) j["played"] = i.played;
+    if (!i.difficulty.empty()) j["difficulty"] = i.difficulty;
+    if (i.home) {
+        nlohmann::json h = {{"seed", std::to_string(i.home->seed)}};
+        if (!i.home->shape.empty()) h["shape"] = i.home->shape;
+        if (i.home->size) h["size"] = *i.home->size;
+        j["home"] = std::move(h);
+    }
+    return j;
+}
+
+std::uint64_t seed_of(const nlohmann::json& j, const std::filesystem::path& file) {
+    try {
+        if (j.is_number_unsigned()) return j.get<std::uint64_t>();
+        return std::stoull(j.is_string() ? j.get<std::string>() : std::string("0"));
+    } catch (const std::exception&) {
+        throw WorldError(file.string() + " is damaged (its seed)");
+    }
+}
+
+WorldInfo read_info(const std::filesystem::path& file, const std::string& game) {
+    std::ifstream in(file, std::ios::binary);
+    std::stringstream text;
+    text << in.rdbuf();
+    const nlohmann::json j = nlohmann::json::parse(text.str(), nullptr, false);
+    if (!j.is_object() || !j.contains("id") || !j.at("id").is_string())
+        throw WorldError(file.string() + " is damaged");
+    WorldInfo i;
+    i.id = j.at("id").get<std::string>();
+    const auto text_of = [&](const char* key, const std::string& otherwise) {
+        const auto it = j.find(key);
+        return it != j.end() && it->is_string() ? it->get<std::string>() : otherwise;
+    };
+    i.name = text_of("name", i.name);
+    i.description = text_of("description", "");
+    i.seed = seed_of(j.value("seed", nlohmann::json("0")), file);
+    i.game = text_of("game", game);
+    i.created = text_of("created", "");
+    i.played = text_of("played", "");
+    i.difficulty = text_of("difficulty", "");
+    if (const auto h = j.find("home"); h != j.end() && h->is_object()) {
+        WorldHome home;
+        home.seed = seed_of(h->value("seed", nlohmann::json(std::to_string(i.seed))), file);
+        if (const auto s = h->find("shape"); s != h->end() && s->is_string())
+            home.shape = s->get<std::string>();
+        if (const auto s = h->find("size"); s != h->end() && s->is_number() &&
+                                            s->get<double>() > 0.0)
+            home.size = s->get<double>();
+        i.home = home;
+    }
+    return i;
+}
+
+// Writes world.json whole, then puts it in place, so a crash never leaves half of one.
+void write_info(const std::filesystem::path& folder, const WorldInfo& info) {
+    const std::filesystem::path file = folder / "world.json";
+    const std::filesystem::path part = folder / "world.json.part";
+    {
+        std::ofstream out(part, std::ios::binary | std::ios::trunc);
+        out << info_json(info).dump(2) << '\n';
+        if (!out) throw WorldError("can't write " + file.string());
+    }
+    std::error_code ec;
+    std::filesystem::rename(part, file, ec);
+    if (ec) throw WorldError("can't write " + file.string());
+}
+
 }  // namespace
 
 WorldSave WorldSave::open(const std::filesystem::path& folder, const std::string& game) {
@@ -81,37 +159,14 @@ WorldSave WorldSave::open(const std::filesystem::path& folder, const std::string
     std::filesystem::create_directories(folder, ec);
     const std::filesystem::path file = folder / "world.json";
     if (std::filesystem::exists(file)) {
-        std::ifstream in(file, std::ios::binary);
-        std::stringstream text;
-        text << in.rdbuf();
-        const nlohmann::json j = nlohmann::json::parse(text.str(), nullptr, false);
-        if (!j.is_object() || !j.contains("id")) throw WorldError(file.string() + " is damaged");
-        w.info_.id = j.value("id", "");
-        w.info_.name = j.value("name", w.info_.name);
-        w.info_.description = j.value("description", "");
-        try {
-            w.info_.seed = std::stoull(j.value("seed", std::string("0")));
-        } catch (const std::exception&) {
-            throw WorldError(file.string() + " is damaged (its seed)");
-        }
-        w.info_.game = j.value("game", game);
-        w.info_.created = j.value("created", "");
+        w.info_ = read_info(file, game);
     } else {
         std::random_device rd;
         w.info_.id = new_id();
         w.info_.seed = (std::uint64_t(rd()) << 32) ^ rd();
         w.info_.game = game;
         w.info_.created = now_utc();
-        const nlohmann::json j = {{"format", 1},
-                                  {"id", w.info_.id},
-                                  {"name", w.info_.name},
-                                  {"description", w.info_.description},
-                                  {"seed", std::to_string(w.info_.seed)},  // (JSON numbers are
-                                  {"game", w.info_.game},                  // doubles elsewhere)
-                                  {"created", w.info_.created}};
-        std::ofstream out(file, std::ios::binary | std::ios::trunc);
-        out << j.dump(2) << '\n';
-        if (!out) throw WorldError("can't write " + file.string());
+        write_info(folder, w.info_);
     }
     Db db(folder / "world.db");
     db.exec(kWorldSchema);
@@ -127,6 +182,69 @@ WorldSave WorldSave::open(const std::filesystem::path& folder, const std::string
     }
     if (!has_scene) db.exec("ALTER TABLE place ADD COLUMN scene TEXT");
     return w;
+}
+
+WorldSave WorldSave::create(const std::filesystem::path& worlds, const std::string& game,
+                            WorldInfo wanted) {
+    std::random_device rd;
+    wanted.id = new_id();
+    wanted.game = game;
+    wanted.created = now_utc();
+    wanted.played.clear();
+    wanted.seed = wanted.home ? wanted.home->seed : (std::uint64_t(rd()) << 32) ^ rd();
+    if (wanted.name.empty()) wanted.name = "World";
+    const std::filesystem::path folder = worlds / wanted.id;
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    if (ec) throw WorldError("can't make " + folder.string());
+    write_info(folder, wanted);
+    return open(folder, game);
+}
+
+std::vector<WorldEntry> WorldSave::list(const std::filesystem::path& worlds) {
+    std::vector<WorldEntry> out;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(worlds, ec)) {
+        std::error_code e2;
+        if (!entry.is_directory(e2)) continue;
+        const std::filesystem::path file = entry.path() / "world.json";
+        if (!std::filesystem::is_regular_file(file, e2)) continue;
+        try {
+            out.push_back({read_info(file, ""), entry.path()});
+        } catch (const WorldError&) {  // (a damaged one isn't offered)
+        }
+    }
+    // The last played first (then the newest; ISO times sort as text), then by name.
+    std::sort(out.begin(), out.end(), [](const WorldEntry& a, const WorldEntry& b) {
+        const std::string& pa = a.info.played.empty() ? a.info.created : a.info.played;
+        const std::string& pb = b.info.played.empty() ? b.info.created : b.info.played;
+        if (pa != pb) return pa > pb;
+        return a.info.name < b.info.name;
+    });
+    return out;
+}
+
+void WorldSave::remove(const std::filesystem::path& folder) {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(folder / "world.json", ec))
+        throw WorldError(folder.string() + " isn't a world");
+    std::filesystem::remove_all(folder, ec);
+    if (ec) throw WorldError("can't delete " + folder.string() + ": " + ec.message());
+}
+
+void WorldSave::rename(const std::string& name, const std::string& description) {
+    WorldInfo next = info_;
+    next.name = name.empty() ? info_.name : name;
+    next.description = description;
+    write_info(folder_, next);
+    info_ = std::move(next);
+}
+
+void WorldSave::mark_played() {
+    WorldInfo next = info_;
+    next.played = now_utc();
+    write_info(folder_, next);
+    info_ = std::move(next);
 }
 
 std::optional<WorldClock> WorldSave::clock() const {

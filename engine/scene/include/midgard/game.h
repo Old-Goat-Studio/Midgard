@@ -165,6 +165,28 @@ public:
     void save_world();
     const WorldSave* world() const { return world_ ? &*world_ : nullptr; }
 
+    // ---- worlds (milestone 6.2) ----
+    // The folder the player's worlds are kept in, each in its own folder (none: only the world
+    // use_world was given).
+    void set_worlds_folder(const std::filesystem::path& folder) { worlds_folder_ = folder; }
+    const std::filesystem::path& worlds_folder() const { return worlds_folder_; }
+    // The player's worlds, the last played first.
+    std::vector<WorldEntry> worlds() const;
+    // Makes a new world, not played yet (midgard/world_save.h's create); returns its id. Throws
+    // WorldError (also without a worlds folder).
+    std::string create_world(WorldInfo wanted);
+    // Plays another world from the next update: this one saved, then the game as it starts,
+    // then that world as it was left. False if there's no such world.
+    bool play_world(const std::string& id);
+    // A world's new name and description. Throws WorldError.
+    void rename_world(const std::string& id, const std::string& name,
+                      const std::string& description);
+    // Deletes a world, and all in it; not the one being played (false). Throws WorldError.
+    bool delete_world(const std::string& id);
+    // The home world type: the World Type of the scene a new game starts in (empty: none). A
+    // world's chosen seed, shape and size are for it (midgard/world_home.h).
+    const std::string& home_world_type() const { return home_type_; }
+
     // ---- navigation (milestone 5.12) ----
     // Where agents can walk in a scene without terrain: built from its static colliders when
     // first asked for, and again after the scene changes (live edits, a scene change). None
@@ -612,6 +634,14 @@ private:
     std::vector<TimeEvent> time_events_, skipped_;          // this frame's; from advances since
     std::unordered_map<std::string, std::string> strings_;  // key -> English
     std::optional<WorldSave> world_;
+    std::filesystem::path worlds_folder_;
+    std::string home_type_;              // the entry scene's world type
+    std::optional<WorldHome> home_;      // the world's home, as its player chose it
+    std::optional<std::filesystem::path> world_wanted_;  // (play_world's, at the next update)
+    bool remember_left_ = true;          // load_scene keeps the scene left as it was
+    void switch_world(const std::filesystem::path& folder);
+    // The scene as this world has it (its home remade, if it is the home world type).
+    void make_home_of(Scene& scene) const;
     // Terrain: its job system and streamer (none without a world shape and terrain settings),
     // and the renderer its chunks are on (to free them when the settings change).
     void rebuild_terrain();

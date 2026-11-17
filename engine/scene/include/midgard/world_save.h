@@ -2,15 +2,18 @@
 // A world's folder (roadmap §7, "Worlds"; started in milestone 5.7): one folder per world, named
 // by its id, in the player's data folder (or a dedicated server's saves/).
 //
-//   world.json   who the world is: id, name, description, seed, the game it belongs to. Read by
-//                the world list without opening a database.
+//   world.json   who the world is: id, name, description, seed, the game it belongs to, its
+//                difficulty, when it was last played, and (a world made by New World, milestone
+//                6.2) the home world the player chose. Read by the world list without opening
+//                a database.
 //   world.db     its state (SQLite). For now the clock (game_time and the time scale, so loading
 //                restores the date to the second), where the player was, and the game's own
 //                state by name (milestone 5.16: the player carried between scenes, each scene
 //                as the player left it, a script's weather). Discovered bodies, quests, banks
 //                and the rest join it in later phases.
 //
-// Phase 6's world list and New World screen create worlds; until then the runtime keeps one.
+// A player has several (milestone 6.2): each in its own folder under the game's worlds/ folder
+// (list_worlds), the game opening the one played last.
 #pragma once
 
 #include <cstdint>
@@ -19,6 +22,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include <glm/glm.hpp>
 
@@ -29,13 +33,32 @@ public:
     using std::runtime_error::runtime_error;
 };
 
+// The home world as the player chose it on New World (milestone 6.2): the game's home world (the
+// World Type of the scene a new game starts in) made with this seed, and in this shape and size
+// if chosen. The game's other scenes keep their own.
+struct WorldHome {
+    std::uint64_t seed = 0;
+    std::string shape;          // midgard/body.h's shape name; empty: the scene's own
+    std::optional<double> size;  // midgard/world_type.h's world_size; none: the scene's own
+    bool operator==(const WorldHome&) const = default;
+};
+
 struct WorldInfo {
     std::string id;  // 32 hex digits
     std::string name = "World";
     std::string description;
     std::uint64_t seed = 0;
-    std::string game;     // the game's name, from its manifest
-    std::string created;  // when, UTC (ISO 8601)
+    std::string game;        // the game's name, from its manifest
+    std::string created;     // when, UTC (ISO 8601)
+    std::string played;      // when it was last played, UTC (empty: never)
+    std::string difficulty;  // a difficulty's id (empty: the game's default)
+    std::optional<WorldHome> home;  // none: the home world as the game made it
+};
+
+// A world in the list: who it is, and its folder.
+struct WorldEntry {
+    WorldInfo info;
+    std::filesystem::path folder;
 };
 
 struct WorldClock {
@@ -55,6 +78,20 @@ public:
     // Opens the world in `folder`, making it (world.json with a new id and seed, and world.db)
     // if it isn't there yet. Throws WorldError if it can't be read or written.
     static WorldSave open(const std::filesystem::path& folder, const std::string& game);
+    // Makes a new world in its own folder in `worlds` (named by its new id): `wanted`'s name,
+    // description, difficulty and home (its id, created and played are made here; its seed is
+    // the home's, else a new one). Throws WorldError.
+    static WorldSave create(const std::filesystem::path& worlds, const std::string& game,
+                            WorldInfo wanted);
+    // The worlds in `worlds` (those whose world.json can be read), the last played first.
+    static std::vector<WorldEntry> list(const std::filesystem::path& worlds);
+    // Deletes a world's folder, and all in it. Throws WorldError.
+    static void remove(const std::filesystem::path& folder);
+
+    // A new name and description, written to world.json. Throws WorldError.
+    void rename(const std::string& name, const std::string& description);
+    // Notes that it is being played now (its `played`). Throws WorldError.
+    void mark_played();
 
     const WorldInfo& info() const { return info_; }
     const std::filesystem::path& folder() const { return folder_; }

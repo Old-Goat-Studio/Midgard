@@ -46,6 +46,7 @@
 #include "midgard/scene.h"
 #include "midgard/survival.h"
 #include "midgard/validate.h"
+#include "midgard/world_home.h"
 #include "midgard/world_light.h"
 #include "midgard/world_surface.h"
 
@@ -5567,4 +5568,181 @@ TEST_CASE("a world type's objects can be set into the ground: by the rule's dept
     midgard::TerrainSettings wrong = t.settings();
     wrong.placements[0].sink = 120.0;
     CHECK_FALSE(midgard::terrain_problems(wrong).empty());
+}
+
+// ---- worlds (milestone 6.2) ------------------------------------------------------------------
+
+namespace {
+
+// A home world of a world type for bounded areas and planets 2 to 20 km, its ground level 12 m
+// up everywhere; the player stands on it with a post (in a folder) 20 m east and 5 m north,
+// and a lamp 3 m up.
+std::unique_ptr<TestPackage> home_world() {
+    auto pkg = std::make_unique<TestPackage>(
+        std::vector<std::pair<std::string, std::string>>{
+            {"e1_player", R"(NULL, '{"transform": {"position": [0, 13, 0]}, "player": {}}')"},
+            {"e2_folder", R"(NULL, '{"transform": {}}')"},
+            {"e3_post", R"('e2_folder', '{"transform": {"position": [20, 12, -5],
+                            "rotation": [0, 30, 0]}, "mesh": {"asset": "mesh_cube"}}')"},
+            {"e4_lamp", R"(NULL, '{"transform": {"position": [0, 15, 0]},
+                          "light": {"type": "point", "range": 5}}')"},
+        },
+        R"({"body": {"shape": "bounded_area", "width": 3000, "length": 3000, "seed": 9},
+            "terrain": {"world_type": "wt_home", "version": 1}})");
+    sqlite3* db = nullptr;
+    sqlite3_open(utf8(pkg->dir / "Game.db").c_str(), &db);
+    exec(db, "INSERT INTO world_type (id, name, version) VALUES ('wt_home', 'Home', 1)");
+    exec(db, R"(INSERT INTO world_type_version (world_type, version, recipe) VALUES ('wt_home', 1,
+        '{"shapes": ["bounded_area", "sphere_outside"], "size": [2000, 20000],
+          "terrain": {"sea_level": -50},
+          "graph": {"output": "h", "nodes": {"h": {"op": "constant", "value": 12}}}}'))");
+    sqlite3_close(db);
+    return pkg;
+}
+
+}  // namespace
+
+TEST_CASE("worlds: a player's worlds are listed, the last played first; renamed; deleted") {
+    std::random_device rd;
+    const fs::path worlds = fs::temp_directory_path() / ("midgard_worlds_" + std::to_string(rd()));
+    midgard::WorldInfo a_wanted;
+    a_wanted.name = "Alpha";
+    a_wanted.difficulty = "hard";
+    a_wanted.home = midgard::WorldHome{1234, "sphere_outside", 6000.0};
+    midgard::WorldSave a = midgard::WorldSave::create(worlds, "Game", a_wanted);
+    CHECK(a.info().seed == 1234);  // (the home's)
+    CHECK(a.folder() == worlds / a.info().id);
+    midgard::WorldInfo b_wanted;
+    b_wanted.name = "Beta";
+    midgard::WorldSave b = midgard::WorldSave::create(worlds, "Game", b_wanted);
+    CHECK_FALSE(b.info().home.has_value());
+    // Read back as made.
+    const midgard::WorldSave again = midgard::WorldSave::open(a.folder(), "Game");
+    CHECK(again.info().name == "Alpha");
+    CHECK(again.info().difficulty == "hard");
+    REQUIRE(again.info().home.has_value());
+    CHECK(*again.info().home == midgard::WorldHome{1234, "sphere_outside", 6000.0});
+    // Played: first in the list (then the other).
+    a.mark_played();
+    auto all = midgard::WorldSave::list(worlds);
+    REQUIRE(all.size() == 2);
+    CHECK(all[0].info.id == a.info().id);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1100));  // (times are to the second)
+    b.mark_played();
+    all = midgard::WorldSave::list(worlds);
+    CHECK(all[0].info.name == "Beta");
+    // A damaged one isn't offered; a world from before (format 1) still is.
+    fs::create_directories(worlds / "broken");
+    std::ofstream(worlds / "broken" / "world.json") << "{not json";
+    fs::create_directories(worlds / "default");
+    std::ofstream(worlds / "default" / "world.json")
+        << R"({"format": 1, "id": "0123", "name": "Old", "seed": "5", "game": "Game"})";
+    all = midgard::WorldSave::list(worlds);
+    CHECK(all.size() == 3);
+    // Renamed; deleted.
+    b.rename("Gamma", "A cold place");
+    CHECK(midgard::WorldSave::open(b.folder(), "Game").info().description == "A cold place");
+    midgard::WorldSave::remove(b.folder());
+    CHECK_FALSE(fs::exists(b.folder()));
+    CHECK_THROWS_AS(midgard::WorldSave::remove(worlds / "nowhere"), midgard::WorldError);
+    std::error_code ec;
+    fs::remove_all(worlds, ec);
+}
+
+TEST_CASE("a new world's home: its seed, shape and size, with the scene's things round the start") {
+    const auto pkg = home_world();
+    const fs::path worlds = pkg->dir / "worlds";
+    midgard::Game game(pkg->dir);
+    CHECK(game.home_world_type() == "wt_home");
+    game.set_worlds_folder(worlds);
+    midgard::WorldInfo wanted;
+    wanted.name = "Round";
+    wanted.home = midgard::WorldHome{77, "sphere_outside", 5000.0};
+    const std::string id = game.create_world(wanted);
+    game.use_world(worlds / id);
+    const midgard::Scene& s = game.scene();
+    REQUIRE(s.settings.body.has_value());
+    CHECK(s.settings.body->shape.kind() == midgard::Shape::Kind::SphereOutside);
+    CHECK(s.settings.body->shape.radius() == doctest::Approx(5000.0));
+    CHECK(s.settings.body->seed == 77);
+    CHECK(s.settings.world->seed == 77);
+    REQUIRE(game.terrain() != nullptr);
+    const midgard::Terrain& t = game.terrain()->terrain();
+    const glm::dvec3 player = s.world_position(s.find("e1_player"));
+    const glm::dvec3 post = s.world_position(s.find("e3_post"));
+    const glm::dvec3 lamp = s.world_position(s.find("e4_lamp"));
+    // As high above the ground as they were; the post 20 m east and 5 m north of the player.
+    CHECK(t.above_ground(player) == doctest::Approx(1.0).epsilon(1e-3));
+    CHECK(t.above_ground(post) == doctest::Approx(0.0).epsilon(1e-3));
+    CHECK(t.above_ground(lamp) == doctest::Approx(3.0).epsilon(1e-3));
+    const midgard::SurfaceFrame f = s.settings.body->frame(player);
+    CHECK(glm::dot(post - player, f.east) == doctest::Approx(20.0).epsilon(0.01));
+    CHECK(glm::dot(post - player, f.north) == doctest::Approx(5.0).epsilon(0.01));
+    // Upright there (its up the world's).
+    const glm::dmat4 w = s.world_matrix(s.find("e3_post"));
+    CHECK(glm::dot(glm::normalize(glm::dvec3(w[1])), s.settings.body->up(post)) ==
+          doctest::Approx(1.0).epsilon(1e-4));
+    // The folder stays where it was; the post is still in it.
+    CHECK(s.registry.get<midgard::EntityInfo>(s.find("e3_post")).parent == s.find("e2_folder"));
+
+    // A size past the World Type's: its largest; a shape it isn't for: the scene's own.
+    using Want = std::tuple<std::string, double, midgard::Shape::Kind, double>;
+    for (const auto& [shape, size, kind, expected] :
+         std::vector<Want>{{"sphere_outside", 50000.0, midgard::Shape::Kind::SphereOutside, 20000.0},
+                           {"curved_cylinder", 4000.0, midgard::Shape::Kind::BoundedArea, 4000.0}}) {
+        CAPTURE(shape);
+        const midgard::SceneSettings settings =
+            midgard::Scene::read_settings(pkg->dir / "Game.db", "scn_main");
+        const auto body = midgard::home_body(settings, midgard::WorldHome{1, shape, size});
+        REQUIRE(body.has_value());
+        CHECK(body->shape.kind() == kind);
+        CHECK(midgard::world_size(*body) == doctest::Approx(expected));
+    }
+}
+
+TEST_CASE("worlds: switching plays the other as it was left, then the first as it was left") {
+    const auto pkg = two_rooms();
+    const fs::path worlds = pkg->dir / "worlds";
+    midgard::Game game(pkg->dir);
+    midgard::Actions actions(midgard::InputMap::defaults());
+    game.set_worlds_folder(worlds);
+    midgard::WorldInfo wanted;
+    wanted.name = "First";
+    const std::string first = game.create_world(wanted);
+    wanted.name = "Second";
+    const std::string second = game.create_world(wanted);
+    game.use_world(worlds / first);
+    game.update(actions, 1.0f / 60.0f);
+    const auto stone = [&] {
+        return game.scene().world_position(game.scene().find("e4_stone"));
+    };
+    const auto put_stone = [&](const glm::dvec3& p) {
+        game.scene().registry.get<midgard::Transform>(game.scene().find("e4_stone")).position = p;
+    };
+    put_stone({1.0, 0.5, 1.0});
+    game.set_time(game.time().now() + 3600);
+    const std::int64_t first_time = game.time().now();
+    // To the second: as the game made it (the stone where it was designed, the clock new).
+    REQUIRE(game.play_world(second));
+    CHECK_FALSE(game.play_world("nowhere"));
+    game.update(actions, 1.0f / 60.0f);
+    REQUIRE(game.world() != nullptr);
+    CHECK(game.world()->info().name == "Second");
+    CHECK(glm::length(stone() - glm::dvec3(-5, 0.5, 0)) < 1e-6);
+    CHECK(game.time().now() < first_time);
+    put_stone({2.0, 0.5, 2.0});
+    CHECK_FALSE(game.delete_world(second));  // (being played)
+    // And back: the first as it was left.
+    REQUIRE(game.play_world(first));
+    game.update(actions, 1.0f / 60.0f);
+    CHECK(game.world()->info().name == "First");
+    CHECK(glm::length(stone() - glm::dvec3(1, 0.5, 1)) < 1e-6);
+    CHECK(game.time().now() >= first_time);
+    CHECK(game.worlds().front().info.id == first);  // (the last played)
+    // The second kept its own.
+    REQUIRE(game.play_world(second));
+    game.update(actions, 1.0f / 60.0f);
+    CHECK(glm::length(stone() - glm::dvec3(2, 0.5, 2)) < 1e-6);
+    CHECK(game.delete_world(first));
+    CHECK(game.worlds().size() == 1);
 }

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <map>
 #include <optional>
+#include <random>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -58,6 +59,7 @@ entt::registry& registry() {
 
 // midgard.Entity: a handle on an entity of the running scene, by id.
 struct RoomsHandle {};     // midgard.rooms
+struct WorldsHandle {};    // midgard.worlds
 struct AudioHandle {};     // midgard.audio
 struct MusicHandle {};     // midgard.music
 struct AmbienceHandle {};  // midgard.ambience
@@ -799,6 +801,122 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
         },
         "The night sky's moons (midgard/sky.h), each {name, direction (towards it), lit (0 "
         "new .. 1 full), up (above the horizon where the camera is)}.");
+
+    // midgard.worlds (milestone 6.2): the player's worlds, each a playthrough of its own.
+    const auto world_dict = [](const WorldInfo& w) {
+        py::dict d;
+        d["id"] = w.id;
+        d["name"] = w.name;
+        d["description"] = w.description;
+        d["seed"] = w.seed;
+        d["difficulty"] = w.difficulty;
+        d["created"] = w.created;
+        d["played"] = w.played;
+        if (w.home) {
+            py::dict h;
+            h["seed"] = w.home->seed;
+            h["shape"] = w.home->shape;
+            h["size"] = w.home->size ? py::object(py::float_(*w.home->size)) : py::object(py::none());
+            d["home"] = h;
+        } else {
+            d["home"] = py::none();
+        }
+        return d;
+    };
+    py::class_<WorldsHandle>(m, "Worlds",
+                             "The player's worlds (midgard.worlds; milestone 6.2): each its own "
+                             "playthrough, with its own seed, difficulty and save.")
+        .def_property_readonly(
+            "current",
+            [world_dict](const WorldsHandle&) -> py::object {
+                const WorldSave* w = current_game().world();
+                if (!w) return py::none();
+                return world_dict(w->info());
+            },
+            "The world being played: a dict of id, name, description, seed, difficulty, "
+            "created, played and home ({seed, shape, size} as chosen on New World, or None); "
+            "None when nothing is kept (under the editor without Continue, in tests).")
+        .def_property_readonly(
+            "home_type", [](const WorldsHandle&) { return current_game().home_world_type(); },
+            "The home world's World Type (the one a new game starts in): what a new world's "
+            "seed, shape and size are for.")
+        .def(
+            "list",
+            [world_dict](const WorldsHandle&) {
+                py::list out;
+                for (const WorldEntry& w : current_game().worlds()) out.append(world_dict(w.info));
+                return out;
+            },
+            "The player's worlds, the last played first (dicts as `current`).")
+        .def(
+            "create",
+            [](const WorldsHandle&, const std::string& name, const std::string& description,
+               std::optional<std::uint64_t> seed, const std::string& shape,
+               std::optional<double> size, const std::string& difficulty) {
+                WorldInfo wanted;
+                wanted.name = name;
+                wanted.description = description;
+                wanted.difficulty = difficulty;
+                if (seed || !shape.empty() || size) {
+                    WorldHome home;
+                    if (seed) {
+                        home.seed = *seed;
+                    } else {
+                        std::random_device rd;
+                        home.seed = (std::uint64_t(rd()) << 32) ^ rd();
+                    }
+                    home.shape = shape;
+                    home.size = size;
+                    wanted.home = home;
+                }
+                try {
+                    return current_game().create_world(std::move(wanted));
+                } catch (const WorldError& e) {
+                    throw py::value_error(e.what());
+                }
+            },
+            py::arg("name") = "World", py::arg("description") = "", py::arg("seed") = py::none(),
+            py::arg("shape") = "", py::arg("size") = py::none(), py::arg("difficulty") = "",
+            "Makes a new world (not played yet) and gives its id. Its home world is made with "
+            "`seed` (None: a new one), and in `shape` (bounded_area, flat_cylinder, "
+            "curved_cylinder, sphere_outside or sphere_inside) and `size` (metres: a bounded "
+            "area's width, a flat cylinder's circumference, else the radius) where its World "
+            "Type allows them; with none of the three, the home world is as the game made it.")
+        .def(
+            "play",
+            [](const WorldsHandle&, const std::string& id) {
+                if (!current_game().play_world(id))
+                    throw py::value_error("there is no world '" + id + "'");
+            },
+            py::arg("id"),
+            "Plays a world, from the next frame: this one is saved first, and the game starts "
+            "again as that world was left.")
+        .def(
+            "rename",
+            [](const WorldsHandle&, const std::string& id, const std::string& name,
+               const std::string& description) {
+                try {
+                    current_game().rename_world(id, name, description);
+                } catch (const WorldError& e) {
+                    throw py::value_error(e.what());
+                }
+            },
+            py::arg("id"), py::arg("name"), py::arg("description") = "",
+            "Gives a world a new name and description.")
+        .def(
+            "delete",
+            [](const WorldsHandle&, const std::string& id) {
+                try {
+                    return current_game().delete_world(id);
+                } catch (const WorldError& e) {
+                    throw py::value_error(e.what());
+                }
+            },
+            py::arg("id"),
+            "Deletes a world and all in it (there's no undoing it); not the one being played. "
+            "Whether it was deleted.")
+        .def("__repr__", [](const WorldsHandle&) { return std::string("<midgard.worlds>"); });
+    m.attr("worlds") = WorldsHandle{};
 
     py::class_<RoomsHandle>(m, "Rooms",
                             "Moving between scenes (midgard.rooms; milestone 5.11a): the player "

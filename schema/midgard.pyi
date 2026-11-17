@@ -709,6 +709,46 @@ rooms: Rooms
 """Moving between scenes."""
 
 
+class Worlds:
+    """The player's worlds (midgard.worlds): each its own playthrough, with its own seed,
+    difficulty and save. A world's dict has "id", "name", "description", "seed", "difficulty",
+    "created" and "played" (UTC times, "" if never played) and "home": the home world as chosen
+    on New World ({"seed", "shape", "size"}), or None for the home world as the game made it."""
+
+    current: dict | None
+    """The world being played, or None when nothing is kept (under the editor without
+    Continue, in tests) (read-only)."""
+    home_type: str
+    """The home world's World Type: the one the scene a new game starts in is made from, which a
+    world's seed, shape and size are for ("" if that scene has none; read-only)."""
+
+    def list(self) -> list[dict]:
+        """The player's worlds, the last played first."""
+
+    def create(self, name: str = "World", description: str = "", seed: int | None = None,
+               shape: str = "", size: float | None = None, difficulty: str = "") -> str:
+        """Makes a new world, not played yet, and gives its id. Its home world is made with
+        `seed` (None: a new one), in `shape` ("bounded_area", "flat_cylinder",
+        "curved_cylinder", "sphere_outside" or "sphere_inside") and at `size` (metres: a bounded
+        area's width, a flat cylinder's circumference, else the radius), each where its World
+        Type allows it (else the nearest it does). With none of the three, the home world is as
+        the game made it. ValueError if the game keeps no worlds."""
+
+    def play(self, id: str) -> None:
+        """Plays a world from the next frame: this one is saved, the game starts again, and the
+        world is as it was left. ValueError if there's no such world."""
+
+    def rename(self, id: str, name: str, description: str = "") -> None:
+        """Gives a world a new name and description."""
+
+    def delete(self, id: str) -> bool:
+        """Deletes a world and everything in it, for good; not the one being played (False)."""
+
+
+worlds: Worlds
+"""The player's worlds."""
+
+
 class Nav:
     """Where agents can walk (midgard.nav): paths over the scene's navigation mesh. A scene
     without terrain has one from its scenery (static colliders); a world with terrain has one

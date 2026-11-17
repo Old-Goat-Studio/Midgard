@@ -124,6 +124,13 @@ def drag_action(buttons, modifiers, sculpting: bool) -> str | None:
     return None
 
 
+def held_modifiers(e: QMouseEvent):
+    """The keys held during a mouse event. The view is a native window of its own, and its
+    mouse events can come without the Shift the designer is holding, so the keyboard is asked
+    too."""
+    return e.modifiers() | QGuiApplication.queryKeyboardModifiers()
+
+
 class ViewportWindow(QWindow):
     """The native window the engine draws into. It forwards what it sees to the panel."""
 
@@ -148,7 +155,7 @@ class ViewportWindow(QWindow):
 
     def mousePressEvent(self, e: QMouseEvent) -> None:
         self._last = e.position().toPoint()
-        if drag_action(e.button(), e.modifiers(), self.panel.sculpting()) == "stroke":
+        if drag_action(e.button(), held_modifiers(e), self.panel.sculpting()) == "stroke":
             pos = e.position()  # a stroke on the terrain, not an orbit
             self.panel.begin_stroke(pos.x(), pos.y(), self.width(), self.height())
 
@@ -167,7 +174,7 @@ class ViewportWindow(QWindow):
         dx, dy = pos.x() - self._last.x(), pos.y() - self._last.y()
         self._last = pos
         self.panel.set_preview(None)  # the designer takes the view back
-        action = drag_action(e.buttons(), e.modifiers(), False)
+        action = drag_action(e.buttons(), held_modifiers(e), False)
         if action == "pan":
             self.panel.camera.pan(dx, dy, self.height())
         elif action == "orbit":

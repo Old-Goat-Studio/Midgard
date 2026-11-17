@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "midgard/game.h"
 
+#include "midgard/world_home.h"
 #include "midgard/scene_nav.h"
 
 #include <algorithm>
@@ -19,6 +20,7 @@
 #include "midgard/model.h"
 #include "midgard/survival.h"
 #include "midgard/terrain_collision.h"
+#include "midgard/world_home.h"
 #include "midgard/world_map.h"
 #include "midgard/world_surface.h"
 
@@ -30,6 +32,7 @@ Game::Game(const std::filesystem::path& package_dir)
     const auto pak_file = package_dir / "game.pak";
     if (std::filesystem::is_regular_file(pak_file)) pak_ = std::make_unique<Pak>(pak_file);
     layers_ = PhysicsLayers::load(package_dir / package_.manifest.database);
+    if (scene_.settings.world) home_type_ = scene_.settings.world->world_type;
     note_loaded();
     rebuild_physics();
     rebuild_terrain();
@@ -132,6 +135,23 @@ void Game::update_sun() {
 
 void Game::use_world(const std::filesystem::path& folder) {
     world_ = WorldSave::open(folder, package_.manifest.game_name);
+    world_->mark_played();
+    // The home world as its player chose it (milestone 6.2): the scene made again, if it's it.
+    home_ = world_->info().home;
+    if (home_ && !home_type_.empty() && scene_.settings.world &&
+        scene_.settings.world->world_type == home_type_) {
+        remember_left_ = false;
+        try {
+            load_scene(scene_.id, "");
+        } catch (...) {
+            remember_left_ = true;
+            throw;
+        }
+        remember_left_ = true;
+        carried_player_.clear();  // (the one load_scene took to carry: the world's comes next)
+        carried_id_.clear();
+        carried_name_.clear();
+    }
     if (const auto saved = world_->clock()) {
         time_.set_time(saved->game_time);
         time_.set_scale(saved->scale);
@@ -199,6 +219,91 @@ void Game::use_world(const std::filesystem::path& folder) {
         camera_->follow(scene_, 0.0f, camera_sweep());
         note_exits_inside();
     }
+}
+
+void Game::make_home_of(Scene& scene) const {
+    if (home_ && !home_type_.empty() && scene.settings.world &&
+        scene.settings.world->world_type == home_type_)
+        make_home(scene, *home_);
+}
+
+std::vector<WorldEntry> Game::worlds() const {
+    if (worlds_folder_.empty()) return {};
+    return WorldSave::list(worlds_folder_);
+}
+
+std::string Game::create_world(WorldInfo wanted) {
+    if (worlds_folder_.empty()) throw WorldError("this game keeps no worlds");
+    return WorldSave::create(worlds_folder_, package_.manifest.game_name, std::move(wanted))
+        .info()
+        .id;
+}
+
+bool Game::play_world(const std::string& id) {
+    for (const WorldEntry& w : worlds())
+        if (w.info.id == id) {
+            world_wanted_ = w.folder;
+            return true;
+        }
+    return false;
+}
+
+void Game::rename_world(const std::string& id, const std::string& name,
+                        const std::string& description) {
+    if (world_ && world_->info().id == id) {
+        world_->rename(name, description);
+        return;
+    }
+    for (const WorldEntry& w : worlds())
+        if (w.info.id == id) {
+            WorldSave::open(w.folder, package_.manifest.game_name).rename(name, description);
+            return;
+        }
+    throw WorldError("there's no world " + id);
+}
+
+bool Game::delete_world(const std::string& id) {
+    if (world_ && world_->info().id == id) return false;
+    for (const WorldEntry& w : worlds())
+        if (w.info.id == id) {
+            WorldSave::remove(w.folder);
+            return true;
+        }
+    return false;
+}
+
+void Game::switch_world(const std::filesystem::path& folder) {
+    if (world_) save_world();
+    if (leaving_) leaving_(package_.manifest.entry_scene);  // (the scripts stop, to start again)
+    // The game as it starts: no scene remembered, nobody carried, the clock at its start, the
+    // player's stats as the game has them; then the world as it was left.
+    world_.reset();
+    home_.reset();
+    rooms_.clear();
+    carried_player_.clear();
+    carried_id_.clear();
+    carried_name_.clear();
+    portal_names_.clear();
+    forced_.reset();
+    exposure_ = Exposure{};
+    dead_ = false;
+    previous_scene_.clear();
+    time_.set_time(standard_calendar().start_time());
+    time_.set_scale(standard_calendar().time_scale());
+    remember_left_ = false;
+    try {
+        load_scene(package_.manifest.entry_scene, "");
+    } catch (...) {
+        remember_left_ = true;
+        throw;
+    }
+    remember_left_ = true;
+    carried_player_.clear();
+    carried_id_.clear();
+    carried_name_.clear();
+    stats_ = stats::Stats{};
+    stats_.define(scene_.stats);
+    use_world(folder);
 }
 
 void Game::save_world() {
@@ -269,6 +374,11 @@ bool Game::frozen() const {
 }
 
 void Game::update(const Actions& actions, float dt) {
+    if (world_wanted_) {  // (play_world's: between frames, never inside a script)
+        const std::filesystem::path folder = *world_wanted_;
+        world_wanted_.reset();
+        switch_world(folder);
+    }
     const float real_dt = dt;
     if (frozen()) dt = 0.0f;  // (a pausing screen: the world stands still)
     update_scene_change(dt);
@@ -2471,6 +2581,7 @@ void Game::load_scene(const std::string& id, const std::string& arrival) {
     const bool to_space = id == kSystemSpace;
     Scene next =
         to_space ? make_space() : Scene::load(package_.root / package_.manifest.database, id);
+    if (!to_space) make_home_of(next);  // (the home world, as this world's player chose it)
     std::optional<glm::dmat4> at;
     if (!arrival.empty() && !to_space) {  // (into space, it's the way back in)
         const entt::entity a = next.find(arrival);
@@ -2502,7 +2613,7 @@ void Game::load_scene(const std::string& id, const std::string& arrival) {
     // (a script's music plays on).
     // The scene left is remembered as it is (not space: it's made afresh); the player goes on,
     // as the game began with them.
-    if (!in_space()) rooms_[scene_.id] = capture_room();
+    if (!in_space() && remember_left_) rooms_[scene_.id] = capture_room();
     if (to_space) {
         space_from_ = scene_.id;
         space_return_ = arrival;

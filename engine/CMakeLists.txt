@@ -289,6 +289,7 @@ add_library(midgard_scene STATIC
     scene/src/terrain_collision.cpp
     scene/src/sunlight.cpp
     scene/src/player_profile.cpp
+    scene/src/world_home.cpp
     scene/src/world_save.cpp
     scene/src/validate.cpp
     scene/src/scene_physics.cpp

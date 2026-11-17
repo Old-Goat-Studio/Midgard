@@ -2019,6 +2019,42 @@ def on_trigger_enter(entity, other):   # a launch pad
     print("Lift off! Space begins at", round(midgard.rooms.ceiling), "m")
 ```
 
+### Worlds: `midgard.worlds`
+
+A player can have several **worlds**: each is a separate playthrough with its own save, its own
+clock and its own seed. The finished game opens the world played last. Each world can also
+change the game's **home world**, the world of the scene a new game starts in. It can have its
+own seed, which gives different hills, seas and islands. It can also have its own shape and
+size, within what that scene's World Type allows. Things you placed by hand near the player's
+start keep their places around the start, at the same height above the new ground. If the new
+start would be under the sea, it moves to the nearest dry land. The game's other scenes stay as
+you built them.
+
+| What | Meaning |
+|---|---|
+| `.current` | The world being played: a dict of `id`, `name`, `description`, `seed`, `difficulty`, `created`, `played` and `home` (`None` while nothing is saved, as under Play Fresh in tests). |
+| `.list()` | All the player's worlds, the last played first. |
+| `.create(name, description="", seed=None, shape="", size=None, difficulty="")` | Makes a new world (not played yet) and gives its id. Leave out seed, shape and size to keep the home world as you built it. |
+| `.play(id)` | Plays that world from the next frame. The one being played is saved first. |
+| `.rename(id, name, description="")` | A new name and description. |
+| `.delete(id)` | Deletes a world for good. You can't delete the one being played. |
+| `.home_type` | The home world's World Type. |
+
+Shapes are `"bounded_area"`, `"flat_cylinder"`, `"curved_cylinder"`, `"sphere_outside"` (a
+planet) and `"sphere_inside"` (a hollow world). The size is in metres: a bounded area's width, a
+flat cylinder's distance round, or otherwise the radius.
+
+```python
+import midgard
+
+def on_trigger_enter(entity, other):   # a stone that makes a small planet and goes there
+    new = midgard.worlds.create(name="Pebble", seed=42, size=1200)
+    midgard.worlds.play(new)
+```
+
+In the editor, **Play** keeps its worlds in the project's play folder, and **Play Fresh**
+clears them all. Worlds, New World and character screens for the Menu editor are coming next.
+
 ### Navigation: `midgard.nav`
 
 | What | Meaning |
