@@ -176,6 +176,8 @@ public:
     // Makes a new world, not played yet (midgard/world_save.h's create); returns its id. What
     // the game's New World options don't allow is changed to what they do (a shape not offered:
     // the scene's own; a size: the nearest allowed), and no difficulty is the game's default.
+    // Without a home world (the scene a new game starts in has no World Type), a shape and size
+    // are dropped: there's nothing for them to change.
     // Throws WorldError (also without a worlds folder).
     std::string create_world(WorldInfo wanted);
     // Plays another world from the next update: this one saved, then the game as it starts,
@@ -303,6 +305,12 @@ public:
     // The player moved a slider or ticked a check: its value, for scripts (midgard.ui.value,
     // on_change).
     void ui_change(const std::string& screen, const std::string& element, double value);
+    // The player typed in a field (its text now), or chose a list's row (its id).
+    void ui_text(const std::string& screen, const std::string& element, const std::string& text);
+    void ui_select(const std::string& screen, const std::string& element, const std::string& row);
+    // The worlds' and characters' screens (milestone 6.2; midgard/screen.h's world binds):
+    // filled as each is shown, and again after what their buttons do.
+    void fill_menus();
     // The clicks and changes of the last update (and since), for scripts.
     const std::vector<hud::UiEvent>& ui_events() const { return ui_events_; }
     // ---- the game's settings (the Project Page's: splash, crosshair, pointer, menu music) ----
@@ -677,6 +685,12 @@ private:
     std::optional<WorldHome> home_;      // the world's home, as its player chose it
     std::optional<std::filesystem::path> world_wanted_;  // (play_world's, at the next update)
     Difficulty difficulty_;
+    std::vector<std::string> menus_seen_;  // the screens shown when last filled
+    std::string armed_;                    // a delete asked about, waiting to be pressed again
+    void fill_menu(const ScreenDef& screen, bool fresh);
+    bool menu_action(const ScreenDef& screen, const ScreenElement& button);
+    void show_chosen(const ScreenDef& screen, const ScreenElement& list, const std::string& row);
+    void close_menus();
     void use_difficulty();  // (the world's, or the game's default, as the settings have them)
     bool remember_left_ = true;          // load_scene keeps the scene left as it was
     void switch_world(const std::filesystem::path& folder, bool save = true);

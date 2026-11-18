@@ -32,6 +32,8 @@ struct Screens::Impl : Rml::EventListener {
         std::map<std::string, std::string> texts;  // as set on it, by element
         std::map<std::string, double> values;
         std::map<std::string, bool> enabled;
+        std::map<std::string, std::vector<hud::ListRow>> rows;  // each list's, as shown
+        std::map<std::string, std::string> selected;            // each list's row chosen
         // Just opened, or the game just set a value: RmlUi's sliders say "change" as they lay
         // out (rounding to their step), which isn't the player. Quiet until the next sync.
         bool quiet = true;
@@ -66,6 +68,33 @@ struct Screens::Impl : Rml::EventListener {
         std::string screen;
         const ScreenElement* element = nullptr;
         if (!locate(event.GetTargetElement(), screen, element)) return;
+        if (event.GetId() == Rml::EventId::Click && element->kind == "list") {
+            // (a row: "lr-<list>-<n>", the n-th of the list's rows shown)
+            const std::string prefix = "lr-" + element->id + "-";
+            for (Rml::Element* e = event.GetTargetElement(); e; e = e->GetParentNode()) {
+                const std::string id = e->GetId();
+                if (!id.starts_with(prefix)) continue;
+                Open& o = open[screen];
+                const size_t n = std::strtoul(id.c_str() + prefix.size(), nullptr, 10);
+                const auto& rows = o.rows[element->id];
+                if (n >= rows.size()) return;
+                o.selected[element->id] = rows[n].id;
+                mark_selected(o, *element);
+                events.push_back({screen, element->id, "select", 0.0, rows[n].id});
+                return;
+            }
+            return;
+        }
+        if (event.GetId() == Rml::EventId::Change && element->kind == "field") {
+            auto* field = dynamic_cast<Rml::ElementFormControl*>(event.GetTargetElement());
+            Open& o = open[screen];
+            if (!field || o.quiet) return;
+            const std::string text = field->GetValue();
+            if (o.texts[element->id] == text) return;  // (as the game set it)
+            o.texts[element->id] = text;
+            events.push_back({screen, element->id, "text", 0.0, text});
+            return;
+        }
         if (event.GetId() == Rml::EventId::Click) {
             // (a disabled button: nothing)
             Rml::Element* button = open[screen].document->GetElementById("el-" + element->id);
@@ -90,6 +119,16 @@ struct Screens::Impl : Rml::EventListener {
         events.push_back({screen, element->id, "change", value});
     }
 
+    // A list's chosen row shows as chosen (the class "selected").
+    void mark_selected(Open& o, const ScreenElement& list) {
+        const auto& rows = o.rows[list.id];
+        const std::string& chosen = o.selected[list.id];
+        for (size_t n = 0; n < rows.size(); ++n)
+            if (Rml::Element* row =
+                    o.document->GetElementById("lr-" + list.id + "-" + std::to_string(n)))
+                row->SetClass("selected", rows[n].id == chosen);
+    }
+
     void close(Open& o) {
         if (!o.document) return;
         o.document->RemoveEventListener(Rml::EventId::Click, this);
@@ -101,10 +140,35 @@ struct Screens::Impl : Rml::EventListener {
     // Scripts' text and values onto a shown screen (only what changed).
     void apply(const std::string& id, Open& o, const std::map<std::string, std::string>& texts,
                const std::map<std::string, double>& values,
-               const std::map<std::string, bool>& enabled) {
+               const std::map<std::string, bool>& enabled,
+               const std::map<std::string, std::vector<hud::ListRow>>& lists,
+               const std::map<std::string, std::string>& selected) {
         for (const ScreenElement& e : o.def.elements) {
             Rml::Element* el = o.document->GetElementById("el-" + e.id);
             if (!el) continue;
+            if (e.kind == "list") {  // (its rows, made again when they change)
+                static const std::vector<hud::ListRow> none;
+                const auto l = lists.find(key(id, e.id));
+                const std::vector<hud::ListRow>& rows = l == lists.end() ? none : l->second;
+                const auto c = selected.find(key(id, e.id));
+                const std::string chosen = c == selected.end() ? std::string() : c->second;
+                const auto shown = o.rows.find(e.id);
+                if (shown == o.rows.end() || shown->second != rows) {
+                    o.rows[e.id] = rows;
+                    std::string rml;
+                    for (size_t n = 0; n < rows.size(); ++n)
+                        rml += "<button class=\"row\" id=\"lr-" + rml_escape(e.id) + "-" +
+                               std::to_string(n) + "\">" +
+                               rml_escape(rows[n].text) + "</button>";
+                    el->SetInnerRML(rml);
+                    o.selected[e.id] = "\x01";  // (marked again, below)
+                }
+                if (o.selected[e.id] != chosen) {
+                    o.selected[e.id] = chosen;
+                    mark_selected(o, e);
+                }
+                continue;
+            }
             // (a check's or an option's box is what's enabled, and ticked)
             Rml::Element* control = el;
             if (e.kind == "check" || e.kind == "option")
@@ -128,8 +192,12 @@ struct Screens::Impl : Rml::EventListener {
                     // (a check's text is its second part; a button's, its span)
                     if (e.kind == "check" && el->GetNumChildren() > 1) into = el->GetChild(1);
                     if (e.kind == "button" && el->GetNumChildren() > 0) into = el->GetChild(0);
-                    if (e.kind != "slider" && e.kind != "panel")
+                    if (e.kind == "field") {  // (its value: what's typed in it)
+                        if (auto* field = dynamic_cast<Rml::ElementFormControl*>(el))
+                            field->SetValue(t->second);
+                    } else if (e.kind != "slider" && e.kind != "panel") {
                         into->SetInnerRML(rml_escape(t->second));
+                    }
                 }
             }
             if (const auto v = values.find(key(id, e.id)); v != values.end()) {
@@ -187,7 +255,9 @@ Screens::~Screens() {
 void Screens::sync(const std::vector<ScreenDef>& defs, const std::vector<std::string>& shown,
                    const std::map<std::string, std::string>& texts,
                    const std::map<std::string, double>& values,
-                   const std::map<std::string, bool>& enabled) {
+                   const std::map<std::string, bool>& enabled,
+                   const std::map<std::string, std::vector<hud::ListRow>>& lists,
+                   const std::map<std::string, std::string>& selected) {
     Impl& s = *impl_;
     const auto def_of = [&](const std::string& id) -> const ScreenDef* {
         for (const ScreenDef& d : defs)
@@ -240,7 +310,7 @@ void Screens::sync(const std::vector<ScreenDef>& defs, const std::vector<std::st
             if (const auto it = s.open.find(id); it != s.open.end())
                 it->second.document->PullToFront();
     s.order = order;
-    for (auto& [id, o] : s.open) s.apply(id, o, texts, values, enabled);
+    for (auto& [id, o] : s.open) s.apply(id, o, texts, values, enabled, lists, selected);
 }
 
 std::vector<Screens::Event> Screens::take_events() {

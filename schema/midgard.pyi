@@ -625,7 +625,18 @@ class UiApi:
         game), and on_click hears it at the next update."""
 
     def set_text(self, screen: str, element: str, text: str) -> None:
-        """Changes the text of an element (text, a button, a check) on a screen."""
+        """Changes the text of an element (text, a button, a check, a field) on a screen."""
+
+    def text(self, screen: str, element: str) -> str:
+        """An element's text now: what the player typed in a field, or as set. on_change hears
+        a field typed in (its callback is given the text)."""
+
+    def set_list(self, screen: str, element: str, rows: list) -> None:
+        """Fills a list with rows: each a text, or an (id, text) pair. on_click(screen, list)
+        hears the player choose one; `selected` says which."""
+
+    def selected(self, screen: str, element: str) -> str:
+        """The id of the list's row the player chose ("" if none)."""
 
     def value(self, screen: str, element: str) -> float | bool:
         """A slider's value, or whether a check is ticked, on a screen."""

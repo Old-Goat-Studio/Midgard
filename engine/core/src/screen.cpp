@@ -73,13 +73,17 @@ bool rebinds(const std::string& binds) {
 
 const std::vector<std::string>& screen_actions() {
     static const std::vector<std::string> actions = {
-        "none", "close", "open", "quit", "respawn", "event", "reset_controls", "rename"};
+        "none",           "close",           "open",          "quit",
+        "respawn",        "event",           "reset_controls", "rename",
+        "play_world",     "rename_world",    "delete_world",   "create_world",
+        "choose_character", "create_character", "rename_character", "delete_character"};
     return actions;
 }
 
 const std::vector<std::string>& screen_roles() {
     static const std::vector<std::string> roles = {"",         "splash",    "title", "pause",
-                                                   "settings", "game_over", "portal"};
+                                                   "settings", "game_over", "portal",
+                                                   "worlds",   "new_world", "characters"};
     return roles;
 }
 
@@ -87,6 +91,18 @@ const std::vector<std::string>& screen_buses() {
     static const std::vector<std::string> buses = {"master", "music",    "effects",
                                                    "voice",  "ambience", "interface"};
     return buses;
+}
+
+const std::vector<std::string>& screen_world_binds(const std::string& kind) {
+    static const std::map<std::string, std::vector<std::string>> binds = {
+        {"list", {"worlds:list", "characters:list", "world:shapes", "world:difficulties"}},
+        {"field", {"world:name", "world:description", "world:seed", "character:name"}},
+        {"slider", {"world:size"}},
+        {"text",
+         {"world:size", "worlds:said", "world:said", "characters:said", "characters:current"}}};
+    static const std::vector<std::string> none;
+    const auto it = binds.find(kind);
+    return it == binds.end() ? none : it->second;
 }
 
 const ScreenElement* ScreenDef::find(const std::string& element) const {
@@ -202,13 +218,14 @@ ScreenDef screen_from_json(const std::string& id, const std::string& name,
             const bool portal = (el.kind == "field" && el.binds == "portal:name") ||
                                 (el.kind == "list" && el.binds == "portal:destinations") ||
                                 (el.kind == "text" && el.binds == "portal:said");
-            if (!volume && !key && !portal && !video)
+            const bool worlds = known(screen_world_binds(el.kind), el.binds);
+            if (!volume && !key && !portal && !video && !worlds)
                 throw ScreenError(in + ": it can't be bound to '" + el.binds +
                                   "' (a slider to volume:<bus>, a button to key:<action> or "
                                   "pad:<action>, an axis's way to key:<action>:+ or :-; a "
                                   "portal menu's field to portal:name, its list to "
                                   "portal:destinations, a text to portal:said; a check to "
-                                  "video:vsync)");
+                                  "video:vsync; or one of the worlds' and characters' parts)");
         }
         el.group = string(e, "group", "", in);
         if (e.contains("style")) {
@@ -240,8 +257,8 @@ ScreenDef screen_from_json(const std::string& id, const std::string& name,
             el.action = string(a, "do", "none", in);
             if (!known(screen_actions(), el.action))
                 throw ScreenError(in + ": no action '" + el.action +
-                                  "' (none, close, open, quit, respawn, event, reset_controls or "
-                                  "rename)");
+                                  "' (none, close, open, quit, respawn, event, reset_controls, "
+                                  "rename, or a world's or character's)");
             el.target = string(a, "screen", "", in);
             if (el.action == "open" && el.target.empty())
                 throw ScreenError(in + ": it opens a screen but doesn't say which");
@@ -255,6 +272,11 @@ ScreenDef screen_from_json(const std::string& id, const std::string& name,
             el.value = number(e, "value", el.min, in);
         if (el.kind == "slider" && el.max <= el.min)
             throw ScreenError(in + ": its most isn't above its least");
+        el.editable = flag(e, "editable", false, in);
+        el.lines = std::clamp(static_cast<int>(number(e, "lines", 1.0, in)), 1, 20);
+        if (el.kind == "field" && el.binds.find(':') != std::string::npos &&
+            !el.binds.starts_with("portal:"))
+            el.editable = true;  // (a world's or a character's: typed in)
         if (el.kind == "panel") panels.insert(el.id);
         s.elements.push_back(std::move(el));
     }
@@ -388,12 +410,18 @@ void write(const ScreenDef& screen, const std::string& parent, std::string& out,
                    num(e.max) + "\" step=\"" +
                    num(e.step > 0.0 ? e.step : (e.max - e.min) / 100.0) + "\" value=\"" +
                    num(std::clamp(e.value, e.min, e.max)) + "\" style=\"" + style + "\"/>\n";
+        } else if (e.kind == "field" && e.lines > 1) {
+            // (a text box of a few lines: a world's description)
+            out += indent + "<textarea class=\"field\" id=\"" + id + "\" rows=\"" +
+                   std::to_string(e.lines) + "\" maxlength=\"400\"" +
+                   (e.editable ? "" : " disabled=\"\"") + " style=\"" + style + "\">" +
+                   rml_escape(e.text) + "</textarea>\n";
         } else if (e.kind == "field") {
-            // (a text box: read-only until something makes it editable, such as a portal
-            // menu's Rename)
+            // (a text box: read-only unless editable, or until something makes it so, such
+            // as a portal menu's Rename)
             out += indent + "<input type=\"text\" class=\"field\" id=\"" + id +
-                   "\" maxlength=\"40\" disabled=\"\" value=\"" + rml_escape(e.text) +
-                   "\" style=\"" + style + "\"/>\n";
+                   "\" maxlength=\"40\"" + (e.editable ? "" : " disabled=\"\"") +
+                   " value=\"" + rml_escape(e.text) + "\" style=\"" + style + "\"/>\n";
         } else if (e.kind == "list") {
             // (rows the game fills, such as a portal menu's destinations: three to show its look
             // until then, in the Menu editor)
@@ -576,6 +604,7 @@ std::string screen_rml(const ScreenDef& screen) {
         "        .field:disabled { opacity: 1; }\n"
         "        .list { padding: 2dp; }\n"
         "        .list .row { display: block; margin: 3dp; text-align: left; }\n"
+        "        .list .row.selected { background-color: #4a6a9a; border-color: #ffd27a; }\n"
         "        button.disabled { focus: none; tab-index: none; opacity: 0.6; }\n" +
         rules(screen) + "    </style>\n</head>\n<body>\n    <form id=\"frame\">\n";
     write(screen, "", out, "        ");

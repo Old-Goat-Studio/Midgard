@@ -326,6 +326,9 @@ public:
         (void)element;
         (void)value;
     }
+    // Typed in a field; chose a list's row (its id).
+    virtual void ui_text(const std::string&, const std::string&, const std::string&) {}
+    virtual void ui_select(const std::string&, const std::string&, const std::string&) {}
     // The game's own screens (6.0 step 7): the menu action (true: a screen took it), the
     // action waiting for a new key, that key ("" to give up; returns the action), and the
     // player's keys.
@@ -832,6 +835,14 @@ public:
     const midgard::hud::HudState* hud_state() const override { return &game_.hud(); }
     bool ui_click(const std::string& screen, const std::string& element) override {
         return game_.ui_click(screen, element);
+    }
+    void ui_text(const std::string& screen, const std::string& element,
+                 const std::string& text) override {
+        game_.ui_text(screen, element, text);
+    }
+    void ui_select(const std::string& screen, const std::string& element,
+                   const std::string& row) override {
+        game_.ui_select(screen, element, row);
     }
     void ui_change(const std::string& screen, const std::string& element, double value) override {
         game_.ui_change(screen, element, value);
@@ -1682,6 +1693,18 @@ int run_screenshot(const Options& opt, Source& source) {
             hud->set_touch(true);
         }
     }
+    // The game's own screens shown now (the title, a menu), with --show-hud: as a window draws
+    // them.
+    std::unique_ptr<midgard::ui::Screens> screens;  // (after the UI: it goes first)
+    if (hud_data && !opt.hud_test && source.screen_defs())
+        if (const midgard::hud::HudState* h = source.hud_state()) {
+            screens = std::make_unique<midgard::ui::Screens>(
+                *ui, [&source](const std::string& c) { return source.ui_image(c); },
+                [&source](const std::string& f) { return source.ui_fonts(f); });
+            screens->sync(*source.screen_defs(), h->screens(), h->texts, h->values, h->enabled,
+                          h->lists, h->selected);
+            ui->update(0.0);
+        }
     std::unique_ptr<midgard::ui::PortalMenu> portal_menu;  // (after the UI: it goes first)
     if (opt.show_portal && ui) {
         source.open_portal_now(*opt.show_portal);
@@ -2438,10 +2461,12 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
                     if (ev.kind == "click" && source.ui_click(ev.screen, ev.element))
                         running = false;
                     if (ev.kind == "change") source.ui_change(ev.screen, ev.element, ev.value);
+                    if (ev.kind == "text") source.ui_text(ev.screen, ev.element, ev.text);
+                    if (ev.kind == "select") source.ui_select(ev.screen, ev.element, ev.text);
                 }
                 if (const midgard::hud::HudState* h = source.hud_state())
                     screens->sync(*source.screen_defs(), h->screens(), h->texts, h->values,
-                                  h->enabled);
+                                  h->enabled, h->lists, h->selected);
             }
             // The portal menu: open while the game has it open (at the portal it says), and
             // what the player chose there passed on (after the UI's events: nothing closes it

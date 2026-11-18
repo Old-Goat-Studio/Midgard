@@ -229,6 +229,7 @@ def health_changed(stat, before, after):
 def on_start(entity):
     print("opens at", midgard.ui.screens)
     midgard.ui.click("scr_title", "play")
+    midgard.ui.click("scr_worlds", "play")
     print("new game", midgard.ui.screens)
     midgard.stats.on_change(health_changed)
 
@@ -251,12 +252,13 @@ import midgard
 
 
 def on_start(entity):
-    midgard.ui.click("scr_title", "play")  # (New game: the title pauses the game till then)
+    midgard.ui.click("scr_title", "play")  # (Play, then Worlds' Play: the title pauses the game till then)
+    midgard.ui.click("scr_worlds", "play")
 """
 
 
 def press_new_game(tour) -> None:
-    """A script that presses the title's New game as the game starts (as a player would)."""
+    """A script that presses the title's Play (and Worlds' Play) as the game starts (as a player would)."""
     from midgard_editor.scene_model import Entity
     hub = next(e.id for e in tour.entities(MAIN_SCENE) if e.is_folder)
     tour.put_entity(Entity(tour.next_entity_id(), "Starter", hub, {
@@ -278,12 +280,13 @@ def test_the_exit_the_tour_opens_at_its_title_scores_dies_and_respawns(tmp_path)
     roles = {s["screen"]["role"]: s["id"] for s in menus.load_all(tour)
              if s["screen"].get("role")}
     assert roles == {"splash": "scr_splash", "title": "scr_title", "settings": "scr_settings",
-                     "pause": "scr_pause", "game_over": "scr_game_over"}
+                     "pause": "scr_pause", "game_over": "scr_game_over", "worlds": "scr_worlds",
+                     "new_world": "scr_new_world", "characters": "scr_characters"}
     others = {s["id"] for s in menus.load_all(tour) if not s["screen"].get("role")}
     assert {"scr_controls", "scr_sounds"} <= others  # (Settings' Controls and Sounds)
     assert menus.problems(tour) == []
     title = menus.load(tour, "scr_title")["screen"]
-    assert {e["id"]: e.get("text") for e in title["elements"]}["play"] == "New game"
+    assert {e["id"]: e.get("text") for e in title["elements"]}["play"] == "Play"
     hub = next(e.id for e in tour.entities(MAIN_SCENE) if e.is_folder)
     tour.put_entity(Entity(tour.next_entity_id(), "Exit Tester", hub, {
         "transform": {}, "script": {"module": "exit_tester"}}), MAIN_SCENE)
@@ -353,8 +356,9 @@ s = {"frame": 0}
 
 
 def on_start(entity):
-    if "scr_title" in midgard.ui.screens:  # (New game: the title pauses the game till then)
+    if "scr_title" in midgard.ui.screens:  # (Play, then Worlds' Play: the title pauses the game till then)
         midgard.ui.click("scr_title", "play")
+        midgard.ui.click("scr_worlds", "play")
 
 
 def on_update(entity, dt):
@@ -419,6 +423,7 @@ s = {"frame": 0}
 def on_start(entity):
     if "scr_title" in midgard.ui.screens:
         midgard.ui.click("scr_title", "play")
+        midgard.ui.click("scr_worlds", "play")
 
 
 def on_update(entity, dt):
@@ -477,6 +482,7 @@ s = {"frame": 0}
 def on_start(entity):
     if "scr_title" in midgard.ui.screens:
         midgard.ui.click("scr_title", "play")
+        midgard.ui.click("scr_worlds", "play")
 
 
 def on_update(entity, dt):

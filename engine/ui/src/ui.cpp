@@ -441,8 +441,13 @@ struct Ui::Impl {
     // A key to the focused screen. A direction no control on its side of a list's edge answers
     // goes to the nearest control that way anywhere on the screen (into or out of the list).
     void press(Rml::Input::KeyIdentifier key, int mods) {
-        const bool unused = context->ProcessKeyDown(key, mods);
-        context->ProcessKeyUp(key, mods);
+        // (up and down leave a one-line field: it has no lines to move between, and a gamepad
+        // would be stuck in it)
+        Rml::Element* focus = context->GetFocusElement();
+        const bool leaves = (key == Rml::Input::KI_UP || key == Rml::Input::KI_DOWN) &&
+                            is_text_field(focus) && focus->GetTagName() == "input";
+        const bool unused = leaves || context->ProcessKeyDown(key, mods);
+        if (!leaves) context->ProcessKeyUp(key, mods);
         if (!unused || !is_direction(key)) return;
         Rml::Element* from = context->GetFocusElement();
         for (; from; from = from->GetParentNode())
@@ -452,7 +457,19 @@ struct Ui::Impl {
         if (!doc || from == doc) return;
         Rml::Element* best = nullptr;
         int best_distance = INT_MAX;
-        nearest_control(doc, from, border_box(from), key, best, best_distance);
+        // In a scrolling list: its next row first; past its last, out of it, from the list's
+        // own edge (its rows out of sight lie beyond it, and would be in the way).
+        Rml::Element* list = nullptr;
+        for (Rml::Element* p = from->GetParentNode(); p && p != doc; p = p->GetParentNode()) {
+            const auto overflow = p->GetComputedValues().overflow_y();
+            if (overflow == Rml::Style::Overflow::Auto ||
+                overflow == Rml::Style::Overflow::Scroll) {
+                list = p;
+                break;
+            }
+        }
+        nearest_control(list ? list : doc, from, border_box(from), key, best, best_distance);
+        if (!best && list) nearest_control(doc, list, border_box(list), key, best, best_distance);
         if (best && best->Focus(true)) best->ScrollIntoView(Rml::ScrollAlignment::Adaptive);
     }
 

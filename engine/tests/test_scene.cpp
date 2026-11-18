@@ -5926,3 +5926,166 @@ TEST_CASE("difficulty and New World options: the levels, damage, draining, and w
     CHECK(*game.damage("health", 10.0) == doctest::Approx(95.0));
     CHECK(game.stats().drain_scale() == doctest::Approx(0.5));
 }
+
+TEST_CASE("the worlds' and characters' screens: filled by the game, their buttons do the work") {
+    const auto pkg = two_rooms();
+    sqlite3* db = nullptr;
+    sqlite3_open(utf8(pkg->dir / "Game.db").c_str(), &db);
+    exec(db, R"(INSERT INTO screen (id, name, position, screen) VALUES
+        ('scr_worlds', 'Worlds', 0, '{"role": "worlds", "elements": [
+            {"id": "list", "kind": "list", "binds": "worlds:list"},
+            {"id": "name", "kind": "field", "binds": "world:name"},
+            {"id": "about", "kind": "field", "binds": "world:description", "lines": 3},
+            {"id": "said", "kind": "text", "binds": "worlds:said"},
+            {"id": "play", "kind": "button", "action": {"do": "play_world"}},
+            {"id": "rename", "kind": "button", "action": {"do": "rename_world"}},
+            {"id": "delete", "kind": "button", "action": {"do": "delete_world"}},
+            {"id": "new", "kind": "button", "action": {"do": "open", "screen": "scr_new"}}]}'),
+        ('scr_new', 'New World', 1, '{"role": "new_world", "elements": [
+            {"id": "name", "kind": "field", "binds": "world:name"},
+            {"id": "seed", "kind": "field", "binds": "world:seed"},
+            {"id": "shapes", "kind": "list", "binds": "world:shapes"},
+            {"id": "size", "kind": "slider", "binds": "world:size"},
+            {"id": "size_is", "kind": "text", "binds": "world:size"},
+            {"id": "levels", "kind": "list", "binds": "world:difficulties"},
+            {"id": "make", "kind": "button", "action": {"do": "create_world"}}]}'),
+        ('scr_chars', 'Characters', 2, '{"role": "characters", "elements": [
+            {"id": "list", "kind": "list", "binds": "characters:list"},
+            {"id": "name", "kind": "field", "binds": "character:name"},
+            {"id": "who", "kind": "text", "binds": "characters:current"},
+            {"id": "said", "kind": "text", "binds": "characters:said"},
+            {"id": "choose", "kind": "button", "action": {"do": "choose_character"}},
+            {"id": "make", "kind": "button", "action": {"do": "create_character"}}]}'))");
+    sqlite3_close(db);
+    CHECK(midgard::validate_package(pkg->dir).errors.empty());
+    midgard::Game game(pkg->dir);
+    game.set_game_settings(nlohmann::json::parse(R"({
+        "new_world": {"shapes": ["sphere_outside", "sphere_inside"], "size_min": 2000,
+                      "size_max": 6000},
+        "difficulties": [{"id": "normal", "name": "Normal"}, {"id": "hard", "name": "Hard"}]})"));
+    const fs::path worlds = pkg->dir / "worlds";
+    game.set_worlds_folder(worlds);
+    game.use_profile(pkg->dir / "profile" / "profile.json");
+    midgard::WorldInfo wanted;
+    wanted.name = "First";
+    const std::string first = game.create_world(wanted);
+    game.use_world(worlds / first);
+    midgard::Actions actions(midgard::InputMap::defaults());
+    auto& hud = game.hud();
+    const auto frame = [&] { game.update(actions, 1.0f / 60.0f); };
+
+    // Worlds: the one being played, chosen, its name in the field.
+    hud.show_screen("scr_worlds");
+    frame();
+    REQUIRE(hud.lists.at("scr_worlds/list").size() == 1);
+    CHECK(hud.lists.at("scr_worlds/list")[0].text == "First  ·  Normal  ·  playing now");
+    CHECK(hud.selected.at("scr_worlds/list") == first);
+    CHECK(hud.texts.at("scr_worlds/name") == "First");
+    // New World: a seed, the shapes allowed, the size between the least and most.
+    game.ui_click("scr_worlds", "new");
+    frame();
+    CHECK(hud.screen_shown("scr_new"));
+    CHECK_FALSE(hud.texts.at("scr_new/seed").empty());
+    // (this game starts in a scene without a World Type: no home world to shape or size)
+    CHECK(hud.lists.at("scr_new/shapes") ==
+          std::vector<midgard::hud::ListRow>{{"", "The game's own"}});
+    CHECK(hud.texts.at("scr_new/size_is") == "Fixed");
+    CHECK_FALSE(hud.enabled.at("scr_new/size"));
+    game.ui_text("scr_new", "name", "Second");
+    game.ui_select("scr_new", "shapes", "sphere_inside");
+    game.ui_select("scr_new", "levels", "hard");
+    game.ui_change("scr_new", "size", 1.0);
+    game.ui_click("scr_new", "make");
+    CHECK_FALSE(hud.screen_shown("scr_new"));
+    CHECK_FALSE(hud.screen_shown("scr_worlds"));
+    frame();
+    REQUIRE(game.world() != nullptr);
+    const midgard::WorldInfo second = game.world()->info();
+    CHECK(second.name == "Second");
+    CHECK(second.difficulty == "hard");
+    REQUIRE(second.home.has_value());
+    CHECK(second.home->shape.empty());  // (the shape asked for: none to give)
+    CHECK_FALSE(second.home->size.has_value());
+    // Rename the first; the one played can't be deleted; the first, asked twice, can.
+    hud.show_screen("scr_worlds");
+    frame();
+    CHECK(hud.lists.at("scr_worlds/list").size() == 2);
+    CHECK(hud.selected.at("scr_worlds/list") == second.id);
+    game.ui_click("scr_worlds", "delete");
+    CHECK(hud.texts.at("scr_worlds/said") == "That's the world being played: play another first.");
+    game.ui_select("scr_worlds", "list", first);
+    CHECK(hud.texts.at("scr_worlds/name") == "First");
+    game.ui_text("scr_worlds", "name", "Alpha");
+    game.ui_click("scr_worlds", "rename");
+    CHECK(hud.texts.at("scr_worlds/said") == "Renamed.");
+    const auto& rows = hud.lists.at("scr_worlds/list");
+    CHECK(std::any_of(rows.begin(), rows.end(), [](const midgard::hud::ListRow& r) {
+        return r.text.starts_with("Alpha");
+    }));
+    game.ui_click("scr_worlds", "delete");
+    CHECK(hud.texts.at("scr_worlds/said") == "Press Delete again to delete 'Alpha' for good.");
+    CHECK(game.worlds().size() == 2);
+    game.ui_click("scr_worlds", "delete");
+    CHECK(hud.texts.at("scr_worlds/said") == "Deleted 'Alpha'.");
+    CHECK(game.worlds().size() == 1);
+    CHECK(hud.lists.at("scr_worlds/list").size() == 1);
+    hud.hide_screen("scr_worlds");
+    // Characters: made, then chosen: the world played again with her.
+    hud.show_screen("scr_chars");
+    frame();
+    CHECK(hud.texts.at("scr_chars/who") == "No character chosen");
+    CHECK(hud.lists.at("scr_chars/list").empty());
+    game.ui_click("scr_chars", "choose");
+    CHECK(hud.texts.at("scr_chars/said") == "Choose a character first.");
+    game.ui_text("scr_chars", "name", "Astrid");
+    game.ui_click("scr_chars", "make");
+    REQUIRE(hud.lists.at("scr_chars/list").size() == 1);
+    CHECK(hud.lists.at("scr_chars/list")[0].text == "Astrid");
+    game.ui_click("scr_chars", "choose");
+    CHECK_FALSE(hud.screen_shown("scr_chars"));
+    frame();
+    REQUIRE(game.character() != nullptr);
+    CHECK(game.character()->name == "Astrid");
+    hud.show_screen("scr_chars");
+    frame();
+    CHECK(hud.texts.at("scr_chars/who") == "Playing as Astrid");
+}
+
+TEST_CASE("New World with a home world: its shapes and size offered, and made") {
+    const auto pkg = home_world();
+    sqlite3* db = nullptr;
+    sqlite3_open(utf8(pkg->dir / "Game.db").c_str(), &db);
+    exec(db, R"(INSERT INTO screen (id, name, position, screen) VALUES
+        ('scr_new', 'New World', 0, '{"role": "new_world", "elements": [
+            {"id": "shapes", "kind": "list", "binds": "world:shapes"},
+            {"id": "size", "kind": "slider", "binds": "world:size"},
+            {"id": "size_is", "kind": "text", "binds": "world:size"},
+            {"id": "make", "kind": "button", "action": {"do": "create_world"}}]}'))");
+    sqlite3_close(db);
+    midgard::Game game(pkg->dir);
+    REQUIRE_FALSE(game.home_world_type().empty());
+    game.set_game_settings(nlohmann::json::parse(R"({"new_world": {
+        "shapes": ["sphere_outside", "sphere_inside"], "size_min": 2000, "size_max": 6000}})"));
+    const fs::path worlds = pkg->dir / "worlds";
+    game.set_worlds_folder(worlds);
+    midgard::WorldInfo first;
+    game.use_world(worlds / game.create_world(first));
+    midgard::Actions actions(midgard::InputMap::defaults());
+    auto& hud = game.hud();
+    hud.show_screen("scr_new");
+    game.update(actions, 1.0f / 60.0f);
+    CHECK(hud.lists.at("scr_new/shapes") ==
+          std::vector<midgard::hud::ListRow>{{"sphere_outside", "Planet"},
+                                             {"sphere_inside", "Hollow world"}});
+    CHECK(hud.texts.at("scr_new/size_is") == "4.0 km");
+    CHECK(hud.enabled.at("scr_new/size"));
+    game.ui_select("scr_new", "shapes", "sphere_inside");
+    game.ui_change("scr_new", "size", 1.0);
+    CHECK(hud.texts.at("scr_new/size_is") == "6.0 km");
+    game.ui_click("scr_new", "make");
+    game.update(actions, 1.0f / 60.0f);
+    REQUIRE(game.world() != nullptr);
+    REQUIRE(game.world()->info().home.has_value());
+    CHECK(game.world()->info().home->shape == "sphere_inside");
+    CHECK(*game.world()->info().home->size == doctest::Approx(6000.0));
+}

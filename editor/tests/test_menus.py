@@ -388,7 +388,11 @@ def test_ready_made_screens_work_as_they_are(editor, project):
     # A title screen brings the settings screen its Settings button opens, and the controls
     # screen that one's Controls button opens.
     title = editor.new_from_template("title")
-    screens = menus.load_all(project)
+    # (and the Worlds, New World and Characters screens its Play leads to: test_worlds_screens)
+    assert [s["screen"].get("role") for s in menus.load_all(project)][1:4] == list(
+        menus.WORLD_ROLES)
+    screens = [s for s in menus.load_all(project)
+               if s["screen"].get("role") not in menus.WORLD_ROLES]
     assert [s["screen"].get("role") for s in screens] == ["title", "settings", None, None]
     assert menus.is_controls(screens[2]["screen"])
     # (and the Sounds screen its Sounds button opens: the volumes it has no room for)
@@ -406,7 +410,7 @@ def test_ready_made_screens_work_as_they_are(editor, project):
     over = editor.new_from_template("game_over")
     assert element(project, over, "again")["action"] == {"do": "respawn"}
     assert menus.load(project, over)["screen"]["stat"] == "health"
-    assert len(menus.load_all(project)) == 6
+    assert len(menus.load_all(project)) == 9
     # A second pause menu is a spare: only one screen is the pause menu.
     spare = editor.new_from_template("pause")
     assert "role" not in menus.load(project, spare)["screen"]

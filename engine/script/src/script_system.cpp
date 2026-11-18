@@ -1795,6 +1795,47 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
             py::arg("screen"), py::arg("element"), py::arg("text"),
             "Changes the text of an element (text, a button, a check) on a screen.")
         .def(
+            "text",
+            [](const UiHandle&, const std::string& screen, const std::string& element) {
+                const ScreenElement& e = check_element(screen, element, "");
+                const auto& texts = current_game().hud().texts;
+                const auto it = texts.find(screen + "/" + element);
+                return it == texts.end() ? e.text : it->second;
+            },
+            py::arg("screen"), py::arg("element"),
+            "An element's text now: what the player typed in a field, or as set.")
+        .def(
+            "set_list",
+            [](const UiHandle&, const std::string& screen, const std::string& element,
+               const py::list& rows) {
+                check_element(screen, element, "list");
+                std::vector<hud::ListRow> out;
+                for (const py::handle row : rows) {
+                    if (py::isinstance<py::tuple>(row) && py::len(row) == 2) {
+                        const py::tuple t = py::reinterpret_borrow<py::tuple>(row);
+                        out.push_back({py::str(t[0]).cast<std::string>(),
+                                       py::str(t[1]).cast<std::string>()});
+                    } else {
+                        const std::string text = py::str(row).cast<std::string>();
+                        out.push_back({text, text});
+                    }
+                }
+                current_game().hud().lists[screen + "/" + element] = std::move(out);
+            },
+            py::arg("screen"), py::arg("element"), py::arg("rows"),
+            "Fills a list with rows: each a text, or an (id, text) pair. The player's choice "
+            "is midgard.ui.selected; on_click(screen, list) hears it.")
+        .def(
+            "selected",
+            [](const UiHandle&, const std::string& screen, const std::string& element) {
+                check_element(screen, element, "list");
+                const auto& chosen = current_game().hud().selected;
+                const auto it = chosen.find(screen + "/" + element);
+                return it == chosen.end() ? std::string() : it->second;
+            },
+            py::arg("screen"), py::arg("element"),
+            "The id of the list's row the player chose (\"\" if none).")
+        .def(
             "value",
             [](const UiHandle&, const std::string& screen,
                const std::string& element) -> py::object {
@@ -2191,18 +2232,21 @@ void ScriptSystem::update(const Actions& actions, float dt) {
         }
     }
 
-    // The player's clicks and changes on screens (midgard.ui.on_click, on_change).
+    // The player's clicks and changes on screens (midgard.ui.on_click, on_change): a list's row
+    // chosen is a click on the list; a field typed in, a change (its text).
     for (const hud::UiEvent& ev : s.context.game->ui_events()) {
-        const auto& table =
-            ev.kind == "click" ? s.context.click_callbacks : s.context.change_callbacks;
+        const bool click = ev.kind == "click" || ev.kind == "select";
+        const auto& table = click ? s.context.click_callbacks : s.context.change_callbacks;
         const auto it = table.find(ev.screen + "/" + ev.element);
         if (it == table.end()) continue;
         for (const py::object& callback : std::vector(it->second)) {
             const std::string module = py::str(py::getattr(callback, "__module__", py::str("")));
             if (s.paused.contains(module)) continue;
             try {
-                if (ev.kind == "click")
+                if (click)
                     callback();
+                else if (ev.kind == "text")
+                    callback(ev.text);
                 else
                     callback(ev.value);
             } catch (py::error_already_set& e) {

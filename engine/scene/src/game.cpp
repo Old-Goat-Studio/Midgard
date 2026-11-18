@@ -5,6 +5,8 @@
 #include "midgard/scene_nav.h"
 
 #include <algorithm>
+#include <cctype>
+#include <random>
 #include <cmath>
 #include <utility>
 
@@ -360,6 +362,10 @@ std::string Game::create_world(WorldInfo wanted) {
     if (worlds_folder_.empty()) throw WorldError("this game keeps no worlds");
     // As the game's New World options allow.
     const NewWorldOptions& allowed = settings_.new_world;
+    if (wanted.home && home_type_.empty()) {  // (no home world: its seed only)
+        wanted.home->shape.clear();
+        wanted.home->size.reset();
+    }
     if (wanted.home) {
         WorldHome& h = *wanted.home;
         if (!h.shape.empty() && !allowed.shapes.empty() &&
@@ -527,6 +533,7 @@ bool Game::frozen() const {
 }
 
 void Game::update(const Actions& actions, float dt) {
+    fill_menus();  // (screens just shown: the worlds' and characters' filled)
     if (character_wanted_) {  // (choose_character's: likewise)
         const std::string id = *character_wanted_;
         character_wanted_.reset();
@@ -1357,6 +1364,7 @@ bool Game::ui_click(const std::string& screen_id, const std::string& element) {
     // (Opening another puts it on top: closing that one comes back to this, as Settings goes
     // back to the pause menu.)
     if (e->action == "open" && screen(e->target)) hud_.show_screen(e->target);
+    if (menu_action(*s, *e) || e->action != "none") fill_menus();
     return e->action == "quit";
 }
 
@@ -1374,6 +1382,317 @@ void Game::ui_change(const std::string& screen_id, const std::string& element, d
         for (const ScreenElement& other : s->elements)
             if (other.kind == "option" && other.group == e->group && other.id != e->id)
                 hud_.values[screen_id + "/" + other.id] = 0.0;
+    if (e && e->binds == "world:size") fill_menu(*s, false);  // (the size it says)
+}
+
+void Game::ui_text(const std::string& screen_id, const std::string& element,
+                   const std::string& text) {
+    hud_.post({screen_id, element, "text", 0.0, text});
+}
+
+void Game::ui_select(const std::string& screen_id, const std::string& element,
+                     const std::string& row) {
+    hud_.post({screen_id, element, "select", 0.0, row});
+    armed_.clear();
+    const ScreenDef* s = screen(screen_id);
+    const ScreenElement* e = s ? s->find(element) : nullptr;
+    if (e) show_chosen(*s, *e, row);
+}
+
+void Game::show_chosen(const ScreenDef& screen_def, const ScreenElement& list,
+                       const std::string& row) {
+    const ScreenDef* s = &screen_def;
+    const ScreenElement* e = &list;
+    // A world or a character chosen: its name (and description) in the fields, to rename.
+    const auto put = [&](const std::string& binds, const std::string& text) {
+        for (const ScreenElement& f : s->elements)
+            if (f.binds == binds) hud_.texts[s->id + "/" + f.id] = text;
+    };
+    if (e->binds == "worlds:list")
+        for (const WorldEntry& w : worlds())
+            if (w.info.id == row) {
+                put("world:name", w.info.name);
+                put("world:description", w.info.description);
+            }
+    if (e->binds == "characters:list")
+        for (const CharacterInfo& c : player_characters())
+            if (c.id == row) put("character:name", c.name);
+}
+
+namespace {
+
+const char* shape_label(const std::string& shape) {
+    if (shape == "bounded_area") return "Bounded area";
+    if (shape == "flat_cylinder") return "Flat-wrap cylinder";
+    if (shape == "curved_cylinder") return "Inside a cylinder";
+    if (shape == "sphere_outside") return "Planet";
+    if (shape == "sphere_inside") return "Hollow world";
+    return "The game's own";
+}
+
+std::string size_text(double metres) {
+    char out[32];
+    if (metres >= 10000.0)
+        std::snprintf(out, sizeof(out), "%.0f km", metres / 1000.0);
+    else if (metres >= 1000.0)
+        std::snprintf(out, sizeof(out), "%.1f km", metres / 1000.0);
+    else
+        std::snprintf(out, sizeof(out), "%.0f m", metres);
+    return out;
+}
+
+// A seed from what the player typed: a number as it is, else the words made into one.
+std::uint64_t seed_of_text(const std::string& text) {
+    std::string t;
+    for (const char c : text)
+        if (!std::isspace(static_cast<unsigned char>(c))) t += c;
+    if (!t.empty() && std::all_of(t.begin(), t.end(), [](char c) { return c >= '0' && c <= '9'; }))
+        try {
+            return std::stoull(t);
+        } catch (const std::exception&) {
+        }
+    std::uint64_t h = 1469598103934665603ull;  // (FNV-1a)
+    for (const char c : text) h = (h ^ static_cast<unsigned char>(c)) * 1099511628211ull;
+    return h;
+}
+
+std::uint64_t random_seed() {
+    std::random_device rd;
+    return ((std::uint64_t(rd()) << 32) ^ rd()) % 1000000000ull;  // (short enough to share)
+}
+
+}  // namespace
+
+void Game::fill_menus() {
+    const std::vector<std::string>& shown = hud_.screens();
+    for (const std::string& id : shown)
+        if (const ScreenDef* s = screen(id))
+            fill_menu(*s, std::find(menus_seen_.begin(), menus_seen_.end(), id) ==
+                              menus_seen_.end());
+    menus_seen_ = shown;
+}
+
+void Game::fill_menu(const ScreenDef& s, bool fresh) {
+    const auto at = [&](const ScreenElement& e) { return s.id + "/" + e.id; };
+    const NewWorldOptions& allowed = settings_.new_world;
+    const double least = allowed.size_min.value_or(1000.0);
+    const double most = std::max(least, allowed.size_max.value_or(20000.0));
+    for (const ScreenElement& e : s.elements) {
+        if (e.binds.empty() || e.binds.starts_with("portal:")) continue;
+        const std::string k = at(e);
+        // (a list keeps its chosen row while it's still there; else the first, or the one
+        // being played)
+        const auto choose = [&](std::vector<hud::ListRow> rows, const std::string& otherwise) {
+            std::string& chosen = hud_.selected[k];
+            const auto has = [&](const std::string& id) {
+                return std::any_of(rows.begin(), rows.end(),
+                                   [&](const hud::ListRow& r) { return r.id == id; });
+            };
+            if (fresh || !has(chosen)) chosen = has(otherwise) ? otherwise : std::string();
+            if (chosen.empty() && !rows.empty()) chosen = rows.front().id;
+            hud_.lists[k] = std::move(rows);
+            return chosen;
+        };
+        if (e.binds == "worlds:list") {
+            std::vector<hud::ListRow> rows;
+            for (const WorldEntry& w : worlds()) {
+                std::string text = w.info.name;
+                if (!settings_.difficulties.empty())
+                    text += "  ·  " + settings_.difficulty_for(w.info.difficulty).name;
+                if (world_ && world_->info().id == w.info.id) text += "  ·  playing now";
+                rows.push_back({w.info.id, text});
+            }
+            const std::string chosen = choose(std::move(rows), world_ ? world_->info().id : "");
+            if (fresh) show_chosen(s, e, chosen);  // (its name in the fields)
+        } else if (e.binds == "characters:list") {
+            std::vector<hud::ListRow> rows;
+            for (const CharacterInfo& c : player_characters())
+                rows.push_back({c.id, character_ && character_->id == c.id
+                                          ? c.name + "  ·  playing now"
+                                          : c.name});
+            const std::string chosen = choose(std::move(rows), character_ ? character_->id : "");
+            if (fresh) show_chosen(s, e, chosen);
+        } else if (e.binds == "world:shapes") {
+            // (no home world, a scene a new game starts in without a World Type: nothing to
+            // choose, the game's own)
+            std::vector<hud::ListRow> rows;
+            if (allowed.shapes.empty() || home_type_.empty()) rows.push_back({"", shape_label("")});
+            if (!home_type_.empty())
+                for (const std::string& shape : allowed.shapes)
+                    rows.push_back({shape, shape_label(shape)});
+            choose(std::move(rows), "");
+        } else if (e.binds == "world:difficulties") {
+            std::vector<hud::ListRow> rows;
+            for (const Difficulty& d : settings_.difficulties) rows.push_back({d.id, d.name});
+            if (rows.empty()) rows.push_back({"", "Normal"});
+            choose(std::move(rows),
+                   settings_.difficulties.empty() ? "" : settings_.difficulty_for("").id);
+        } else if (fresh && e.binds == "world:seed") {
+            hud_.texts[k] = allowed.seed ? std::to_string(random_seed()) : std::string();
+            hud_.enabled[k] = allowed.seed;
+        } else if (fresh && e.binds == "world:name" && s.role == "new_world") {
+            hud_.texts[k] = "New World";
+        } else if (fresh && e.binds == "world:description" && s.role == "new_world") {
+            hud_.texts[k] = "";
+        } else if (e.binds == "world:size" && e.kind == "slider") {
+            if (fresh) hud_.values[k] = (e.min + e.max) * 0.5;
+            hud_.enabled[k] = !home_type_.empty();  // (greyed: no home world to size)
+        } else if (e.binds == "world:size" && e.kind == "text" && home_type_.empty()) {
+            hud_.texts[k] = "Fixed";
+        } else if (e.binds == "world:size" && e.kind == "text") {
+            double share = 0.5;
+            for (const ScreenElement& slider : s.elements)
+                if (slider.kind == "slider" && slider.binds == "world:size") {
+                    const auto v = hud_.values.find(at(slider));
+                    const double value = v == hud_.values.end() ? slider.value : v->second;
+                    share = (value - slider.min) / (slider.max - slider.min);
+                }
+            hud_.texts[k] = size_text(std::round((least + share * (most - least)) / 100.0) * 100.0);
+        } else if (e.binds == "characters:current") {
+            hud_.texts[k] = character_ ? "Playing as " + character_->name : "No character chosen";
+        } else if (fresh && e.binds.ends_with(":said")) {
+            hud_.texts[k] = "";
+        }
+    }
+}
+
+void Game::close_menus() {
+    const std::vector<std::string> shown = hud_.screens();
+    for (const std::string& id : shown)
+        if (const ScreenDef* s = screen(id))
+            if (s->role == "title" || s->role == "worlds" || s->role == "new_world" ||
+                s->role == "characters")
+                hud_.hide_screen(id);
+}
+
+bool Game::menu_action(const ScreenDef& s, const ScreenElement& button) {
+    const std::string& action = button.action;
+    const auto bound = [&](const std::string& binds) -> const ScreenElement* {
+        for (const ScreenElement& e : s.elements)
+            if (e.binds == binds) return &e;
+        return nullptr;
+    };
+    const auto text = [&](const std::string& binds) {
+        const ScreenElement* e = bound(binds);
+        if (!e) return std::string();
+        const auto t = hud_.texts.find(s.id + "/" + e->id);
+        return t == hud_.texts.end() ? e->text : t->second;
+    };
+    const auto chosen = [&](const std::string& binds) {
+        const ScreenElement* e = bound(binds);
+        if (!e) return std::string();
+        const auto c = hud_.selected.find(s.id + "/" + e->id);
+        return c == hud_.selected.end() ? std::string() : c->second;
+    };
+    const auto say = [&](const std::string& words) {
+        for (const ScreenElement& e : s.elements)
+            if (e.kind == "text" && e.binds.ends_with(":said"))
+                hud_.texts[s.id + "/" + e.id] = words;
+    };
+    const std::string asked = std::exchange(armed_, std::string());
+    try {
+        if (action == "play_world" || action == "rename_world" || action == "delete_world") {
+            const std::string id = chosen("worlds:list");
+            std::string name;
+            for (const WorldEntry& w : worlds())
+                if (w.info.id == id) name = w.info.name;
+            if (name.empty() && action == "play_world" && worlds().empty()) {
+                close_menus();  // (no worlds kept, as in tests: the game as it is)
+                return true;
+            }
+            if (name.empty()) {
+                say("Choose a world first.");
+                return true;
+            }
+            const bool playing = world_ && world_->info().id == id;
+            if (action == "play_world") {
+                if (!playing) play_world(id);
+                close_menus();
+            } else if (action == "rename_world") {
+                std::string about;  // (kept, without a description field on the screen)
+                for (const WorldEntry& w : worlds())
+                    if (w.info.id == id) about = w.info.description;
+                rename_world(id, text("world:name"),
+                             bound("world:description") ? text("world:description") : about);
+                say("Renamed.");
+            } else if (playing) {
+                say("That's the world being played: play another first.");
+            } else if (asked != "world:" + id) {
+                armed_ = "world:" + id;
+                say("Press Delete again to delete '" + name + "' for good.");
+            } else {
+                delete_world(id);
+                say("Deleted '" + name + "'.");
+            }
+            return true;
+        }
+        if (action == "create_world") {
+            WorldInfo wanted;
+            wanted.name = text("world:name");
+            wanted.description = text("world:description");
+            wanted.difficulty = chosen("world:difficulties");
+            WorldHome home;
+            const std::string seed = text("world:seed");
+            home.seed = settings_.new_world.seed && !seed.empty() ? seed_of_text(seed)
+                                                                  : random_seed();
+            home.shape = chosen("world:shapes");
+            if (const ScreenElement* slider = bound("world:size");
+                slider && slider->kind == "slider" && !home_type_.empty()) {
+                const auto v = hud_.values.find(s.id + "/" + slider->id);
+                const double value = v == hud_.values.end() ? slider->value : v->second;
+                const double share = (value - slider->min) / (slider->max - slider->min);
+                const double least = settings_.new_world.size_min.value_or(1000.0);
+                const double most = std::max(least, settings_.new_world.size_max.value_or(20000.0));
+                home.size = std::round((least + share * (most - least)) / 100.0) * 100.0;
+            }
+            wanted.home = home;
+            if (wanted.name.empty()) wanted.name = "World";
+            play_world(create_world(std::move(wanted)));
+            close_menus();
+            return true;
+        }
+        if (action == "create_character") {
+            std::string name = text("character:name");
+            if (name.empty()) name = "Character";
+            const std::string id = create_character(name, "{}");
+            if (const ScreenElement* list = bound("characters:list"))
+                hud_.selected[s.id + "/" + list->id] = id;
+            say("Made " + name + ".");
+            return true;
+        }
+        if (action == "choose_character" || action == "rename_character" ||
+            action == "delete_character") {
+            const std::string id = chosen("characters:list");
+            std::string name;
+            for (const CharacterInfo& c : player_characters())
+                if (c.id == id) name = c.name;
+            if (name.empty()) {
+                say("Choose a character first.");
+                return true;
+            }
+            const bool playing = character_ && character_->id == id;
+            if (action == "choose_character") {
+                if (!playing) choose_character(id);
+                hud_.hide_screen(s.id);
+            } else if (action == "rename_character") {
+                rename_character(id, text("character:name"));
+                say("Renamed.");
+            } else if (playing) {
+                say("That's the character being played: choose another first.");
+            } else if (asked != "character:" + id) {
+                armed_ = "character:" + id;
+                say("Press Delete again to delete " + name + " for good.");
+            } else {
+                delete_character(id);
+                say("Deleted " + name + ".");
+            }
+            return true;
+        }
+    } catch (const std::exception& e) {  // (a world or character that can't be written)
+        say(e.what());
+        return true;
+    }
+    return false;
 }
 
 void Game::set_stat_data(const nlohmann::json& rows) {

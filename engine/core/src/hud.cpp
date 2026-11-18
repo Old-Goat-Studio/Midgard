@@ -85,6 +85,8 @@ bool HudState::screen_shown(const std::string& id) const {
 
 void HudState::post(UiEvent event) {
     if (event.kind == "change") values[event.screen + "/" + event.element] = event.value;
+    if (event.kind == "text") texts[event.screen + "/" + event.element] = event.text;
+    if (event.kind == "select") selected[event.screen + "/" + event.element] = event.text;
     events_.push_back(std::move(event));
 }
 

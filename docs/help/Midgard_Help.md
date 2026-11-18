@@ -1433,8 +1433,29 @@ are, with no scripting:
   quickly the game loads (0: only while it loads), so a quick load doesn't flash it past. (Its
   buttons don't work: nothing has loaded to answer them.) Without a splash screen, the game's
   name shows while it loads.
-- **Title screen**: shows when the game starts, the game paused behind it. **Play** closes it,
-  **Settings** opens the settings, **Quit** ends the game.
+- **Title screen**: shows when the game starts, the game paused behind it. **Play** opens
+  **Worlds**, **Settings** opens the settings, **Quit** ends the game. (A title screen brings
+  the Worlds, New World and Characters screens with it, if the project hasn't got them.)
+- **Worlds**: the player's worlds, the one played last chosen. Choose one in the list: its
+  name shows in the box below. **Play** plays it (if it's the one already loaded, the game
+  just carries on). **Rename** keeps the name as typed.
+  **Delete** asks first: press it again to delete the world for good (the one being played
+  can't be). **New World** and **Characters** open those screens; **Back** goes back to the
+  title.
+- **New World**: a new world's name and seed (side by side), its size (the slider), its shape
+  and its difficulty (the two lists), offered as the Project Page's **New World** and
+  **Difficulty** allow. The seed starts as a new random number; type your own, or words (the
+  same words always give the same world). The shape and size reshape the scene the game starts
+  in, so they need that scene to have a World Type: without one, the shape list says **The
+  game's own** and the size slider is greyed out (**Fixed**). With **Seed** unticked on the
+  Project Page, the box
+  can't be typed in and every world gets a new one. **Make and Play** makes the world and plays
+  it straight away. (Want players to describe their worlds? Add a field whose Setting is **A
+  world's description**, with **Lines** at 3, to New World and to Worlds.)
+- **Characters**: who the player plays as. It says who is playing now. **Make New** makes a
+  character with the **Name** typed; **Rename** renames the chosen one; **Delete** asks first,
+  as on Worlds. **Play as Them** plays the world on with the chosen character (their stats and
+  look).
 - **Pause menu**: **Esc** (or a controller's **Start**, or a phone's **Back**) opens it while
   playing, the game paused. **Resume** (or Esc again) goes back to the game.
 - **Settings**: a **Volume** slider (everything), a **Music** slider, a **VSync** box (ticked,
@@ -1466,9 +1487,28 @@ Change any of them as you like: colours, pictures, words, more buttons.
 Any button can do the same: its **Setting** can be a **Key for…** or **Gamepad button for…**
 any control the player may change, and its **Does** can be **Reset the controls**.
 
+The worlds' and characters' screens are made of ordinary parts with a **Setting** saying what
+each shows, so you can lay them out as you like, or build your own:
+
+| Part | Its Setting |
+|---|---|
+| A **list** | The player's worlds, the player's characters, the shapes New World offers, or the difficulty levels. The game fills it; the player chooses a row. |
+| A **field** | A world's name, a world's description, a new world's seed, or a character's name. The player types in it. |
+| A **slider** | A new world's size, from the least to the most New World allows. |
+| A **text** | A new world's size (in metres or km), who is playing, or what the screen says ("Deleted.", "Choose a world first."). |
+
+A button's **Does** can be **Play the chosen world**, **Rename the chosen world**, **Delete the
+chosen world**, **Make the new world and play it**, **Play as the chosen character**, **Make a
+character**, **Rename the chosen character** or **Delete the chosen character**.
+
+**Fields** (text boxes) have two more settings: **The player can type in it** (unticked, it only
+shows text), and **Lines**: more than 1 makes a box for a few sentences, as a world's
+description has.
+
 **What the game uses a screen for** (**Used as**, with no element chosen): only when shown (by a
-script or a button), the **title screen**, the **pause menu**, **settings**, or **game over**
-(and **When it runs out**: the stat that, reaching its least, means the player died). Each is
+script or a button), the **title screen**, the **pause menu**, **settings**, **game over**
+(and **When it runs out**: the stat that, reaching its least, means the player died),
+**Worlds**, **New World** or **Characters** (the game fills those and does their buttons). Each is
 used by one screen; Cook says if two claim the same. Without a pause menu, Esc works as before
 (it quits a finished game; under the editor it frees the mouse).
 
@@ -2063,7 +2103,7 @@ you built them.
 
 | What | Meaning |
 |---|---|
-| `.current` | The world being played: a dict of `id`, `name`, `description`, `seed`, `difficulty`, `created`, `played`, `character` (who played it last) and `home` (`None` while nothing is saved, as under Play Fresh in tests). |
+| `.current` | The world being played: a dict of `id`, `name`, `description`, `seed`, `difficulty`, `created`, `played`, `character` (who played it last) and `home` (`None` while nothing is saved, as in tests). |
 | `.list()` | All the player's worlds, the last played first. |
 | `.create(name, description="", seed=None, shape="", size=None, difficulty="")` | Makes a new world (not played yet) and gives its id. Leave out seed, shape and size to keep the home world as you built it. |
 | `.play(id)` | Plays that world from the next frame. The one being played is saved first. |
@@ -2084,8 +2124,9 @@ def on_trigger_enter(entity, other):   # a stone that makes a small planet and g
     midgard.worlds.play(new)
 ```
 
-In the editor, **Play** keeps its worlds in the project's play folder, and **Play Fresh**
-clears them all. Worlds, New World and character screens for the Menu editor are coming next.
+In the editor, the game's worlds are kept in the project's play folder (one for each scene
+played from): **Continue** (Ctrl+F5) carries on with them, and **Play** (F5) clears them all.
+Players see their worlds on the **Worlds** screen (the Menu editor's, section 15).
 
 ### Difficulty: `midgard.difficulty`
 
@@ -2143,8 +2184,8 @@ midgard.character.choose(red)
 ```
 
 Characters are kept with the player's settings (in a `characters` folder beside the profile),
-not inside a world, so every world can use them. In the editor, **Play Fresh** clears them along
-with the worlds.
+not inside a world, so every world can use them. In the editor, **Play** (F5) clears them
+along with the worlds; **Continue** (Ctrl+F5) keeps them.
 
 ### Navigation: `midgard.nav`
 
@@ -2273,7 +2314,10 @@ The stats show on the HUD by themselves; these are the rest.
 | `midgard.ui.on_click("scr_pause", "resume", resumed)` | Calls `resumed()` when the player clicks that button. `midgard.ui.click("scr_pause", "resume")` presses it as the player would. |
 | `midgard.ui.on_change("scr_settings", "volume", set_volume)` | Calls `set_volume(value)` when the player moves that slider (or `(True or False)` when they tick a check box). |
 | `midgard.ui.value("scr_settings", "volume")`, `midgard.ui.set_value(...)` | A slider's value or whether a check box is ticked; or sets it. |
-| `midgard.ui.set_text("scr_over", "score", "Score: 1250")` | Changes an element's words. |
+| `midgard.ui.set_text("scr_over", "score", "Score: 1250")` | Changes an element's words (a field's too). |
+| `midgard.ui.text("scr_sign", "name")` | What the player typed in a field (or an element's words now). `on_change` on a field hears each change, given the text. |
+| `midgard.ui.set_list("scr_shop", "items", [("sword", "Sword, 10 gold"), "Shield"])` | Fills a list with rows: each a text, or an (id, text) pair. `on_click` on the list hears the player choose one. |
+| `midgard.ui.selected("scr_shop", "items")` | The id of the row the player chose (`""` if none). |
 | `midgard.ui.set_enabled("scr_title", "load", True)` | Lets the player use a button, slider, check box or option (False: not; it shows its disabled picture). `midgard.ui.enabled(...)` says which. |
 | `midgard.ui.value("scr_settings", "hard")` | For an option button: whether it's the one chosen. `set_value(..., True)` chooses it (and unchooses the rest of its group). |
 

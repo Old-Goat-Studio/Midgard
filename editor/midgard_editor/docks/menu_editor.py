@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QSpinBox,
     QSplitter,
     QToolButton,
     QTreeWidget,
@@ -234,7 +235,8 @@ class MenuEditor(QWidget):
         for kind, label in (("splash", "Splash screen"), ("title", "Title screen"),
                             ("pause", "Pause menu"), ("settings", "Settings"),
                             ("sounds", "Sounds (volumes)"), ("game_over", "Game over"),
-                            ("portal", "Portal menu")):
+                            ("portal", "Portal menu"), ("worlds", "Worlds"),
+                            ("new_world", "New World"), ("characters", "Characters")):
             new_menu.addAction(label, lambda k=kind: self.new_from_template(k))
         self.new_button.setMenu(new_menu)
         self.new_menu = new_menu
@@ -479,6 +481,14 @@ class MenuEditor(QWidget):
                               "unchooses the others")
         self.group.editingFinished.connect(lambda: self._set("group",
                                                              self.group.text().strip() or None))
+        self.editable = QCheckBox("The player can type in it")
+        self.editable.setToolTip("Untick for a field that only shows text (a world's or a "
+                                 "character's fields are always typed in)")
+        self.editable.toggled.connect(lambda on: self._set("editable", True if on else None))
+        self.lines = QSpinBox(minimum=1, maximum=20)
+        self.lines.setToolTip("More than one: a text box for a few sentences (a world's "
+                              "description)")
+        self.lines.valueChanged.connect(lambda v: self._set("lines", v if v > 1 else None))
         self.ticked = QCheckBox("Ticked to start with")
         self.ticked.toggled.connect(lambda on: self._set("value", on))
         self.rows: dict[str, QWidget] = {}
@@ -501,6 +511,7 @@ class MenuEditor(QWidget):
                 ("Pointer picture", self.pictures["pointer"], "pointer"),
                 ("", self.enabled, "enabled"), ("Group", self.group, "group"),
                 ("Setting", self.binds, "binds"),
+                ("", self.editable, "editable"), ("Lines", self.lines, "lines"),
                 ("Inside", self.parent_box, "parent"), ("Anchor", self.anchor, "anchor"),
                 ("X", self.x, "x"), ("Y", self.y, "y"), ("Width", self.w, "w"),
                 ("Height", self.h, "h"), ("Text", self.text, "text"),
@@ -640,8 +651,10 @@ class MenuEditor(QWidget):
             if kind in ("button", "slider", "check", "option"):
                 element_rows |= {"enabled"}
             if kind in ("button", "slider", "field", "list", "check") or (
-                    kind == "text" and screen_role == "portal"):
+                    kind == "text" and screen_role in ("portal", *menus.WORLD_ROLES)):
                 element_rows |= {"binds"}
+            if kind == "field":
+                element_rows |= {"editable", "lines"}
             if kind == "option":
                 element_rows |= {"group", "ticked"}
             if kind in ("text", "button", "check", "option", "field"):
@@ -723,12 +736,19 @@ class MenuEditor(QWidget):
                 elif kind == "check":
                     for binds, label in menus.CHECK_BINDS.items():
                         self.binds.addItem(label, binds)
-                elif kind in menus.PORTAL_BINDS:  # (a portal menu's parts)
-                    binds, label = menus.PORTAL_BINDS[kind]
+                if kind in menus.PORTAL_BINDS and kind != "text" or screen_role == "portal":
+                    if kind in menus.PORTAL_BINDS:  # (a portal menu's parts)
+                        binds, label = menus.PORTAL_BINDS[kind]
+                        self.binds.addItem(label, binds)
+                for binds, label in menus.WORLD_BINDS.get(kind, []):  # (6.2's screens)
                     self.binds.addItem(label, binds)
                 if e.get("binds") and self.binds.findData(e["binds"]) < 0:
                     self.binds.addItem(e["binds"], e["binds"])
                 self.binds.setCurrentIndex(max(0, self.binds.findData(e.get("binds", ""))))
+                self.editable.setChecked(e.get("editable") is True or
+                                         str(e.get("binds", "")).startswith(("world:",
+                                                                             "character:")))
+                self.lines.setValue(int(e.get("lines", 1)))
                 self.group.setText(e.get("group", ""))
                 self.text.setText(e.get("text", ""))
                 self.font_size.setValue(float(style.get("font_size") or 0))

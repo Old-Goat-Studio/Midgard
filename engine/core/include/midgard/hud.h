@@ -32,11 +32,19 @@ struct Timer {
 
 inline constexpr size_t kMaxNotes = 5;  // the oldest goes when a sixth comes
 
-// The player did something on a screen (midgard/screen.h): clicked a button ("click"), or moved
-// a slider or ticked a check ("change", its value: a check's 0 or 1).
+// The player did something on a screen (midgard/screen.h): clicked a button ("click"), moved
+// a slider or ticked a check ("change", its value: a check's 0 or 1), typed in a field ("text",
+// its text) or chose a list's row ("select", the row's id as its text).
 struct UiEvent {
     std::string screen, element, kind;
     double value = 0.0;
+    std::string text;
+};
+
+// A row of a list the game (or a script) fills: its id, and what it says.
+struct ListRow {
+    std::string id, text;
+    bool operator==(const ListRow&) const = default;
 };
 
 class HudState {
@@ -84,6 +92,9 @@ public:
     std::map<std::string, double> values;
     // Elements scripts enabled or disabled (midgard.ui.set_enabled), by "screen/element".
     std::map<std::string, bool> enabled;
+    // Lists' rows, and the row chosen in each (its id), by "screen/element".
+    std::map<std::string, std::vector<ListRow>> lists;
+    std::map<std::string, std::string> selected;
     // The player's clicks and changes (the runtime posts them; the game's next update hands
     // them to scripts, through take_events).
     void post(UiEvent event);

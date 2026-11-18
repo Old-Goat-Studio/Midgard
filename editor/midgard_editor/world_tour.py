@@ -28,7 +28,7 @@ Hollow World's moss glows too), in the project's Asset Library (CC0): grass, dry
 rock and snow, the Planet's biomes their own, and a cobbled path painted from where you arrive
 (the world type's first paint layer, "Path").
 
-Milestone 6.0's exit: it opens at its title screen (New game, Settings, Quit) and has the
+Milestone 6.0's exit: it opens at its title screen (Play, Settings, Quit) and has the
 ready-made pause menu, settings (volume, music, and Controls: every key and gamepad button
 the player may change) and game over screens,
 with the HUD's health and stamina bars, score and compass. Five coins in the hub raise the
@@ -208,9 +208,10 @@ Left Ctrl sinks, W A S D go where you look, Shift goes faster.
 
 ## Playing (press F5)
 
-- [ ] It opens at its **title screen**: New game, Settings, Quit. **Settings**: volume, music, and
+- [ ] It opens at its **title screen**: Play, Settings, Quit. **Settings**: volume, music, and
       **Controls** (every key and gamepad button: click one, press the new key or button;
-      **Reset** puts them all back). **New game** starts.
+      **Reset** puts them all back). **Play** opens **Worlds** (the player's worlds); its
+      **Play** starts the one chosen.
 - [ ] **Coins:** five gold coins round the hub. Walk through one: **Score** goes up 10 and a note
       says so.
 - [ ] **The bell** (gold, on a post across the hub from the fire pit): walk up to it and a
@@ -265,8 +266,9 @@ Left Ctrl sinks, W A S D go where you look, Shift goes faster.
    from the build server's runtime-template-android-arm64 download).
 2. **Build ▸ Export…**, choose **Android**, **Install Template…** and pick it.
 3. Export the World Tour, copy the .apk to your phone and install it.
-- [ ] It opens at the title screen: tap **New game**. Then the on-screen touch controls: the
-      stick bottom left, drag on the right half to look, Jump, Use, Run, View and **Menu**
+- [ ] It opens at the title screen: tap **Play**, then **Play** again (on Worlds). Then the
+      on-screen touch controls: the stick bottom left, drag on the right half to look, Jump,
+      Use, Run, View and **Menu**
       bottom right (or connect a game controller: the controls go away until you touch the
       screen).
 - [ ] Pick up a coin, burn in the fire pit and **Try again**, all by touch. **Menu** (or the
@@ -916,8 +918,9 @@ class _Builder:
             "trigger": {"size": [3.0, 2.0, 3.0]}, "script": {"module": "fire_pit"}})
 
     def screens(self) -> None:
-        """The ready-made splash, title, pause, settings and game over screens; the splash and
-        the title say the tour's name, and the title starts with New game."""
+        """The ready-made splash, title, pause, settings and game over screens (and the
+        Worlds, New World and Characters screens the title's Play leads to); the splash and the
+        title say the tour's name."""
         for kind in ("splash", "title", "pause", "game_over"):
             menus.save_all(self.p, menus.from_template(self.p, kind))
         screens = menus.load_all(self.p)
@@ -932,7 +935,7 @@ class _Builder:
                 if e["id"] == "title":
                     e["text"] = TITLE
                 if e["id"] == "play":
-                    e["text"] = "New game"
+                    e["text"] = "Play"
         menus.save_all(self.p, screens)
 
     def checklist(self) -> None:

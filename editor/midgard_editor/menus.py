@@ -49,13 +49,40 @@ ANCHORS = {"top_left": "Top left", "top": "Top", "top_right": "Top right", "left
 ACTIONS = {"none": "Nothing", "close": "Close this screen", "open": "Open a screen…",
            "quit": "Quit the game", "respawn": "Respawn the player", "event": "Tell scripts only",
            "reset_controls": "Reset the controls (the game's own again)",
-           "rename": "Rename (a portal menu's name; it says Save while editing)"}
+           "rename": "Rename (a portal menu's name; it says Save while editing)",
+           # (the worlds' and characters' screens, milestone 6.2)
+           "play_world": "Play the chosen world",
+           "rename_world": "Rename the chosen world (its Name and Description)",
+           "delete_world": "Delete the chosen world (pressed twice)",
+           "create_world": "Make the new world and play it",
+           "choose_character": "Play as the chosen character",
+           "create_character": "Make a character (its Name)",
+           "rename_character": "Rename the chosen character",
+           "delete_character": "Delete the chosen character (pressed twice)"}
 # What the game uses a screen for by itself (engine/core/include/midgard/screen.h).
 ROLES = {"": "Only when shown", "splash": "Splash screen (while the game loads)",
          "title": "Title screen (when the game starts)",
          "pause": "Pause menu (Esc, Start, a phone's Back)", "settings": "Settings",
          "game_over": "Game over (when a stat runs out)",
-         "portal": "Portal menu (Use at a portal)"}
+         "portal": "Portal menu (Use at a portal)",
+         "worlds": "Worlds (the player's worlds; the title's Play opens it)",
+         "new_world": "New World (a new world's name, seed, shape, size, difficulty)",
+         "characters": "Characters (choose or make one)"}
+# The parts of the worlds' and characters' screens (midgard/screen.h): what each kind can show.
+WORLD_BINDS: dict[str, list[tuple[str, str]]] = {
+    "list": [("worlds:list", "The player's worlds"),
+             ("characters:list", "The player's characters"),
+             ("world:shapes", "The shapes New World offers"),
+             ("world:difficulties", "The difficulty levels")],
+    "field": [("world:name", "A world's name"), ("world:description", "A world's description"),
+              ("world:seed", "A new world's seed"), ("character:name", "A character's name")],
+    "slider": [("world:size", "A new world's size")],
+    "text": [("world:size", "A new world's size, in metres or km"),
+             ("worlds:said", "What the Worlds screen says (\"Deleted.\")"),
+             ("world:said", "What the New World screen says"),
+             ("characters:said", "What the Characters screen says"),
+             ("characters:current", "Who is playing (\"Playing as Astrid\")")]}
+WORLD_ROLES = ("worlds", "new_world", "characters")
 # What a portal menu's parts show (midgard/screen.h): its name, the other portals, a message.
 PORTAL_BINDS = {"field": ("portal:name", "The portal's name"),
                 "list": ("portal:destinations", "The other portals (a button each)"),
@@ -109,6 +136,38 @@ def _title(text: str, colour: list[float] | None = None) -> dict:
             "w": 300, "h": 50, "text": text, "style": style}
 
 
+def _at(element: dict, x: float, y: float, w: float, h: float) -> dict:
+    """An element placed from its panel's top left corner."""
+    return {**element, "anchor": "top_left", "x": x, "y": y, "w": w, "h": h}
+
+
+def _label(eid: str, text: str, x: float, y: float, w: float = 200) -> dict:
+    return {"id": eid, "kind": "text", "parent": "panel", "anchor": "top_left", "x": x, "y": y,
+            "w": w, "h": 22, "text": text, "style": {"font_size": 15}}
+
+
+def _list(eid: str, binds: str, x: float, y: float, w: float, h: float) -> dict:
+    return {"id": eid, "kind": "list", "parent": "panel", "anchor": "top_left", "x": x, "y": y,
+            "w": w, "h": h, "binds": binds}
+
+
+def _field(eid: str, binds: str, x: float, y: float, w: float, h: float) -> dict:
+    return {"id": eid, "kind": "field", "parent": "panel", "anchor": "top_left", "x": x, "y": y,
+            "w": w, "h": h, "binds": binds}
+
+
+def _said(eid: str, binds: str, y: float, w: float) -> dict:
+    """A line the game writes on (what happened, who is playing)."""
+    return {"id": eid, "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16, "y": y,
+            "w": w, "h": 24, "text": "", "binds": binds,
+            "style": {"font_size": 15, "color": [1.0, 0.85, 0.5, 1.0]}}
+
+
+def _solid_panel() -> dict:
+    """A phone-sized panel that hides what's under it (the title, behind Worlds)."""
+    return {**_panel(330), "w": 340, "style": {"background": [0.11, 0.13, 0.19, 1.0]}}
+
+
 def _panel(h: float) -> dict:
     return {"id": "panel", "kind": "panel", "anchor": "center", "x": 0, "y": 0, "w": 340, "h": h}
 
@@ -129,7 +188,7 @@ TEMPLATES: dict[str, tuple[str, dict]] = {
     "title": ("Title", {
         "role": "title", "modal": True, "pauses": True, "background": [0.03, 0.04, 0.08, 0.85],
         "elements": [_panel(320), _title("My Game", [1.0, 0.82, 0.48, 1.0]),
-                     _button("play", "Play", 96, {"do": "close"}),
+                     _button("play", "Play", 96, {"do": "open", "screen": "{worlds}"}),
                      _button("settings", "Settings", 164, {"do": "open", "screen": "{settings}"}),
                      _button("quit", "Quit", 232, {"do": "quit"})]}),
     "pause": ("Pause", {
@@ -163,6 +222,58 @@ TEMPLATES: dict[str, tuple[str, dict]] = {
                      _button("quit", "Quit", 168, {"do": "quit"})]}),
     # Midgard's own portal menu (the engine's), to restyle: the game shows it at a portal.
     "portal": ("Portal menu", {}),
+    # (6.2) The player's worlds, a new one, and their characters.
+    # (each fits a phone held either way, as the others do: 340 by 330 dp; buttons, fields
+    # and sliders stand a finger high, 44 dp, and nothing overlaps, so a gamepad reaches each)
+    "worlds": ("Worlds", {
+        "role": "worlds", "modal": True, "pauses": True, "background": [0.03, 0.04, 0.08, 0.9],
+        "elements": [
+            _solid_panel(), {**_title("Worlds"), "y": 6, "h": 38},
+            _list("list", "worlds:list", 16, 48, 308, 112),
+            _field("name", "world:name", 16, 164, 200, 44),
+            _at(_button("rename", "Rename", 0, {"do": "rename_world"}), 224, 164, 100, 44),
+            _said("said", "worlds:said", 210, 308),
+            _at(_button("play", "Play", 0, {"do": "play_world"}), 16, 236, 148, 44),
+            _at(_button("new", "New World", 0, {"do": "open", "screen": "{new_world}"}), 176,
+                236, 148, 44),
+            _at(_button("characters", "Characters", 0, {"do": "open",
+                                                        "screen": "{characters}"}),
+                16, 284, 140, 44),
+            _at(_button("delete", "Delete", 0, {"do": "delete_world"}), 164, 284, 80, 44),
+            _at(_button("back", "Back", 0, {"do": "close"}), 252, 284, 72, 44)]}),
+    "new_world": ("New World", {
+        "role": "new_world", "modal": True, "pauses": True,
+        "background": [0.03, 0.04, 0.08, 0.9],
+        "elements": [
+            _solid_panel(), {**_title("New World"), "y": 6, "h": 38},
+            # (the name, and the seed beside it; the size; the shapes and the difficulties)
+            _field("name", "world:name", 16, 48, 188, 44),
+            _field("seed", "world:seed", 212, 48, 112, 44),
+            {"id": "size_is", "kind": "text", "parent": "panel", "anchor": "top_left",
+             "x": 16, "y": 108, "w": 64, "h": 20, "text": "4.0 km", "binds": "world:size",
+             "style": {"font_size": 15}},
+            {"id": "size", "kind": "slider", "parent": "panel", "anchor": "top_left", "x": 84,
+             "y": 96, "w": 240, "h": 44, "value": 0.5, "binds": "world:size"},
+            _list("shapes", "world:shapes", 16, 146, 150, 134),
+            _list("levels", "world:difficulties", 174, 146, 150, 134),
+            _at(_button("create", "Make and Play", 0, {"do": "create_world"}), 16, 284, 200,
+                44),
+            _at(_button("back", "Back", 0, {"do": "close"}), 224, 284, 100, 44)]}),
+    "characters": ("Characters", {
+        "role": "characters", "modal": True, "pauses": True,
+        "background": [0.03, 0.04, 0.08, 0.9],
+        "elements": [
+            _solid_panel(), {**_title("Characters"), "y": 6, "h": 38},
+            _said("who", "characters:current", 46, 308),
+            _list("list", "characters:list", 16, 72, 308, 88),
+            _field("name", "character:name", 16, 164, 200, 44),
+            _at(_button("make", "Make New", 0, {"do": "create_character"}), 224, 164, 100, 44),
+            _at(_button("rename", "Rename", 0, {"do": "rename_character"}), 16, 212, 148, 44),
+            _at(_button("delete", "Delete", 0, {"do": "delete_character"}), 176, 212, 148, 44),
+            _said("said", "characters:said", 258, 308),
+            _at(_button("choose", "Play as Them", 0, {"do": "choose_character"}), 16, 284, 200,
+                44),
+            _at(_button("back", "Back", 0, {"do": "close"}), 224, 284, 100, 44)]}),
 }
 
 
@@ -210,7 +321,18 @@ def from_template(project: Project, kind: str) -> list[dict[str, Any]]:
     controls = next((s for s in screens if is_controls(s["screen"])), None)
     sounds = next((s for s in screens if is_sounds(s["screen"])), None)
     needs_settings = kind in ("title", "pause") and settings is None
+    by_role = {role: next((s for s in screens if s["screen"].get("role") == role), None)
+               for role in WORLD_ROLES}
     made = add(kind)
+    if kind in WORLD_ROLES:
+        by_role[kind] = made
+    # (the title's Play opens Worlds, whose buttons open New World and Characters: each made
+    # too, if the project hasn't one)
+    if kind in ("title", "worlds", "new_world", "characters"):
+        for role in WORLD_ROLES:
+            if by_role[role] is None:
+                by_role[role] = add(role)
+    extra = [s for s in by_role.values() if s is not None]
     if kind == "controls":
         made["screen"]["elements"] = controls_elements(project)
     if needs_settings:
@@ -220,12 +342,13 @@ def from_template(project: Project, kind: str) -> list[dict[str, Any]]:
         controls["screen"]["elements"] = controls_elements(project)
     if (kind == "settings" or needs_settings) and sounds is None:
         sounds = add("sounds")
-    for s in (made, settings):
+    for s in (made, settings, *extra):
         for e in (s or {}).get("screen", {}).get("elements", []):
             target = e.get("action", {}).get("screen")
-            if target in ("{settings}", "{controls}", "{sounds}"):
-                found = {"{settings}": settings, "{controls}": controls,
-                         "{sounds}": sounds}[target]
+            places = {"{settings}": settings, "{controls}": controls, "{sounds}": sounds,
+                      **{"{" + role + "}": by_role[role] for role in WORLD_ROLES}}
+            if target in places:
+                found = places[target]
                 e["action"]["screen"] = found["id"] if found else ""
                 if not found:
                     e["action"] = {"do": "none"}
@@ -652,13 +775,19 @@ def problems_of(screen: Any, screen_ids: set[str] | None = None) -> list[str]:
                          "Library's")
         if "enabled" in e and not isinstance(e["enabled"], bool):
             found.append(f"{name}'s 'enabled' isn't true or false")
+        if "editable" in e and not isinstance(e["editable"], bool):
+            found.append(f"{name}'s 'editable' isn't true or false")
+        lines = e.get("lines", 1)
+        if isinstance(lines, bool) or not isinstance(lines, int | float) or not 1 <= lines <= 20:
+            found.append(f"{name}'s 'lines' isn't a number from 1 to 20")
         binds = e.get("binds", "")
         if binds and not ((kind == "slider" and isinstance(binds, str) and
                            binds.startswith("volume:") and binds[7:] in BUSES) or
                           (kind == "button" and isinstance(binds, str) and
                            SLOT_PATTERN.match(binds)) or
                           (kind in PORTAL_BINDS and binds == PORTAL_BINDS[kind][0]) or
-                          (kind == "check" and binds in CHECK_BINDS)):
+                          (kind == "check" and binds in CHECK_BINDS) or
+                          binds in [b for b, _label in WORLD_BINDS.get(kind, [])]):
             found.append(f"{name} can't be tied to '{binds}' (a slider to a volume, a button "
                          "to a key)")
         if kind == "panel":

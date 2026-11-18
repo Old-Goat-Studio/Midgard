@@ -9,8 +9,11 @@
 //                          it), "settings", "game_over" (shown when "stat" runs out: the
 //                          player died), "portal" (the menu Use opens at a portal, in place
 //                          of Midgard's own: its field is the portal's name, its list the
-//                          other portals, a "rename" button renames it), or "" (only as
-//                          scripts and buttons show it)
+//                          other portals, a "rename" button renames it), "worlds" (the
+//                          player's worlds: play, rename, delete; the title's Play opens it),
+//                          "new_world" (a new world's name, description, seed, shape, size and
+//                          difficulty), "characters" (choose, make, rename or delete one), or ""
+//                          (only as scripts and buttons show it)
 //    "stat": "health",     a game_over screen's stat
 //    "modal": true,        takes the player's input and frees the mouse while shown
 //    "pauses": false,      the game stands still while it is shown
@@ -54,6 +57,22 @@
 //    "binds": "key:jump",          a button: the key for an action; clicked, the next key
 //                                  pressed becomes it (the player's setting)
 //    "min": 0, "max": 1, "step": 0.1, "value": 0.5}    a slider; a check's "value" is true/false
+//    "editable": true,             a field the player can type in (else read-only, until the
+//                                  game makes it editable)
+//    "lines": 4,                   a field's lines: more than 1 is a text box for a few
+//                                  sentences (a world's description)
+//
+// The worlds' and characters' screens (milestone 6.2) are made of these, bound to what they
+// show (the game fills them, and does their buttons' actions):
+//    a list:   worlds:list (the player's worlds), characters:list, world:shapes (the home
+//              world's shapes New World offers), world:difficulties (the game's levels)
+//    a field:  world:name, world:description, world:seed, character:name (always editable)
+//    a slider: world:size (from the least to the most size New World allows)
+//    a text:   world:size (that size, in metres or km), worlds:said, world:said,
+//              characters:said (what happened: "Deleted."), characters:current (who plays)
+//    buttons:  play_world, rename_world, delete_world (pressed twice: it asks first),
+//              create_world (made and played), choose_character, create_character,
+//              rename_character, delete_character (pressed twice)
 //
 // Kinds: panel (a box that holds others), text, button, slider, check (a box to tick with its
 // text), option (one choice of a group, with its text), image (a picture alone: a logo), field
@@ -114,6 +133,8 @@ struct ScreenElement {
     std::string binds;            // "volume:<bus>" (a slider), "key:<action>" (a button)
     std::string target;           // open: the screen
     double min = 0.0, max = 1.0, step = 0.0, value = 0.0;  // sliders; checks: value 0 or 1
+    bool editable = false;  // a field the player can type in
+    int lines = 1;          // a field's lines (more than 1: a text box)
 };
 
 struct ScreenDef {
@@ -141,6 +162,8 @@ const std::vector<std::string>& screen_roles();    // "", splash, title, pause, 
                                                    // game_over
 const std::vector<std::string>& screen_buses();    // master, music, effects, voice, ambience,
                                                    // interface
+// What an element of this kind can be bound to on the worlds' and characters' screens.
+const std::vector<std::string>& screen_world_binds(const std::string& kind);
 
 // A screen from its table row. Throws ScreenError naming the screen and what's wrong: an
 // unknown kind or anchor, an element without an id or with one used twice, a parent that isn't

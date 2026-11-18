@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "midgard/hud.h"
 #include "midgard/screen.h"
 
 namespace Rml {
@@ -41,16 +42,22 @@ public:
     // "screen/element") are scripts' and the player's changes. A screen that isn't in `defs` is
     // left out.
     // `enabled`: elements scripts enabled or disabled (as midgard/hud.h's HudState has them).
+    // `lists`: lists' rows, and `selected` the row chosen in each (a list without rows shows
+    // none).
     void sync(const std::vector<ScreenDef>& defs, const std::vector<std::string>& shown,
               const std::map<std::string, std::string>& texts,
               const std::map<std::string, double>& values,
-              const std::map<std::string, bool>& enabled = {});
+              const std::map<std::string, bool>& enabled = {},
+              const std::map<std::string, std::vector<hud::ListRow>>& lists = {},
+              const std::map<std::string, std::string>& selected = {});
 
-    // What the player did since the last call: "click" (a button) or "change" (a slider's value,
-    // a check's 0 or 1), in order.
+    // What the player did since the last call: "click" (a button), "change" (a slider's value,
+    // a check's 0 or 1), "text" (typed in a field: its text) or "select" (a list's row: its id
+    // as the text), in order.
     struct Event {
         std::string screen, element, kind;
         double value = 0.0;
+        std::string text;
     };
     std::vector<Event> take_events();
 
