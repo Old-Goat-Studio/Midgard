@@ -155,6 +155,27 @@ struct PlacementRule {
     // up.
     double sink = 0.0;
     double sink_depth = 0.0;
+    // Variants (biomes from Skogr): several objects, one picked for each placement by a hash of
+    // its cell (the same everywhere and at every level); `object` is then unused. Empty: `object`.
+    std::vector<std::string> variants;
+    // Patches: kept only in the `patch_cover` share of the ground (0 to 1) where a noise
+    // `patch_size` metres across is highest, so the objects grow in clumps and stands with gaps
+    // between (1: everywhere, as before patches).
+    double patch_size = 12.0;
+    double patch_cover = 1.0;
+    // Near: kept only within `near_distance` metres of a placement of one of `near_objects` (by
+    // any rule without a near of its own; none listed: any of those rules' objects), for vines
+    // that need a tree or rock to climb. 0: anywhere.
+    double near_distance = 0.0;
+    std::vector<std::string> near_objects;
+    // The object a placement of this rule places (its variant, or `object`).
+    const std::string& object_at(int variant) const {
+        return variant >= 0 && variant < int(variants.size()) ? variants[size_t(variant)] : object;
+    }
+    // Every object it may place.
+    std::vector<std::string> objects() const {
+        return variants.empty() ? std::vector<std::string>{object} : variants;
+    }
     bool operator==(const PlacementRule&) const = default;
 };
 
@@ -162,6 +183,7 @@ struct PlacementRule {
 // is its up, its turn about it (degrees) and its size.
 struct TerrainPlacement {
     int rule = 0;
+    int variant = -1;  // which of its rule's variants (-1: the rule's object)
     int face = 0;
     double u = 0.0, v = 0.0;
     glm::dvec3 position{0.0};
@@ -344,6 +366,8 @@ public:
     // across), and the objects placed in one of them (each candidate in exactly one tile).
     int placement_level() const;
     std::vector<TerrainPlacement> placements_in(const ChunkKey& tile) const;
+    // Whether a point is in the rule's patches (always, for a rule without patches).
+    bool in_patch(size_t rule, int face, double u, double v) const;
     // Where a chunk's mesh is placed: its middle, on the ground at height 0.
     glm::dvec3 chunk_origin(const ChunkKey& key) const;
     // grid: kChunkQuads + 1 points a side. coarser[edge]: the neighbour there is a level up.
@@ -374,6 +398,13 @@ private:
     double smooth_average(const glm::dvec3& q, double step) const;
     double u_at(const ChunkKey& key, int i) const;
     double v_at(const ChunkKey& key, int j) const;
+    // One rule's placements with u in [u0, u1) and v in [v0, v1) on a face (no near test).
+    void rule_candidates(size_t rule, int face, double u0, double u1, double v0, double v1,
+                         std::vector<TerrainPlacement>& out) const;
+    std::uint64_t rule_seed(size_t rule) const;
+    // Each rule's patch noise level: kept where the noise is at least this (the share of a large
+    // sample of it above being the rule's patch_cover).
+    std::vector<double> patch_threshold_;
 
     Body body_;
     TerrainSettings settings_;

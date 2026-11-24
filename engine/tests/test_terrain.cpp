@@ -942,6 +942,97 @@ TEST_CASE("placing objects: rules as JSON, what the cook refuses, and the same a
     CHECK(midgard::placement_fingerprint() == midgard::kPlacementFingerprint);
 }
 
+TEST_CASE("placing objects: variants, patches and near (biomes from Skogr)") {
+    const auto area = [](const char* rules) {
+        return midgard::Terrain(
+            midgard::body_from_json(json::parse(
+                R"({"id": "a", "shape": "bounded_area", "width": 3000, "length": 2000, "seed": 7})")),
+            midgard::terrain_from_json(json::parse(rules)));
+    };
+    // Rules without them read and write as before: no new keys.
+    const json plain = midgard::terrain_to_json(forest_rules())["placements"][0];
+    CHECK_FALSE(plain.contains("variants"));
+    CHECK_FALSE(plain.contains("patch"));
+    CHECK_FALSE(plain.contains("near"));
+
+    const char* rules = R"({"placements": [
+        {"variants": ["obj_oak_0", "obj_oak_1", "obj_oak_2"], "spacing": 6, "chance": 0.8,
+         "slope": [0, 90], "height": [-1e6, 1e6], "salt": "oaks"},
+        {"object": "obj_oak", "spacing": 6, "chance": 0.8, "slope": [0, 90],
+         "height": [-1e6, 1e6], "salt": "oaks", "patch": {"size": 40, "cover": 0.3}},
+        {"object": "obj_ivy", "spacing": 3, "slope": [0, 90], "height": [-1e6, 1e6],
+         "salt": "ivy", "near": {"distance": 2.5, "objects": ["obj_oak_1"]}}]})";
+    const midgard::TerrainSettings s = midgard::terrain_from_json(json::parse(rules));
+    CHECK(s.placements[0].variants.size() == 3);
+    CHECK(s.placements[1].patch_cover == 0.3);
+    CHECK(s.placements[2].near_distance == 2.5);
+    CHECK(midgard::terrain_from_json(midgard::terrain_to_json(s)) == s);
+    CHECK(midgard::terrain_problems(s).empty());
+    for (const char* bad : {R"({"placements": [{"variants": []}]})",  // which object
+                            R"({"placements": [{"object": "o", "patch": {"cover": 2}}]})",
+                            R"({"placements": [{"object": "o", "patch": {"size": 0}}]})",
+                            R"({"placements": [{"object": "o", "near": {"distance": 500}}]})"}) {
+        CAPTURE(bad);
+        CHECK_FALSE(
+            midgard::terrain_problems(midgard::terrain_from_json(json::parse(bad))).empty());
+    }
+
+    const midgard::Terrain t = area(rules);
+    const int level = t.placement_level();
+    std::vector<midgard::TerrainPlacement> all;
+    for (int x = 8; x < 16; ++x)
+        for (int y = 6; y < 12; ++y)
+            for (const midgard::TerrainPlacement& p : t.placements_in({0, level, x, y}))
+                all.push_back(p);
+    int per_rule[3] = {0, 0, 0};
+    std::set<int> variants;
+    for (const midgard::TerrainPlacement& p : all) {
+        ++per_rule[p.rule];
+        if (p.rule == 0) variants.insert(p.variant);
+        else CHECK(p.variant == -1);
+    }
+    // Variants: each used, picked the same way at every level (a tile's are its children's).
+    CHECK(variants == std::set<int>{0, 1, 2});
+    const midgard::ChunkKey tile{0, level, 12, 9};
+    std::multiset<std::tuple<int, int, double>> parent, children;
+    for (const midgard::TerrainPlacement& p : t.placements_in(t.parent(tile)))
+        parent.insert({p.rule, p.variant, p.u});
+    for (const midgard::ChunkKey& c : t.children(t.parent(tile)))
+        for (const midgard::TerrainPlacement& p : t.placements_in(c))
+            children.insert({p.rule, p.variant, p.u});
+    CHECK(parent == children);
+    // The same candidates with and without patches: about the cover's share kept.
+    const double share = double(per_rule[1]) / double(per_rule[0]);
+    MESSAGE("patch cover 0.3 kept ", share);
+    CHECK(share > 0.15);
+    CHECK(share < 0.45);
+    for (const midgard::TerrainPlacement& p : all)
+        if (p.rule == 1) CHECK(t.in_patch(1, p.face, p.u, p.v));
+    // Near: every ivy within 2.5 m of an oak of variant 1 (and there are some).
+    CHECK(per_rule[2] > 0);
+    for (const midgard::TerrainPlacement& ivy : all) {
+        if (ivy.rule != 2) continue;
+        bool held = false;
+        for (const midgard::TerrainPlacement& oak : all)
+            held = held || (oak.rule == 0 && oak.variant == 1 &&
+                            glm::length(oak.position - ivy.position) <= 2.5 + 1e-9);
+        // (an oak just outside these tiles may hold one at their edge)
+        if (!held) {
+            const midgard::TerrainPlacement& p = ivy;
+            const double cu = double(t.chunks_u(level)), cv = double(t.chunks_v(level));
+            CHECK((p.u < 8.0 / cu + 0.002 || p.u > 16.0 / cu - 0.002 || p.v < 6.0 / cv + 0.002 ||
+                   p.v > 12.0 / cv - 0.002));
+        }
+    }
+    // Without near the ivy rule would place far more.
+    const midgard::Terrain free = area(R"({"placements": [
+        {"object": "obj_ivy", "spacing": 3, "slope": [0, 90], "height": [-1e6, 1e6], "salt": "ivy"}]})");
+    int unbound = 0;
+    for (int x = 8; x < 16; ++x)
+        for (int y = 6; y < 12; ++y) unbound += int(free.placements_in({0, level, x, y}).size());
+    CHECK(unbound > 4 * per_rule[2]);
+}
+
 TEST_CASE("placing objects by biome, and on a planet") {
     midgard::TerrainSettings s = midgard::terrain_from_json(json::parse(R"({
         "climate": {"temperature": 15, "variation": 4},

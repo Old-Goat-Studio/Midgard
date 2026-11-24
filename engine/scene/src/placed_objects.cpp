@@ -118,7 +118,8 @@ void PlacedObjects::update(Scene& scene, const glm::dvec3& around, int max_tiles
         for (size_t i = 0; i < placed.size(); ++i) {
             const TerrainPlacement& p = placed[i];
             const PlacementRule& rule = t.settings().placements[size_t(p.rule)];
-            if (d > rule.distance || !scene.objects.contains(rule.object)) continue;
+            const std::string& object = rule.object_at(p.variant);
+            if (d > rule.distance || !scene.objects.contains(object)) continue;
             // Upright along its up, turned about it.
             const glm::quat lean = from_to(glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(p.up));
             const glm::quat turn =
@@ -131,9 +132,9 @@ void PlacedObjects::update(Scene& scene, const glm::dvec3& around, int max_tiles
                                                 {{"position", {at.x, at.y, at.z}},
                                                  {"rotation", {rotation.x, rotation.y, rotation.z}},
                                                  {"scale", {scale, scale, scale}}}},
-                                               {"object", {{"id", rule.object}}}};
+                                               {"object", {{"id", object}}}};
             const std::string id = tile_name(k.face, k.level, k.x, k.y) + std::to_string(i);
-            const entt::entity e = scene.put_entity(id, rule.object, "", components);
+            const entt::entity e = scene.put_entity(id, object, "", components);
             ids.push_back(id);
             if (added) added(e);
         }

@@ -114,6 +114,7 @@ void add_component(entt::registry& reg, entt::entity e, const std::string& name,
         }
         m.shader = c.value("shader", std::string());
         m.casts_shadow = c.value("casts_shadow", true);
+        m.alpha_cutoff = std::clamp(c.value("alpha_cutoff", 0.0f), 0.0f, 1.0f);
         if (const auto v = c.find("shader_values"); v != c.end() && v->is_array())
             for (const auto& slot : *v) {
                 if (m.shader_values.size() >= 16) break;

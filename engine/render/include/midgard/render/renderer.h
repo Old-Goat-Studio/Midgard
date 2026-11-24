@@ -157,6 +157,9 @@ struct DrawItem {
     // until render_frame returns.
     std::span<const glm::vec4> settings;
     bool casts_shadow = true;  // false: lit and shadowed, but leaves no shadow of its own
+    // A cut-out (glTF alpha MASK: leaves, grass): where its base colour's alpha (texture times
+    // `color`) is below this, nothing is drawn, nor shadowed. 0: solid.
+    float alpha_cutoff = 0.0f;
     // A water surface: drawn after everything solid, blended, in the environment's Water look
     // (its colour and material are ignored). Its vertices' tangent w is the depth below them.
     // Waves follow its uv (metres across a face, over 16); with `emissive.x` 1 they follow

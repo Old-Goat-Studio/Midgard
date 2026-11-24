@@ -101,6 +101,9 @@ struct Material {
     // False: lit and shadowed, but it leaves no shadow of its own (see-through things: force
     // fields, water, ghosts; a shadow doesn't follow a surface shader's cutouts).
     bool casts_shadow = true;
+    // A cut-out (glTF alpha MASK: leaves, grass): where the base colour's alpha (its texture's
+    // times `color`'s) is below this, nothing is drawn or shadowed. 0: solid.
+    float alpha_cutoff = 0.0f;
     // Whether it needs a renderer material of its own (it has textures of either kind).
     bool textured() const {
         for (const std::string& t : textures)

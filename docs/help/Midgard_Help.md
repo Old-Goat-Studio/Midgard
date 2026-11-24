@@ -409,6 +409,9 @@ An imported object's **Collider** says how it is solid:
   Viewport to see it.
 - **Convex hull of each part**: each part shrink-wrapped.
 - **Exact triangles**: the model exactly, for scenery that never moves.
+- **Fitted shapes**: shapes made to fit this model, as biomes imported from Skogr have them:
+  capsules round a tree's trunk (or each stem, a palm's whole curved trunk, a cactus's arms) up
+  to where its crown starts, and a hull round each rock that you can stand and walk on.
 - **None**: nothing stops you.
 
 Trees a world type places (its **Placements**) are solid the same way.
@@ -651,6 +654,15 @@ Terrain is the ground of a large world. It's made in three layers:
    smaller ones in the same rule sink in proportion). **Choose Object** (or a
    double-click on a rule's object) changes what it places; **Remove Rule** takes it out. The
    3D view, the Viewport and the game show them.
+   **Import Skogr Biome…** brings in a biome made in Skogr (its **File ▸ Export for game
+   engines**: choose the exported folder). Each variant of its trees, plants and rocks becomes
+   one of your objects (in `objects/skogr/<biome>/`, with a simpler version drawn far off and its
+   own fitted collision; small plants, vines and grass let you through), and each of its rules
+   becomes a rule here: one of the variants at each spot, grown in patches with gaps between as
+   in Skogr, vines only where there's a tree or rock to climb, water plants only at their
+   depth. If the world type has a biome of the same name, they grow only there. Importing the
+   biome again replaces its objects and rules and leaves your own alone. Its trees' leaves are
+   cut out, so they draw and cast shadows as leaves, not squares.
    The 3D view is drawn in the background: on a big world it can take a moment to change,
    and you can carry on meanwhile.
 3. **Terrain brushes** (the **Terrain** panel): your own hand-made changes on top.

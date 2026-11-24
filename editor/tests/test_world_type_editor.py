@@ -700,3 +700,28 @@ def test_the_sky_tab_sets_stars_and_moons_with_their_pictures(panel, project, tm
     from midgard_editor import world_types
     assert world_types.moon_pictures(latest(project)) == [ref]
     cook(project, tmp_path / "pkg")  # (the engine's check: no error)
+
+
+def test_a_skogr_biome_imports_into_the_placements_and_survives_editing(panel, project, tmp_path):
+    from test_skogr_import import package
+    panel.quiet_imports = True
+    panel.import_skogr_biome(str(package(tmp_path / "pkg")))
+    rules = latest(project)["terrain"]["placements"]
+    assert [r["salt"] for r in rules] == ["skogr:forest:oak", "skogr:forest:ivy",
+                                          "skogr:forest:boulder", "skogr:forest:grass"]
+    assert panel.placements.rowCount() == 4
+    assert "(+1 variants)" in panel.placements.item(0, 0).text()
+    # Editing a row keeps what the table has no columns for (variants, patch, near, salt).
+    panel.placements.item(0, 1).setText("6")
+    oak = latest(project)["terrain"]["placements"][0]
+    assert oak["spacing"] == 6.0
+    assert oak["variants"] == ["obj_skogr_forest_oak_0", "obj_skogr_forest_oak_1"]
+    assert oak["patch"] == {"size": 16.0, "cover": 0.7} and oak["salt"] == "skogr:forest:oak"
+    assert "near" in latest(project)["terrain"]["placements"][1]
+    # Choosing another object for it places that one instead of the variants.
+    panel.set_rule_object(0, "obj_skogr_forest_ivy_0")
+    oak = latest(project)["terrain"]["placements"][0]
+    assert oak["object"] == "obj_skogr_forest_ivy_0" and "variants" not in oak
+    project.undo_stack.undo()
+    project.undo_stack.undo()
+    assert latest(project)["terrain"]["placements"][0]["spacing"] == 4.5

@@ -421,6 +421,12 @@ class WorldTypePanel(QWidget):
         remove.setToolTip("Take the selected rule out")
         remove.clicked.connect(lambda _=False: self.remove_rule())
         row.addWidget(remove)
+        skogr = QPushButton("Import Skogr Biome…")
+        skogr.setToolTip("A biome exported from Skogr (File > Export for game engines): its trees, "
+                         "plants, rocks and grass become objects (each variant, with its collision), "
+                         "and its rules placement rules here")
+        skogr.clicked.connect(lambda _=False: self.import_skogr_biome())
+        row.addWidget(skogr)
         row.addStretch(1)
         placements_layout.addLayout(row)
         self.tabs.addTab(placements, "Placements")
@@ -1093,7 +1099,7 @@ class WorldTypePanel(QWidget):
         for col, value in enumerate(values):
             self.placements.setItem(row, col, QTableWidgetItem(f"{value:g}" if isinstance(
                 value, float) else str(value)))
-        self._show_object(row, rule.get("object", ""))
+        self._show_object(row, rule.get("object", ""), rule)
         self._show_biomes(row, rule.get("biomes", []))
 
     def _placement_double_clicked(self, row: int, col: int) -> None:
@@ -1167,11 +1173,28 @@ class WorldTypePanel(QWidget):
             return 0.0
         return max(float(bounds[4]) - float(bounds[1]), 0.0)
 
-    def _show_object(self, row: int, object_id: str) -> None:
-        """The rule's object by name (its id kept with it), chosen rather than typed."""
-        obj = self.project.object(object_id) if self.project is not None and object_id else None
-        item = QTableWidgetItem(obj.name if obj else f"{object_id or '(none)'} (missing)")
+    # A rule's settings the table has no columns for (a Skogr biome's variants, patches, near;
+    # its salt), kept with its row so editing the row doesn't lose them.
+    RULE_EXTRAS = ("variants", "patch", "near", "salt")
+
+    def _show_object(self, row: int, object_id: str, rule: dict | None = None) -> None:
+        """The rule's object by name (its id kept with it), chosen rather than typed. A rule
+        with variants shows its first and how many."""
+        old = self.placements.item(row, 0)
+        extras = dict(old.data(Qt.ItemDataRole.UserRole + 1) or {}) if old is not None else {}
+        if rule is not None:
+            extras = {k: rule[k] for k in self.RULE_EXTRAS if k in rule}
+        elif object_id:  # (another object chosen: it places that, not the variants)
+            extras.pop("variants", None)
+        variants = extras.get("variants") or []
+        shown = object_id or (variants[0] if variants else "")
+        obj = self.project.object(shown) if self.project is not None and shown else None
+        name = obj.name if obj else f"{shown or '(none)'} (missing)"
+        if len(variants) > 1:
+            name += f"  (+{len(variants) - 1} variants)"
+        item = QTableWidgetItem(name)
         item.setData(Qt.ItemDataRole.UserRole, object_id)
+        item.setData(Qt.ItemDataRole.UserRole + 1, extras)
         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         item.setToolTip("Double-click (or Choose Object…) to choose what this rule places")
         was = self.placements.blockSignals(True)
@@ -1189,13 +1212,17 @@ class WorldTypePanel(QWidget):
                 cells[0] = self.placements.item(row, 0).data(Qt.ItemDataRole.UserRole) or ""
 
                 num = [0.0 if c in (0, 7) else float(text) for c, text in enumerate(cells)]
+                extras = dict(self.placements.item(row, 0).data(Qt.ItemDataRole.UserRole + 1)
+                              or {})
                 rule = {"object": cells[0], "spacing": num[1], "chance": num[2],
                         "slope": [num[3], num[4]], "height": [num[5], num[6]],
                         "scale": [num[8], num[9]], "align": num[10], "distance": num[11]}
+                rule.update(extras)
+                measured = cells[0] or (extras.get("variants") or [""])[0]
                 if num[12]:  # set into the ground: that share of the object's height
                     sink = min(max(num[12], 0.0), 100.0)
                     rule["sink"] = sink
-                    rule["sink_depth"] = round(sink / 100.0 * self.object_height(cells[0]), 4)
+                    rule["sink_depth"] = round(sink / 100.0 * self.object_height(measured), 4)
                 biomes = list(self.placements.item(row, 7).data(Qt.ItemDataRole.UserRole)
                               or [])
                 if biomes:
@@ -1281,6 +1308,32 @@ class WorldTypePanel(QWidget):
         obj = object_for_model(objects, relative)
         self.project.undo_stack.push(AddObjectCommand(self.project, obj))
         return obj.id
+
+    def import_skogr_biome(self, folder: str | None = None) -> None:
+        """Skogr's biome package (a folder with biome.json): objects and placement rules."""
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+        from ..skogr_import import SkogrError, import_biome
+        if self.project is None or self.world_type is None:
+            return
+        if folder is None:
+            folder = QFileDialog.getExistingDirectory(self, "Import a Skogr biome (its folder)")
+            if not folder:
+                return
+        try:
+            result = import_biome(self.project, folder, self.recipe)
+        except SkogrError as e:
+            QMessageBox.warning(self, "Import Skogr Biome", str(e))
+            return
+        self.save(result.recipe, f"Import the Skogr biome '{result.name}'")
+        self.placements.blockSignals(True)
+        self.placements.setRowCount(0)
+        for rule in result.recipe.get("terrain", {}).get("placements", []):
+            self._rule_row(rule)
+        self.placements.blockSignals(False)
+        self.last_import = result
+        if result.warnings and not getattr(self, "quiet_imports", False):
+            QMessageBox.information(self, "Import Skogr Biome", "\n".join(result.warnings))
 
     def remove_rule(self) -> None:
         row = self.placements.currentRow()

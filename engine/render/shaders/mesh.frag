@@ -9,5 +9,7 @@
 
 void main() {
     const SurfaceInput i = surface_input();
-    out_color = light_surface(i, material_surface(i));
+    const Surface s = material_surface(i);
+    if (s.alpha < s.cutout) discard;  // a cut-out material (leaves): only its shape is drawn
+    out_color = light_surface(i, s);
 }

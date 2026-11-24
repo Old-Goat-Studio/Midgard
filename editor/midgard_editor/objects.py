@@ -27,10 +27,12 @@ from . import content_cache, engine
 # How an imported object collides: one box round it all (the default, cheap and stable), a
 # tree's trunk (an upright cylinder as tall as the model, "trunk_width" across: the branches
 # and leaves let the player through), each part's convex hull, each part's exact triangles
-# (static scenery only), or not at all.
+# (static scenery only), fitted shapes (the settings' "shapes", as Skogr fits them to its trees
+# and rocks: capsules along trunks and arms, a convex hull per rock), or not at all.
 COLLIDERS = {"box": "Box round it all", "trunk": "Tree trunk (upright cylinder)",
              "convex": "Convex hull of each part",
-             "mesh": "Exact triangles (static only)", "none": "None"}
+             "mesh": "Exact triangles (static only)",
+             "shapes": "Fitted shapes (capsules, hulls: from Skogr)", "none": "None"}
 TRUNK_WIDTH = 0.5  # metres across, unless the object says
 TEXTURE_SLOTS = ("base_color", "metallic_roughness", "normal", "occlusion", "emissive")
 MODEL_SUFFIXES = (".gltf", ".glb")
@@ -88,6 +90,8 @@ def _material(object_id: str, m: dict[str, Any]) -> dict[str, Any]:
         out["normal_scale"] = m["normal_scale"]
     if m["occlusion_strength"] != 1.0:
         out["occlusion_strength"] = m["occlusion_strength"]
+    if m.get("alpha_cutoff", 0.0) > 0.0:  # glTF's alpha MASK: leaves, grass
+        out["alpha_cutoff"] = round(float(m["alpha_cutoff"]), 4)
     if m["textures"]:
         out["textures"] = {slot: texture_id(object_id, index)
                            for slot, index in m["textures"].items()}
@@ -168,8 +172,58 @@ def cook_object(objects_dir: Path, obj: ObjectDef) -> CookedObject:
         parts.append({"name": "collider", "components": trunk_collider(
             model["bounds"], float(obj.settings.get("trunk_width", TRUNK_WIDTH)))})
         part_materials.append(-1)
+    elif collider == "shapes":
+        scale = float(obj.settings.get("scale", 1.0))
+        for k, shape in enumerate(obj.settings.get("shapes", [])):
+            try:
+                components = fitted_collider(shape, scale)
+            except (KeyError, TypeError, ValueError) as e:
+                warnings.append(f"collision shape {k + 1}: {e}; left out")
+                continue
+            if components is None:
+                continue
+            if shape.get("shape") == "convex":
+                hull = objects_dir / str(shape.get("source", ""))
+                if not shape.get("source") or not hull.is_file():
+                    warnings.append(f"collision shape {k + 1}: its hull '{shape.get('source')}' is "
+                                    "not in the objects folder; left out")
+                    continue
+                files[hull_id(obj.id, k)] = (f"models/{obj.id}/hull{k}.glb", hull.read_bytes())
+                components["collider"]["mesh"] = hull_id(obj.id, k)
+            parts.append({"name": f"collider {k + 1}", "components": components})
+            part_materials.append(-1)
     return CookedObject(parts, files, warnings, list(model["materials"]), list(model["bounds"]),
                         part_materials)
+
+
+def hull_id(object_id: str, index: int) -> str:
+    return f"obj:{object_id}/hull{index}"
+
+
+def fitted_collider(shape: dict[str, Any], scale: float = 1.0) -> dict[str, Any] | None:
+    """A fitted collision shape (Skogr's, in the model's own space) as a part's components:
+    {"shape": "capsule", "a": [x, y, z], "b": [x, y, z], "radius": r} (end to end from a to b:
+    an upright capsule turned to lie along a-b), or {"shape": "convex", ...} (its mesh is added
+    by the caller). Soft shapes and unknown ones: None."""
+    kind = shape.get("shape")
+    if kind == "capsule":
+        a = [float(c) * scale for c in shape["a"]]
+        b = [float(c) * scale for c in shape["b"]]
+        r = float(shape["radius"]) * scale
+        if r <= 0.0:
+            raise ValueError("a capsule's radius is above 0")
+        d = [q - p for p, q in zip(a, b, strict=True)]
+        length = math.sqrt(sum(c * c for c in d))
+        # R = Ry(yaw) Rx(pitch) takes +Y to (sin p sin y, cos p, sin p cos y)
+        pitch = math.degrees(math.acos(max(-1.0, min(1.0, d[1] / length)))) if length > 1e-9 else 0.0
+        yaw = math.degrees(math.atan2(d[0], d[2])) if length > 1e-9 else 0.0
+        return {"transform": {"position": [(p + q) / 2 for p, q in zip(a, b, strict=True)],
+                              "rotation": [round(pitch, 4), round(yaw, 4), 0.0]},
+                "collider": {"shape": "capsule", "radius": round(r, 4),
+                             "height": round(length + 2.0 * r, 4)}}
+    if kind == "convex":
+        return {"collider": {"shape": "convex"}}
+    return None
 
 
 def trunk_collider(bounds: list[float], width: float) -> dict[str, Any]:

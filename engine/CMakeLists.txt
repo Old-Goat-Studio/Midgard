@@ -66,7 +66,7 @@ file(MAKE_DIRECTORY "${SHADER_OUT}")
 set(SHADER_HEADERS)
 # Each shader becomes a header with a C array named after it (mesh.vert -> mesh_vert).
 foreach(shader mesh.vert mesh_skinned.vert mesh.frag water.frag terrain.frag shadow.vert
-        shadow_skinned.vert sky.vert sky.frag line.vert line.frag
+        shadow_skinned.vert shadow_cut.vert shadow_cut.frag sky.vert sky.frag line.vert line.frag
         overlay.vert overlay.frag fullscreen.vert tonemap.frag falling.vert falling.frag
         surface_error.frag ui.vert ui.frag)
     string(REPLACE "." "_" name "${shader}")

@@ -38,6 +38,8 @@
 #include "mesh_vert.h"
 #include "overlay_frag.h"
 #include "overlay_vert.h"
+#include "shadow_cut_frag.h"
+#include "shadow_cut_vert.h"
 #include "shadow_skinned_vert.h"
 #include "shadow_vert.h"
 #include "sky_frag.h"
@@ -129,7 +131,8 @@ struct PushData {
     glm::vec4 base_color;
     glm::vec4 emissive;
     glm::vec4 params;       // metallic, roughness, normal scale, occlusion strength
-    glm::vec4 extra{0.0f};  // x: where a surface shader's settings start in the palette (vec4s)
+    glm::vec4 extra{0.0f};  // x: where a surface shader's settings start in the palette (vec4s);
+                            // y: the material's alpha cutoff (0: solid)
 };
 static_assert(sizeof(PushData) <= 128);
 
@@ -173,6 +176,12 @@ constexpr std::uint32_t kPaletteStart = 1024;  // joint matrices a frame's palet
 struct ShadowSkinPush {
     glm::mat4 model_light;
     std::uint32_t first;
+};
+
+// Must match shaders/shadow_cut.vert and .frag.
+struct ShadowCutPush {
+    glm::mat4 model_light;
+    glm::vec4 cut;  // x: alpha cutoff, y: the base colour's alpha
 };
 
 struct GpuMesh {
@@ -411,6 +420,9 @@ struct Renderer::Impl {
     VkSampler shadow_sampler = VK_NULL_HANDLE;
     VkPipelineLayout shadow_layout = VK_NULL_HANDLE;
     VkPipeline shadow_pipeline = VK_NULL_HANDLE;
+    // Cut-out materials' shadows: their base colour texture's alpha decides (set 0: a material).
+    VkPipelineLayout shadow_cut_layout = VK_NULL_HANDLE;
+    VkPipeline shadow_cut_pipeline = VK_NULL_HANDLE;
     VkPipelineLayout shadow_skinned_layout = VK_NULL_HANDLE;
     VkPipeline shadow_skinned_pipeline = VK_NULL_HANDLE;
 
@@ -1965,6 +1977,48 @@ struct Renderer::Impl {
         vkDestroyShaderModule(device, vert, nullptr);
         check(result, "Creating the shadow pipeline");
 
+        // Cut-outs: the same, with their uv and a fragment stage that discards where the
+        // material's base colour alpha is below its cutoff.
+        {
+            VkPushConstantRange cut_push{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                                         sizeof(ShadowCutPush)};
+            VkPipelineLayoutCreateInfo cinfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+            cinfo.setLayoutCount = 1;
+            cinfo.pSetLayouts = &material_set_layout;
+            cinfo.pushConstantRangeCount = 1;
+            cinfo.pPushConstantRanges = &cut_push;
+            check(vkCreatePipelineLayout(device, &cinfo, nullptr, &shadow_cut_layout),
+                  "Creating the cut-out shadow pipeline layout");
+            VkShaderModule cvert = shader(shadow_cut_vert, sizeof(shadow_cut_vert));
+            VkShaderModule cfrag = shader(shadow_cut_frag, sizeof(shadow_cut_frag));
+            std::array<VkPipelineShaderStageCreateInfo, 2> cstages{};
+            cstages[0] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+            cstages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+            cstages[0].module = cvert;
+            cstages[0].pName = "main";
+            cstages[1] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
+            cstages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+            cstages[1].module = cfrag;
+            cstages[1].pName = "main";
+            const std::array<VkVertexInputAttributeDescription, 2> cattrs{{
+                {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, position)},
+                {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(Vertex, uv)},
+            }};
+            VkPipelineVertexInputStateCreateInfo cinput = vinput;
+            cinput.vertexAttributeDescriptionCount = static_cast<uint32_t>(cattrs.size());
+            cinput.pVertexAttributeDescriptions = cattrs.data();
+            VkGraphicsPipelineCreateInfo cpinfo = info;
+            cpinfo.stageCount = static_cast<uint32_t>(cstages.size());
+            cpinfo.pStages = cstages.data();
+            cpinfo.pVertexInputState = &cinput;
+            cpinfo.layout = shadow_cut_layout;
+            const VkResult cut_result = vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &cpinfo,
+                                                                  nullptr, &shadow_cut_pipeline);
+            vkDestroyShaderModule(device, cvert, nullptr);
+            vkDestroyShaderModule(device, cfrag, nullptr);
+            check(cut_result, "Creating the cut-out shadow pipeline");
+        }
+
         // Skinned meshes: their joints and weights, and the frame's palette (set 0).
         VkPushConstantRange skin_push{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(ShadowSkinPush)};
         VkPipelineLayoutCreateInfo slinfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
@@ -2018,13 +2072,17 @@ struct Renderer::Impl {
             vkCmdSetViewport(cmd, 0, 1, &vp);
             vkCmdSetScissor(cmd, 0, 1, &scissor);
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_pipeline);
-            bool any_skinned = false;
+            bool any_skinned = false, any_cut = false;
             for (const DrawItem& d : draws) {
                 if (d.mesh >= meshes.size() || !d.casts_shadow || d.water) continue;
                 const GpuMesh& m = meshes[d.mesh];
                 if (m.index_count == 0) continue;
                 if (m.skinned && !d.skin.empty()) {
                     any_skinned = true;
+                    continue;
+                }
+                if (d.alpha_cutoff > 0.0f) {  // (below, with their material's texture)
+                    any_cut = true;
                     continue;
                 }
                 const glm::vec3 center(d.model * glm::vec4(m.center, 1.0f));
@@ -2039,6 +2097,38 @@ struct Renderer::Impl {
                 vkCmdBindVertexBuffers(cmd, 0, 1, &m.vertices.buffer, &offset);
                 vkCmdBindIndexBuffer(cmd, m.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
                 vkCmdDrawIndexed(cmd, m.index_count, 1, 0, 0, 0);
+            }
+            if (any_cut) {
+                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_cut_pipeline);
+                MaterialId bound = ~0u;
+                for (const DrawItem& d : draws) {
+                    if (d.mesh >= meshes.size() || !d.casts_shadow || d.water ||
+                        d.alpha_cutoff <= 0.0f || !d.skin.empty())
+                        continue;
+                    const GpuMesh& m = meshes[d.mesh];
+                    if (m.index_count == 0) continue;
+                    const glm::vec3 center(d.model * glm::vec4(m.center, 1.0f));
+                    const float scale = std::max({glm::length(glm::vec3(d.model[0])),
+                                                  glm::length(glm::vec3(d.model[1])),
+                                                  glm::length(glm::vec3(d.model[2]))});
+                    if (!casts_into(cascades, c, center, m.radius * scale)) continue;
+                    const MaterialId material = d.material < materials.size() ? d.material : 0;
+                    if (material != bound) {
+                        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                                shadow_cut_layout, 0, 1, &materials[material], 0,
+                                                nullptr);
+                        bound = material;
+                    }
+                    const ShadowCutPush push{cascades.view_proj[size_t(c)] * d.model,
+                                             glm::vec4(d.alpha_cutoff, d.color.a, 0.0f, 0.0f)};
+                    vkCmdPushConstants(cmd, shadow_cut_layout,
+                                       VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                                       sizeof(push), &push);
+                    VkDeviceSize offset = 0;
+                    vkCmdBindVertexBuffers(cmd, 0, 1, &m.vertices.buffer, &offset);
+                    vkCmdBindIndexBuffer(cmd, m.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
+                    vkCmdDrawIndexed(cmd, m.index_count, 1, 0, 0, 0);
+                }
             }
             if (any_skinned) {
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shadow_skinned_pipeline);
@@ -2785,7 +2875,7 @@ struct Renderer::Impl {
                         glm::vec4(to_linear(d.emissive) * d.emissive_strength,
                                   skinned ? float(frame.skin_first[i]) : 0.0f),
                         glm::vec4(d.metallic, d.roughness, d.normal_scale, d.occlusion_strength),
-                        glm::vec4(float(frame.settings_first[i]), 0.0f, 0.0f, 0.0f)};
+                        glm::vec4(float(frame.settings_first[i]), d.alpha_cutoff, 0.0f, 0.0f)};
                     vkCmdPushConstants(cmd, pipeline_layout,
                                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                                        sizeof(push), &push);
@@ -2858,7 +2948,8 @@ struct Renderer::Impl {
             }
             PushData push{d.model, to_linear(d.color),
                           glm::vec4(to_linear(d.emissive) * d.emissive_strength, 0.0f),
-                          glm::vec4(d.metallic, d.roughness, d.normal_scale, d.occlusion_strength)};
+                          glm::vec4(d.metallic, d.roughness, d.normal_scale, d.occlusion_strength),
+                          glm::vec4(0.0f, d.alpha_cutoff, 0.0f, 0.0f)};
             vkCmdPushConstants(cmd, pipeline_layout,
                                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                                sizeof(push), &push);
@@ -2887,7 +2978,8 @@ struct Renderer::Impl {
                     d.model, to_linear(d.color),
                     glm::vec4(to_linear(d.emissive) * d.emissive_strength,
                               float(frame.skin_first[i])),
-                    glm::vec4(d.metallic, d.roughness, d.normal_scale, d.occlusion_strength)};
+                    glm::vec4(d.metallic, d.roughness, d.normal_scale, d.occlusion_strength),
+                    glm::vec4(0.0f, d.alpha_cutoff, 0.0f, 0.0f)};
                 vkCmdPushConstants(cmd, pipeline_layout,
                                    VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                                    sizeof(push), &push);
@@ -3058,6 +3150,8 @@ struct Renderer::Impl {
             if (line_top_pipeline) vkDestroyPipeline(device, line_top_pipeline, nullptr);
             if (shadow_pipeline) vkDestroyPipeline(device, shadow_pipeline, nullptr);
             if (shadow_layout) vkDestroyPipelineLayout(device, shadow_layout, nullptr);
+            if (shadow_cut_pipeline) vkDestroyPipeline(device, shadow_cut_pipeline, nullptr);
+            if (shadow_cut_layout) vkDestroyPipelineLayout(device, shadow_cut_layout, nullptr);
             if (shadow_skinned_pipeline)
                 vkDestroyPipeline(device, shadow_skinned_pipeline, nullptr);
             if (shadow_skinned_layout)

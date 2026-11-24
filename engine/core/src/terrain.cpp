@@ -296,6 +296,34 @@ TerrainSettings terrain_from_json(const nlohmann::json& j) {
             number("sink", rule.sink);
             number("sink_depth", rule.sink_depth);
             rule.salt = r.value("salt", std::string());
+            const auto names = [&](const nlohmann::json& v, const char* what,
+                                   std::vector<std::string>& into) {
+                if (!v.is_array()) throw std::runtime_error(std::string("placement: ") + what);
+                for (const nlohmann::json& n : v) {
+                    if (!n.is_string()) throw std::runtime_error(std::string("placement: ") + what);
+                    into.push_back(n.get<std::string>());
+                }
+            };
+            if (r.contains("variants"))
+                names(r.at("variants"), "\"variants\" is a list of object ids", rule.variants);
+            if (r.contains("patch")) {
+                const nlohmann::json& p = r.at("patch");
+                if (!p.is_object() || (p.contains("size") && !p.at("size").is_number()) ||
+                    (p.contains("cover") && !p.at("cover").is_number()))
+                    throw std::runtime_error("placement: \"patch\" is {\"size\": m, \"cover\": 0 to 1}");
+                rule.patch_size = p.value("size", rule.patch_size);
+                rule.patch_cover = p.value("cover", rule.patch_cover);
+            }
+            if (r.contains("near")) {
+                const nlohmann::json& n = r.at("near");
+                if (!n.is_object() || (n.contains("distance") && !n.at("distance").is_number()))
+                    throw std::runtime_error(
+                        "placement: \"near\" is {\"distance\": m, \"objects\": [ids]}");
+                rule.near_distance = n.value("distance", 0.0);
+                if (n.contains("objects"))
+                    names(n.at("objects"), "near's \"objects\" is a list of object ids",
+                          rule.near_objects);
+            }
             if (r.contains("biomes")) {
                 if (!r.at("biomes").is_array())
                     throw std::runtime_error("placement: \"biomes\" is a list of names");
@@ -352,6 +380,14 @@ nlohmann::json terrain_to_json(const TerrainSettings& t) {
             if (r.sink != 0.0 || r.sink_depth != 0.0) {  // (none: as before sinking)
                 rule["sink"] = r.sink;
                 rule["sink_depth"] = r.sink_depth;
+            }
+            // (Skogr's: written only when used, so older rules read and write as before)
+            if (!r.variants.empty()) rule["variants"] = r.variants;
+            if (r.patch_cover < 1.0)
+                rule["patch"] = {{"size", r.patch_size}, {"cover", r.patch_cover}};
+            if (r.near_distance > 0.0) {
+                rule["near"] = {{"distance", r.near_distance}};
+                if (!r.near_objects.empty()) rule["near"]["objects"] = r.near_objects;
             }
             j["placements"].push_back(std::move(rule));
         }
@@ -448,8 +484,18 @@ std::vector<std::string> terrain_problems(const TerrainSettings& t) {
     if (int(t.placements.size()) > kMaxPlacementRules)
         out.push_back("placements: at most " + std::to_string(kMaxPlacementRules) + " rules");
     for (const PlacementRule& r : t.placements) {
-        const std::string who = "placing '" + r.object + "': ";
-        if (r.object.empty()) out.push_back("placing: which object it places is needed");
+        const std::string who =
+            "placing '" + (r.variants.empty() ? r.object : r.variants.front()) + "': ";
+        if (r.object.empty() && r.variants.empty())
+            out.push_back("placing: which object it places is needed");
+        for (const std::string& v : r.variants)
+            if (v.empty()) out.push_back(who + "a variant names no object");
+        if (!(r.patch_size >= 1.0 && r.patch_size <= 5000.0))
+            out.push_back(who + "the patches' size is from 1 to 5000 m");
+        if (!(r.patch_cover >= 0.0 && r.patch_cover <= 1.0))
+            out.push_back(who + "the patches' cover is 0 to 1");
+        if (!(r.near_distance >= 0.0 && r.near_distance <= 100.0))
+            out.push_back(who + "near is from 0 to 100 m");
         if (!(r.spacing >= 0.5 && r.spacing <= 1000.0))
             out.push_back(who + "the spacing is from 0.5 to 1000 m");
         if (!(r.chance >= 0.0 && r.chance <= 1.0)) out.push_back(who + "the chance is 0 to 1");
@@ -649,6 +695,44 @@ Terrain::Terrain(const Body& body, const TerrainSettings& settings,
             reach_.push_back(reach + s.radius);
         }
     }
+    // Each rule's patch level: the noise at a fixed sample of points (its own seed), sorted; the
+    // level with patch_cover of them above it. The noise is the same everywhere, so this share
+    // of any large stretch of ground is in patches.
+    for (size_t r = 0; r < settings_.placements.size(); ++r) {
+        const PlacementRule& rule = settings_.placements[r];
+        if (rule.patch_cover >= 1.0) {
+            patch_threshold_.push_back(-1e300);
+            continue;
+        }
+        if (rule.patch_cover <= 0.0) {
+            patch_threshold_.push_back(1e300);
+            continue;
+        }
+        det::Rng rng(rule_seed(r) ^ det::tag("patch sample"));
+        std::vector<double> sample(2048);
+        for (double& s : sample) {
+            const double x = rng.uniform() * 400.0 - 200.0, y = rng.uniform() * 400.0 - 200.0,
+                         z = rng.uniform() * 400.0 - 200.0;
+            s = double(det::fbm(rule_seed(r) ^ det::tag("patch"), x, y, z, 2));
+        }
+        std::sort(sample.begin(), sample.end());
+        const size_t at = std::min(sample.size() - 1,
+                                   size_t((1.0 - rule.patch_cover) * double(sample.size())));
+        patch_threshold_.push_back(sample[at]);
+    }
+}
+
+std::uint64_t Terrain::rule_seed(size_t r) const {
+    return seed_ ^ det::tag("placement") ^ det::mix64(r + 1) ^
+           det::tag(settings_.placements[r].salt.c_str());
+}
+
+bool Terrain::in_patch(size_t r, int face, double u, double v) const {
+    const PlacementRule& rule = settings_.placements[r];
+    if (rule.patch_cover >= 1.0) return true;
+    const glm::dvec3 q = noise_position(face, u, v) / std::max(rule.patch_size, 1.0);
+    return double(det::fbm(rule_seed(r) ^ det::tag("patch"), q.x, q.y, q.z, 2)) >=
+           patch_threshold_[r];
 }
 
 std::int64_t Terrain::chunks_u(int level) const {
@@ -1113,10 +1197,48 @@ std::vector<TerrainPlacement> Terrain::placements_in(const ChunkKey& tile) const
     const double cu = double(chunks_u(tile.level)), cv = double(chunks_v(tile.level));
     const double u0 = double(tile.x) / cu, u1 = double(tile.x + 1) / cu;
     const double v0 = double(tile.y) / cv, v1 = double(tile.y + 1) / cv;
-    for (size_t r = 0; r < settings_.placements.size(); ++r) {
+    const std::vector<PlacementRule>& rules = settings_.placements;
+    for (size_t r = 0; r < rules.size(); ++r) {
+        if (rules[r].near_distance <= 0.0) {
+            rule_candidates(r, tile.face, u0, u1, v0, v1, out);
+            continue;
+        }
+        // Near: the placements round the tile that can hold it up (out to near's distance: on
+        // this face; across a face edge or a cylinder's join they aren't looked for).
+        std::vector<TerrainPlacement> here, supports;
+        rule_candidates(r, tile.face, u0, u1, v0, v1, here);
+        if (here.empty()) continue;
+        const double d = rules[r].near_distance;
+        const double mu = d / size.x, mv = d / size.y;
+        for (size_t s = 0; s < rules.size(); ++s) {
+            if (s == r || rules[s].near_distance > 0.0) continue;
+            std::vector<TerrainPlacement> found;
+            rule_candidates(s, tile.face, std::max(0.0, u0 - mu), std::min(1.0, u1 + mu),
+                            std::max(0.0, v0 - mv), std::min(1.0, v1 + mv), found);
+            for (const TerrainPlacement& p : found) {
+                const std::vector<std::string>& want = rules[r].near_objects;
+                if (want.empty() || std::find(want.begin(), want.end(),
+                                              rules[s].object_at(p.variant)) != want.end())
+                    supports.push_back(p);
+            }
+        }
+        for (const TerrainPlacement& p : here)
+            for (const TerrainPlacement& s : supports)
+                if (glm::length(p.position - s.position) <= d) {
+                    out.push_back(p);
+                    break;
+                }
+    }
+    return out;
+}
+
+void Terrain::rule_candidates(size_t r, int face, double u0, double u1, double v0, double v1,
+                              std::vector<TerrainPlacement>& out) const {
+    const glm::dvec2 size = body_.shape.face_size();
+    {
         const PlacementRule& rule = settings_.placements[r];
-        const std::uint64_t rule_seed =
-            seed_ ^ det::tag("placement") ^ det::mix64(r + 1) ^ det::tag(rule.salt.c_str());
+        const std::uint64_t rule_seed = this->rule_seed(r);
+        const ChunkKey tile{face, 0, 0, 0};
         const auto first = [&](double t, double extent) {
             return std::int64_t(std::floor(t * extent / rule.spacing));
         };
@@ -1150,8 +1272,13 @@ std::vector<TerrainPlacement> Terrain::placements_in(const ChunkKey& tile) const
                                            settings_.biomes[size_t(b)].name) == rule.biomes.end())
                         continue;
                 }
+                if (!in_patch(r, tile.face, u, v)) continue;
                 TerrainPlacement p;
                 p.rule = int(r);
+                // (its own hash: the draws above stay as they were before variants)
+                if (!rule.variants.empty())
+                    p.variant = int(det::hash3(rule_seed ^ det::tag("variant"), cx, cy, tile.face) %
+                                    rule.variants.size());
                 p.face = tile.face;
                 p.u = u;
                 p.v = v;
@@ -1169,7 +1296,6 @@ std::vector<TerrainPlacement> Terrain::placements_in(const ChunkKey& tile) const
                 out.push_back(p);
             }
     }
-    return out;
 }
 
 glm::vec4 Terrain::biome_at(int face, double u, double v) const {

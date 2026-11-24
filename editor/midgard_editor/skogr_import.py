@@ -1,0 +1,229 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Importing a biome made in Skogr (its "Export for game engines" package) into a world type.
+
+A package is a folder: biome.json (format "skogr-biome-package") and meshes/*.glb. Each variant
+of each tree, plant and rock type becomes an object (its model copied into the project's
+objects/skogr/<biome>/ folder, its simpler LOD drawn from a distance, and Skogr's collision as
+the object's "shapes" collider: capsules round trunks, a convex hull per rock; small plants,
+vines and grass let the player through). Each item's population rule becomes a placement rule:
+
+    density (per 100 m^2)  -> spacing and chance (one candidate a cell; chance = density x cell / 100)
+    variants               -> "variants": one picked per placement
+    patch size and cover   -> "patch"
+    near support (vines)   -> "near": within that distance of the biome's trees and rocks
+    slope                  -> slope
+    water depth window     -> height above the sea (depth d below the surface = height -d)
+    height window (a share of the terrain's height range) -> height above the sea, from the world
+                              type's base and height scale (approximate: a note says so)
+    grass coverage         -> a 2 x 2 m patch of clumps per cell of 2 m, chance = the coverage
+
+Rules come in with salts "skogr:<biome>:<item>": importing the biome again replaces them (and
+its objects), leaving the world type's other rules alone. A world-type biome of the same name, if
+there is one, is the only one they grow in.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import math
+import re
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from .objects import ObjectDef
+
+FORMAT = "skogr-biome-package"
+MAX_RULES = 16          # the engine's kMaxPlacementRules
+OPEN = 20.0             # Skogr's water-depth limits at +/- this are open
+GRASS_SPACING = 2.0     # m: a grass patch mesh covers this square
+
+
+class SkogrError(Exception):
+    """A package that can't be imported. The message is shown to the user."""
+
+
+@dataclass
+class ImportResult:
+    name: str
+    recipe: dict[str, Any]
+    objects: list[str] = field(default_factory=list)
+    rules: int = 0
+    warnings: list[str] = field(default_factory=list)
+
+
+def slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "biome"
+
+
+def _spacing_chance(density_per_100m2: float, min_spacing: float) -> tuple[float, float]:
+    """One candidate a cell of `spacing` metres with `chance`: density / 100 a square metre."""
+    d = max(float(density_per_100m2), 0.0)
+    if d <= 0.0:
+        return 10.0, 0.0
+    s = max(float(min_spacing), 1.0)
+    c = d * s * s / 100.0
+    if c > 1.0:
+        s, c = 10.0 / math.sqrt(d), 1.0
+    return round(min(max(s, 0.5), 1000.0), 3), round(min(c, 1.0), 4)
+
+
+def _heights(rules: dict[str, Any], terrain: dict[str, Any], notes: list[str], who: str) -> list[float]:
+    """The height-above-sea window for Skogr's water-depth and height-share windows."""
+    lo, hi = -1e6, 1e6
+    dmin, dmax = float(rules.get("depth_min", -OPEN)), float(rules.get("depth_max", 0.0))
+    if dmax < OPEN - 1e-6:
+        lo = -dmax
+    if dmin > -OPEN + 1e-6:
+        hi = -dmin
+    hmin, hmax = float(rules.get("height_min", 0.0)), float(rules.get("height_max", 1.0))
+    if hmin > 1e-6 or hmax < 1.0 - 1e-6:
+        base, scale = float(terrain.get("base", 8.0)), float(terrain.get("height_scale", 60.0))
+        sea = float(terrain.get("sea_level", 0.0))
+        low, high = base - scale - sea, base + scale - sea
+        lo = max(lo, low + hmin * (high - low))
+        hi = min(hi, low + hmax * (high - low))
+        notes.append(f"{who}: its height window ({hmin:g} to {hmax:g} of the terrain's range) became "
+                     f"{lo:.0f} to {hi:.0f} m above the sea, from this world type's base and height "
+                     "scale; adjust it to suit the ground")
+    if lo > hi:
+        lo, hi = hi, lo
+    return [round(lo, 3), round(hi, 3)]
+
+
+def import_biome(project, folder, recipe: dict[str, Any]) -> ImportResult:
+    """Objects in the project (made now) and a new recipe (the caller saves it, one undoable
+    step) with the biome's placement rules."""
+    folder = Path(folder)
+    try:
+        doc = json.loads((folder / "biome.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise SkogrError(f"{folder} has no Skogr biome (biome.json): {e}") from None
+    if doc.get("format") != FORMAT:
+        raise SkogrError("biome.json isn't a Skogr biome package (Skogr: File > Export for game "
+                         "engines)")
+    if int(doc.get("version", 0)) > 1:
+        raise SkogrError(f"this package is version {doc['version']}, newer than this editor reads (1)")
+    name = str(doc.get("name") or folder.name)
+    bslug = slug(name)
+    prefix = f"skogr:{bslug}:"
+    new_recipe = copy.deepcopy(recipe)
+    terrain = new_recipe.setdefault("terrain", {})
+    kept = [r for r in terrain.get("placements", []) if not str(r.get("salt", "")).startswith(prefix)]
+    notes: list[str] = []
+    biome_names = [b.get("name") for b in terrain.get("biomes", [])]
+    in_biome = [name] if name in biome_names else []
+
+    # the models, into objects/skogr/<biome>/ (a biome imported again replaces its objects)
+    for old in project.objects():
+        if old.id.startswith(f"obj_skogr_{bslug}_"):
+            project.delete_object(old.id)
+    dest = Path(project.objects_dir) / "skogr" / bslug
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True)
+    for f in (folder / "meshes").glob("*.glb"):
+        shutil.copy2(f, dest / f.name)
+
+    def source(rel: str) -> str:
+        return f"skogr/{bslug}/{Path(rel).name}"
+
+    objects: list[str] = []
+    rules: list[dict[str, Any]] = []
+    supports: list[str] = []          # trees and rocks: what vines need near them
+
+    def make(item_id: str, k: int, title: str, mesh: str, shapes: list, lods: list) -> str:
+        oid = f"obj_skogr_{bslug}_{item_id}_{k}"
+        fitted = []
+        for s in shapes:
+            if s.get("shape") == "capsule":
+                fitted.append({k2: s[k2] for k2 in ("shape", "a", "b", "radius")})
+            elif s.get("shape") == "convex" and s.get("mesh"):
+                fitted.append({"shape": "convex", "source": source(s["mesh"])})
+        settings: dict[str, Any] = {"collider": "shapes" if fitted else "none"}
+        if fitted:
+            settings["shapes"] = fitted
+        if lods:
+            settings["lods"] = [{"source": source(lod["mesh"]), "distance": float(lod["distance"])}
+                                for lod in lods]
+        project.put_object(ObjectDef(oid, title, source(mesh), settings))
+        objects.append(oid)
+        return oid
+
+    for sp in doc.get("species", []):
+        ids = [make(sp["id"], k, f"{sp['name']} {k + 1}", v["mesh"], v.get("collision", []),
+                    v.get("lods", []))
+               for k, v in enumerate(sp.get("variants", []))]
+        if not ids:
+            continue
+        r = sp.get("rules", {})
+        spacing, chance = _spacing_chance(r.get("density", 0.0), r.get("spacing", 0.0))
+        soft = all(s.get("shape") != "capsule" for v in sp["variants"] for s in v.get("collision", []))
+        tall = float(sp.get("height", 5.0))
+        rule = {"variants": ids, "spacing": spacing, "chance": chance,
+                "slope": [float(r.get("slope_min", 0.0)), float(r.get("slope_max", 35.0))],
+                "height": _heights(r, terrain, notes, sp["name"]), "scale": [0.9, 1.1], "align": 0.0,
+                "distance": 80.0 if soft else round(min(400.0, max(150.0, tall * 25.0)), 1),
+                "salt": prefix + sp["id"]}
+        if float(r.get("patch_cover", 1.0)) < 1.0:
+            rule["patch"] = {"size": max(float(r.get("patch_size", 12.0)), 1.0),
+                             "cover": float(r["patch_cover"])}
+        if float(r.get("near_support", 0.0)) > 0.0:
+            rule["near"] = {"distance": min(float(r["near_support"]), 100.0)}
+        elif sp.get("trunk_type") != "Vine":
+            supports += ids
+        if in_biome:
+            rule["biomes"] = in_biome
+        rules.append(rule)
+    for rk in doc.get("rocks", []):
+        ids = [make(rk["id"], k, f"{rk['name']} {k + 1}", v["mesh"], v.get("collision", []), [])
+               for k, v in enumerate(rk.get("variants", []))]
+        if not ids:
+            continue
+        supports += ids
+        r = rk.get("rules", {})
+        spacing, chance = _spacing_chance(r.get("density", 0.0), r.get("spacing", 0.0))
+        rule = {"variants": ids, "spacing": spacing, "chance": chance,
+                "slope": [float(r.get("slope_min", 0.0)), float(r.get("slope_max", 90.0))],
+                "height": _heights(r, terrain, notes, rk["name"]), "scale": [0.8, 1.2], "align": 0.5,
+                "distance": 150.0, "salt": prefix + rk["id"]}
+        if float(r.get("patch_cover", 1.0)) < 1.0:
+            rule["patch"] = {"size": max(float(r.get("patch_size", 12.0)), 1.0),
+                             "cover": float(r["patch_cover"])}
+        if in_biome:
+            rule["biomes"] = in_biome
+        rules.append(rule)
+    for gr in doc.get("grass", []):
+        patch = gr.get("patch")
+        if not patch:
+            continue
+        oid = make(gr["id"], 0, gr["name"], patch["mesh"], [], [])
+        r = gr.get("rules", {})
+        rule = {"object": oid, "spacing": float(patch.get("side", GRASS_SPACING)),
+                "chance": round(min(max(float(r.get("density", 0.85)), 0.0), 1.0), 4),
+                "slope": [float(r.get("slope_min", 0.0)), float(r.get("slope_max", 35.0))],
+                "height": _heights(r, terrain, notes, gr["name"]), "scale": [0.85, 1.15], "align": 1.0,
+                "distance": 60.0, "salt": prefix + gr["id"]}
+        if float(r.get("patch_cover", 1.0)) < 1.0:
+            rule["patch"] = {"size": max(float(r.get("patch_size", 10.0)), 1.0),
+                             "cover": float(r["patch_cover"])}
+        if in_biome:
+            rule["biomes"] = in_biome
+        rules.append(rule)
+    for rule in rules:                      # vines: near the biome's trees and rocks
+        if "near" in rule:
+            if supports:
+                rule["near"]["objects"] = supports
+            else:
+                del rule["near"]
+                notes.append(f"{rule['salt'][len(prefix):]}: nothing in the biome to climb, so it "
+                             "grows anywhere")
+    if len(kept) + len(rules) > MAX_RULES:
+        raise SkogrError(f"'{name}' has {len(rules)} rules and this world type {len(kept)} others: "
+                         f"at most {MAX_RULES} in all. Remove some rules first.")
+    terrain["placements"] = kept + rules
+    if not in_biome and biome_names:
+        notes.append(f"No biome here is called '{name}', so its rules grow in every biome: choose "
+                     "theirs in the Biomes column")
+    return ImportResult(name, new_recipe, objects, len(rules), notes)

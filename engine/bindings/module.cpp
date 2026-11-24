@@ -185,6 +185,7 @@ PYBIND11_MODULE(_midgard, m) {
                 d["emissive_strength"] = mat.emissive_strength;
                 d["normal_scale"] = mat.normal_scale;
                 d["occlusion_strength"] = mat.occlusion_strength;
+                d["alpha_cutoff"] = mat.alpha_cutoff;
                 py::dict slots;
                 const std::pair<const char*, int> texture_slots[] = {
                     {"base_color", mat.base_color_texture},

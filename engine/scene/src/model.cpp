@@ -218,6 +218,8 @@ private:
         out.occlusion_texture = texture(m.occlusion_texture, false, "occlusion");
         out.occlusion_strength = m.occlusion_texture.texture ? m.occlusion_texture.scale : 1.0f;
         out.transparent = m.alpha_mode == cgltf_alpha_mode_blend;
+        out.alpha_cutoff = m.alpha_mode == cgltf_alpha_mode_mask ? std::max(m.alpha_cutoff, 1e-3f)
+                                                                 : 0.0f;
         out.double_sided = m.double_sided;
         return out;
     }

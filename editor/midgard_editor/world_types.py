@@ -114,9 +114,11 @@ def placement_objects(recipe: dict[str, Any]) -> list[str]:
     terrain = recipe.get("terrain", {}) if isinstance(recipe, dict) else {}
     out: list[str] = []
     for rule in terrain.get("placements", []) or []:
-        object_id = rule.get("object") if isinstance(rule, dict) else None
-        if isinstance(object_id, str) and object_id and object_id not in out:
-            out.append(object_id)
+        if not isinstance(rule, dict):
+            continue
+        for object_id in [rule.get("object"), *(rule.get("variants") or [])]:
+            if isinstance(object_id, str) and object_id and object_id not in out:
+                out.append(object_id)
     return out
 
 
