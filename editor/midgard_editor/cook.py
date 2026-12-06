@@ -43,6 +43,7 @@ from . import (
     stats,
     surface_shaders,
     textures,
+    ui_baker,
     weather,
     world_types,
 )
@@ -349,6 +350,8 @@ def _cook_assets(project: Project, out: Path, warnings: list[str],
         for file in menus.font_files(project, font):
             rel = file.resolve().relative_to(root).as_posix()
             files[menus.IMAGE_PREFIX + rel] = ("ui/" + rel, file.read_bytes())
+    # The interface design's pictures, baked (Menu Designer step 2: ui_baker.py).
+    files.update(ui_baker.pak_files(project, warnings))
     content: list[dict[str, str]] = []
     tmp = out / "game.pak.tmp"
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as pak:
@@ -510,9 +513,13 @@ def _cook_credits(project: Project, out: Path, content: list[dict[str, str]],
     for asset in used:
         for problem in asset_library.problems(asset):
             warnings.append(f"Library asset '{asset.name}' ({asset.id}): {problem}.")
-    if used:
-        (out / asset_library.CREDITS_FILE).write_text(
-            asset_library.credits_text(project.game_title, used), "utf-8")
+    design = ui_baker.credit_lines(project) if any(
+        c["id"].startswith(ui_baker.CONTENT_PREFIX) for c in content) else []
+    if used or design:
+        text = asset_library.credits_text(project.game_title, used)
+        if design:  # (the artist's own words, as the Menu Designer wrote them)
+            text += "\n".join(["", "The interface graphics:", "", *design, ""])
+        (out / asset_library.CREDITS_FILE).write_text(text, "utf-8")
     return asset_library.credits(used)
 
 

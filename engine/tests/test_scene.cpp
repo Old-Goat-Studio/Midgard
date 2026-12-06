@@ -1979,6 +1979,36 @@ TEST_CASE("sun_mode in the scene settings picks a planet's light model") {
                          midgard::SceneError);
 }
 
+TEST_CASE("an interface design's baked pictures, and the cook's checks of them") {
+    const auto bytes = [](const std::string& text) {
+        return std::vector<uint8_t>(text.begin(), text.end());
+    };
+    const std::vector<uint8_t> png = {0x89, 'P', 'N', 'G', 1, 2, 3, 4, 5, 6};
+    const auto package = [&](const std::string& sidecar) {
+        return std::vector<PackageFile>{
+            {"design:walnut/buttons_1_normal_100x30_1x.png",
+             "ui/designs/walnut/buttons_1_normal_100x30_1x.png", png},
+            {"design:walnut/bake.json", "ui/designs/walnut/bake.json", bytes(sidecar)}};
+    };
+    const auto errors = [&](const std::string& sidecar) {
+        TestPackage pkg({}, "{}", {}, package(sidecar));
+        std::string all;
+        for (const std::string& e : midgard::validate_package(pkg.dir).errors) all += e + "\n";
+        return all;
+    };
+    const std::string good = R"({"format": 1, "pictures": [{"file": "buttons_1_normal_100x30_1x.png",
+        "picture": [138, 68], "slice": [6, 6, 6, 6], "element_rect": [4, 4, 100, 30]}]})";
+    CHECK(errors(good).empty());
+    CHECK(errors(R"({"format": 1, "pictures": []})").empty());
+    CHECK(errors("not json").find("bake.json") != std::string::npos);
+    CHECK(errors(R"({"format": 2, "pictures": []})").find("format 1") != std::string::npos);
+    CHECK(errors(R"({"format": 1, "pictures": [{"file": "gone.png", "picture": [8, 8]}]})")
+              .find("'gone.png', which is not in the package") != std::string::npos);
+    CHECK(errors(R"({"format": 1, "pictures": [{"file": "buttons_1_normal_100x30_1x.png",
+                     "picture": [20, 20], "slice": [10, 6, 10, 6]}]})")
+              .find("no middle") != std::string::npos);
+}
+
 TEST_CASE("terrain in the scene settings, and the cook's checks of it") {
     TestPackage pkg({}, R"({"body": {"shape": "bounded_area", "width": 3000, "length": 2000,
                                      "seed": 7},

@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Baking an interface design for the game: the plan, the pictures, the cache, game.pak."""
+import json
+import shutil
+import zipfile
+from pathlib import Path
+
+import pytest
+from test_ui_designs import SCRIPT, make_design
+
+from midgard_editor import content_cache, ui_baker, ui_designs
+from midgard_editor.cook import cook
+
+# a design whose corner insets are big for a small picture, with a slider that can't be baked
+GROWS = SCRIPT.replace(
+    '"states": ["normal", "hover"],',
+    '"states": ["normal", "hover"],').replace(
+    '"slice": True}},',
+    '"slice": True},\n'
+    '    "sliders_1": {"type": "slider", "name": "S", "states": ["normal"], "min_size": [12, 12],\n'
+    '                  "default_size": [200, 30], "max_size": [400, 100], "slice": False,\n'
+    '                  "vertical": False, "params": {"value": [0.0, 1.0]}},\n'
+    '    "checks_1": {"type": "checkbox", "name": "C", "states": ["normal", "selected"],\n'
+    '                 "min_size": [12, 12], "default_size": [220, 40], "max_size": [400, 100],\n'
+    '                 "slice": False}},').replace(
+    '"text_colour": [1, 1, 1, 1], "slice": [6, 6, 6, 6]}',
+    '"text_colour": [1, 1, 1, 1], "slice": SLICE(width, height)}'
+).replace('def describe():', '''def SLICE(w, h):
+    # corners of 40 px: a picture under 80 px (its element 72 px) has no middle left
+    return None if _D["elements"].get("x") else ([40, 6, 40, 6] if w < 90 else [6, 6, 6, 6])
+
+def describe():''').replace(
+    '''    if element != "buttons_1":
+        raise ValueError("no such element " + element)''',
+    '''    if element not in _D["elements"]:
+        raise ValueError("no such element " + element)
+    if element == "checks_1":
+        width = height = height  # (a box as tall as asked)
+''')
+
+
+def project_with(project, tmp_path, script=SCRIPT, name="Tiny"):
+    info = ui_designs.import_design(project, make_design(tmp_path / f"{name}.itdesign", script))
+    return info
+
+
+def test_the_plan_bakes_each_state_at_each_scale_and_skips_values(project, tmp_path):
+    info = project_with(project, tmp_path, GROWS)
+    requests, skipped = ui_baker.default_plan(info, (1.0, 2.0))
+    keys = {r.key for r in requests}
+    assert "buttons_1/hover/100x30@2" in keys and len(requests) == (2 + 2) * 2   # button + check
+    assert "checks_1/selected/40x40@1" in keys     # a box as tall as it is asked, not as wide
+    assert any(s.startswith("sliders_1") and "separately" in s for s in skipped)
+    assert ui_baker.clean_scales([2, 2.0, 9, "x"]) == ui_baker.DEFAULT_SCALES
+    assert ui_baker.clean_scales([3, 1, 1.5]) == (1.0, 1.5, 3.0)
+
+
+def test_pictures_are_pngs_with_the_sidecar_the_game_reads(project, tmp_path, qapp):
+    from PySide6.QtGui import QImage
+    info = project_with(project, tmp_path)
+    design = ui_designs.load_folder(info)
+    requests, skipped = ui_baker.default_plan(info, (2.0,))
+    baked = ui_baker.bake(design, requests, skipped=skipped)
+    assert baked.drawn == 2 and not baked.warnings
+    normal = next(p for p in baked.pictures if p.request.state == "normal")
+    image = QImage.fromData(normal.png)
+    assert (image.width(), image.height()) == (208, 68) == tuple(normal.meta["picture"])
+    assert normal.meta["element_rect"] == [4, 4, 200, 60] and normal.meta["slice"] == [6, 6, 6, 6]
+    assert normal.meta["file"] == "buttons_1_normal_100x30_2x.png"
+    assert normal.meta["text_rect"] == [6, 6, 196, 56] and normal.meta["scroll_rect"] is None
+    side = baked.sidecar()
+    assert side["format"] == 1 and side["design"] == "tiny" and side["scales"] == [2.0]
+    assert [p["state"] for p in side["pictures"]] == ["hover", "normal"]
+    assert side["designer_sha256"] == info.sha256
+
+
+def test_a_second_bake_comes_from_the_cache(project, tmp_path, qapp):
+    info = project_with(project, tmp_path)
+    design = ui_designs.load_folder(info)
+    cache = content_cache.DiskCache(tmp_path / "cache")
+    requests, _ = ui_baker.default_plan(info, (1.0, 2.0))
+    first = ui_baker.bake(design, requests, cache)
+    again = ui_baker.bake(design, requests, cache)
+    assert first.drawn == 4 and again.drawn == 0
+    assert [p.png for p in again.pictures] == [p.png for p in first.pictures]
+    assert again.sidecar() == first.sidecar()
+    bigger = ui_baker.bake(design, [ui_baker.Request("buttons_1", "normal", 120, 30)], cache)
+    assert bigger.drawn == 1       # another size is another picture
+
+
+def test_a_picture_whose_corners_leave_no_middle_is_drawn_bigger(project, tmp_path, qapp):
+    info = project_with(project, tmp_path, GROWS)
+    design = ui_designs.load_folder(info)
+    small = ui_baker.Request("buttons_1", "normal", 40, 30)   # picture 48 wide, corners 40 + 40
+    baked = ui_baker.bake(design, [small])
+    meta = baked.pictures[0].meta
+    assert meta["width"] > 40 and meta["slice"][0] + meta["slice"][2] < meta["picture"][0]
+    assert meta["file"] == "buttons_1_normal_40x30_1x.png"   # (named by what was asked)
+
+
+def test_a_picture_the_design_cant_draw_is_a_warning_not_a_failure(project, tmp_path, qapp):
+    info = project_with(project, tmp_path)
+    design = ui_designs.load_folder(info)
+    baked = ui_baker.bake(design, [ui_baker.Request("buttons_1", "normal", 5000, 30),
+                                   ui_baker.Request("buttons_1", "normal", 100, 30)])
+    assert len(baked.pictures) == 1 and "12 x 12 to 400 x 200" in baked.warnings[0]
+
+
+def test_the_cook_packs_the_baked_pictures_and_the_artists_words(project, tmp_path, qapp):
+    info = project_with(project, tmp_path)
+    out = tmp_path / "out"
+    first = cook(project, out)      # (no design named: nothing baked)
+    assert not any(n.startswith("ui/designs") for n in
+                   zipfile.ZipFile(first.out_dir / "game.pak").namelist())
+    project.set_config(ui_baker.CONFIG_KEY, info.id)
+    project.set_config(ui_baker.CONFIG_SCALES, [1, 2])
+    result = cook(project, out)
+    with zipfile.ZipFile(result.out_dir / "game.pak") as pak:
+        names = set(pak.namelist())
+        sidecar = json.loads(pak.read("ui/designs/tiny/bake.json"))
+    assert {"ui/designs/tiny/buttons_1_normal_100x30_1x.png",
+            "ui/designs/tiny/buttons_1_hover_100x30_2x.png"} <= names
+    assert len(sidecar["pictures"]) == 4
+    ids = {c["id"] for c in json.loads((result.out_dir / "manifest.json").read_text())["content"]}
+    assert "design:tiny/bake.json" in ids and "design:tiny/buttons_1_normal_100x30_1x.png" in ids
+    credits = (result.out_dir / "CREDITS.txt").read_text(encoding="utf-8")
+    assert "The interface graphics:" in credits and "Made by a test." in credits
+
+
+def test_a_design_that_is_gone_or_broken_leaves_the_game_its_own_look(project, tmp_path, qapp):
+    project.set_config(ui_baker.CONFIG_KEY, "missing")
+    result = cook(project, tmp_path / "out")
+    assert any("'missing' isn't in its designs/ folder" in w for w in result.warnings)
+    shutil.rmtree(tmp_path / "out")
+    info = project_with(project, tmp_path)
+    project.set_config(ui_baker.CONFIG_KEY, info.id)
+    script = info.folder / "designer.py"
+    script.write_bytes(script.read_bytes() + b"# changed\n")      # no longer the manifest's
+    result = cook(project, tmp_path / "out")
+    assert any("changed or damaged" in w and "its own look" in w for w in result.warnings)
+
+
+FIRST_DEFAULT = Path(r"H:\Sandbox\IT\FirstDefault.itdesign")
+
+
+@pytest.mark.skipif(not FIRST_DEFAULT.is_dir(), reason="the Menu Designer's sample isn't here")
+def test_the_real_first_default_design_bakes_whole(project, tmp_path, qapp):
+    copy = tmp_path / "FirstDefault.itdesign"
+    shutil.copytree(FIRST_DEFAULT, copy)
+    info = ui_designs.import_design(project, copy)
+    design = ui_designs.load_folder(info)
+    requests, skipped = ui_baker.default_plan(info, (1.0,))
+    assert {s.split()[0] for s in skipped} == {"sliders_1", "progress_1"}
+    baked = ui_baker.bake(design, requests, skipped=skipped)
+    # (7 four-state elements, the tabs' three states and the canvas's one)
+    assert not baked.warnings and len(baked.pictures) == 4 * 7 + 3 + 1
+    for p in baked.pictures:
+        left, top, right, bottom = p.meta["slice"] or (0, 0, 0, 0)
+        w, h = p.meta["picture"]
+        assert left + right < w and top + bottom < h, p.request.key       # a middle to stretch
+        assert p.meta["element_rect"][2] > 0 and p.png[:4] == b"\x89PNG"
+    box = next(p for p in baked.pictures if p.request.key == "checks_1/selected/40x40@1")
+    assert box.meta["text_rect"] is None and box.meta["slice"] is None
+    lst = next(p for p in baked.pictures if p.request.element == "lists_1")
+    assert lst.meta["row_height"] == 28 and lst.meta["scroll_rect"] is None

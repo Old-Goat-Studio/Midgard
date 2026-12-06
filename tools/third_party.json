@@ -76,6 +76,7 @@
     { "name": "clang-format", "source": "python", "license": "Apache-2.0 WITH LLVM-exception", "ships_in": "build", "url": "https://github.com/ssciwr/clang-format-wheel", "copyright": "Copyright (c) LLVM Project contributors" },
     { "name": "pytest-qt", "source": "python", "license": "MIT", "ships_in": "build", "url": "https://github.com/pytest-dev/pytest-qt", "copyright": "Copyright (c) 2013 Bruno Oliveira" },
     { "name": "pyinstaller", "source": "python", "license": "GPL-2.0-or-later WITH Bootloader-exception", "ships_in": "editor", "url": "https://pyinstaller.org", "copyright": "Copyright (c) 2010-2026 PyInstaller Development Team. The bootloader in the packaged editor is covered by the Bootloader exception." },
+    { "name": "numpy", "source": "python", "license": "BSD-3-Clause", "ships_in": "editor", "url": "https://numpy.org", "copyright": "Copyright (c) 2005-2026, NumPy Developers" },
     { "name": "pillow", "source": "python", "license": "MIT-CMU", "ships_in": "build", "url": "https://python-pillow.org", "copyright": "Copyright (c) 1997-2011 Secret Labs AB, (c) 1995-2011 Fredrik Lundh and contributors, (c) 2010 Jeffrey A. Clark and contributors" },
     { "name": "ruff", "source": "python", "license": "MIT", "ships_in": "build", "url": "https://github.com/astral-sh/ruff", "copyright": "Copyright (c) 2022 Charles Marsh" }
   ],

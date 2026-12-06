@@ -19,6 +19,7 @@ dependencies = [
     "jedi>=0.19",
     "anthropic>=1.14",
     "keyring>=25",
+    "numpy>=2",
 ]
 
 [project.urls]

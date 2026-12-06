@@ -534,6 +534,8 @@ class MainWindow(QMainWindow):
                                              self.add_from_master)
         self.samples_action = add_action(assets, "Add &Sample Assets",
                                          self.add_sample_assets)
+        self.import_design_action = add_action(assets, "Import Interface &Design…",
+                                               self.import_interface_design)
         assets.addSeparator()
         self.texture_generator_action = add_action(assets, "&Texture Generator…",
                                                    self.show_texture_generator)
@@ -827,6 +829,40 @@ class MainWindow(QMainWindow):
         self.asset_window.refresh()
         return added, left
 
+    def import_interface_design(self, folder: str | None = None):
+        """Assets ▸ Import Interface Design…: a design made in Image Transmorgrifier's Menu
+        Designer (its .itdesign folder) copied into the project's designs/ folder. Returns the
+        design's DesignInfo, or None if nothing was imported."""
+        from . import ui_designs
+        if self.project is None:
+            return None
+        if folder is None:
+            folder = QFileDialog.getExistingDirectory(
+                self, "Import an interface design (its .itdesign folder)")
+            if not folder:
+                return None
+        try:
+            try:
+                info = ui_designs.import_design(self.project, Path(folder))
+            except ui_designs.DesignExists as e:
+                answer = QMessageBox.question(self, "Import Interface Design",
+                                              f"{e}\n\nReplace it with this one?")
+                if answer != QMessageBox.StandardButton.Yes:
+                    return None
+                info = ui_designs.import_design(self.project, Path(folder), replace=True)
+            try:
+                ui_designs.load_design(self.project, info.id)  # (it must run, here, now)
+            except ui_designs.DesignError:
+                ui_designs.remove_design(self.project, info.id)  # (none left that doesn't)
+                raise
+        except ui_designs.DesignError as e:
+            QMessageBox.warning(self, "Import Interface Design", str(e))
+            return None
+        log.info("Imported the interface design '%s' (%s)", info.name, info.id)
+        self.statusBar().showMessage(
+            f"Imported the interface design '{info.name}' ({len(info.elements)} elements).", 8000)
+        return info
+
     def import_into_library(self) -> None:
         self.show_asset_library()
         self.asset_window.import_dialog()
@@ -951,7 +987,8 @@ class MainWindow(QMainWindow):
         for action in (self.close_action, self.cook_action, self.export_action,
                        self.world_shape_action, self.physics_layers_action,
                        self.library_action, self.import_asset_action, self.samples_action,
-                       self.from_master_action, self.texture_generator_action):
+                       self.from_master_action, self.import_design_action,
+                       self.texture_generator_action):
             action.setEnabled(project is not None)
         if self.asset_window is not None:
             self.asset_window.set_project(project)

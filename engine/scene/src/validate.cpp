@@ -259,8 +259,11 @@ ValidationReport validate_package(const std::filesystem::path& dir) {
         report.errors.emplace_back(e.what());
     }
 
-    std::set<std::string> content_ids;
-    for (const ContentEntry& c : m.content) content_ids.insert(c.id);
+    std::set<std::string> content_ids, content_paths;
+    for (const ContentEntry& c : m.content) {
+        content_ids.insert(c.id);
+        content_paths.insert(c.path);
+    }
     std::unique_ptr<Pak> pak;
     if (!m.content.empty()) {
         try {
@@ -295,6 +298,32 @@ ValidationReport validate_package(const std::filesystem::path& dir) {
                                               std::memcmp(bytes.data(), otf, 4) != 0 &&
                                               std::memcmp(bytes.data(), tru, 4) != 0))
                         throw AssetError("not a TrueType or OpenType font");
+                } else if (c.path.starts_with("ui/designs/") && c.path.ends_with("/bake.json")) {
+                    // An interface design's baked pictures (Menu Designer): the sidecar that says
+                    // where each element sits in its picture and how it stretches. Every picture
+                    // it names must be in the package, with corners that leave a middle.
+                    const nlohmann::json j = nlohmann::json::parse(bytes.begin(), bytes.end(),
+                                                                   nullptr, false);
+                    if (!j.is_object() || j.value("format", 0) != 1 || !j.contains("pictures") ||
+                        !j.at("pictures").is_array())
+                        throw AssetError("not a design's bake.json (format 1)");
+                    const std::string folder = c.path.substr(0, c.path.size() - 9);  // up to "bake.json"
+                    for (const nlohmann::json& p : j.at("pictures")) {
+                        const std::string file = p.is_object() ? p.value("file", "") : "";
+                        if (file.empty() || !content_paths.count(folder + file))
+                            throw AssetError("names the picture '" + file +
+                                             "', which is not in the package");
+                        const nlohmann::json& size = p.value("picture", nlohmann::json::array());
+                        const nlohmann::json& cut = p.value("slice", nlohmann::json());
+                        if (!size.is_array() || size.size() != 2 || !size[0].is_number() ||
+                            !size[1].is_number())
+                            throw AssetError("'" + file + "' has no picture size");
+                        if (cut.is_array() &&
+                            (cut.size() != 4 ||
+                             cut[0].get<double>() + cut[2].get<double>() >= size[0].get<double>() ||
+                             cut[1].get<double>() + cut[3].get<double>() >= size[1].get<double>()))
+                            throw AssetError("'" + file + "' has corners that leave no middle");
+                    }
                 } else if (c.path.starts_with("ui/")) {
                     // A screen's picture (milestone 6.0): PNG or JPEG, as the UI reads it.
                     static const uint8_t png[4] = {0x89, 'P', 'N', 'G'};

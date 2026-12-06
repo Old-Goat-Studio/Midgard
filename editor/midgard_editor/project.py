@@ -40,7 +40,7 @@ log = logging.getLogger(__name__)
 CONFIG_FORMAT = 1
 # The project's folders, made when it is created and again whenever it opens (Git doesn't keep
 # empty folders, so a fresh clone may lack some).
-FOLDERS = ("audio", "images", "library", "objects", "scripts", "textures")
+FOLDERS = ("audio", "designs", "images", "library", "objects", "scripts", "textures")
 # Layout 1: models in objects/ (they were in assets/), and scenes grouped in a World folder
 # with a Sky entity. Older projects are brought up to date when they open (upgrade_layout).
 LAYOUT = 1
@@ -73,6 +73,7 @@ class Project(QObject):
     weather_changed = Signal(str)  # weather type id, or "" when added or removed
     stats_changed = Signal(str)  # stat id, or "" (the Stats panel saves them all at once)
     input_changed = Signal(str)  # input action id (the Input editor's)
+    designs_changed = Signal(str)  # interface design id (ui_designs.py): imported or removed
     screens_changed = Signal(str)  # screen id, or "" (the Menu editor saves them all at once)
     game_settings_changed = Signal()  # the Project Page's splash, crosshair, pointer, menu music
     scenes_changed = Signal(str)  # scene id: added, removed, renamed or made the starting one
@@ -107,6 +108,11 @@ class Project(QObject):
     def objects_dir(self) -> Path:
         """Models (.glb) that entities can use as meshes."""
         return self.root / "objects"
+
+    @property
+    def designs_dir(self) -> Path:
+        """Interface designs from Image Transmorgrifier's Menu Designer (ui_designs.py)."""
+        return self.root / "designs"
 
     @property
     def work_dir(self) -> Path:
