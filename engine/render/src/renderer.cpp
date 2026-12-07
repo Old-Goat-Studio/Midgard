@@ -259,15 +259,18 @@ struct Renderer::Impl {
     // Offscreen target
     Image offscreen_color;
     Buffer readback;
-    // A windowed frame copied for the game (Renderer::request_capture).
-    bool swap_can_copy = false;  // the swapchain was made with TRANSFER_SRC
-    Buffer capture;              // (made when first wanted, with the window's size)
+    // A windowed frame copied for the game (Renderer::request_capture): the scene tone-mapped
+    // again into an image of its own, before the UI is drawn, so the picture is of the world.
+    VkRenderPass capture_pass = VK_NULL_HANDLE;  // the post pass, ending ready to be copied from
+    Image capture_color;
+    VkFramebuffer capture_framebuffer = VK_NULL_HANDLE;
+    Buffer capture;  // (these three made when first wanted, with the window's size)
     VkExtent2D capture_extent{};
-    bool capture_wanted = false;             // the next frame is copied
-    bool capture_pending = false;            // copied by a frame that may not have finished
-    bool capture_done = false;               // ... and has
-    uint32_t capture_slot = 0;               // the frame slot that copied it
-    VkImage capture_image = VK_NULL_HANDLE;  // this frame's image to copy (record())
+    bool capture_wanted = false;   // the next frame is copied
+    bool capture_pending = false;  // copied by a frame that may not have finished
+    bool capture_done = false;     // ... and has
+    uint32_t capture_slot = 0;     // the frame slot that copied it
+    bool capture_now = false;      // this frame draws it (record())
     // Shared: the HDR scene, its depth, and the output framebuffers (one per swapchain image)
     Image hdr;
     Image depth;
@@ -779,6 +782,9 @@ struct Renderer::Impl {
             color_format,
             offscreen ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
             false, VK_ATTACHMENT_LOAD_OP_DONT_CARE, post_dep);
+        if (!offscreen)
+            capture_pass = make_pass(color_format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, false,
+                                     VK_ATTACHMENT_LOAD_OP_DONT_CARE, post_dep);
     }
 
     // ---- size-dependent resources --------------------------------------------------------
@@ -810,8 +816,6 @@ struct Renderer::Impl {
             info.imageExtent = extent;
             info.imageArrayLayers = 1;
             info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-            swap_can_copy = (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
-            if (swap_can_copy) info.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
             info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
             // Identity lets the compositor rotate the image on phones held in landscape
             // (pre-rotating in the renderer is an optimisation for later).
@@ -895,6 +899,9 @@ struct Renderer::Impl {
         destroy_image(depth);
         destroy_image(offscreen_color);
         destroy_buffer(readback);
+        if (capture_framebuffer) vkDestroyFramebuffer(device, capture_framebuffer, nullptr);
+        capture_framebuffer = VK_NULL_HANDLE;
+        destroy_image(capture_color);
         destroy_buffer(capture);
         capture_pending = capture_done = false;  // (the size changed: that picture goes)
         for (VkImageView v : swap_views) vkDestroyImageView(device, v, nullptr);
@@ -3079,6 +3086,21 @@ struct Renderer::Impl {
         }
         vkCmdEndRenderPass(cmd);
 
+        if (!offscreen && capture_now) {  // the scene tone mapped on its own, without the UI
+            VkRenderPassBeginInfo clean{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+            clean.renderPass = capture_pass;
+            clean.framebuffer = capture_framebuffer;
+            clean.renderArea = {{0, 0}, extent};
+            vkCmdBeginRenderPass(cmd, &clean, VK_SUBPASS_CONTENTS_INLINE);
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, post_pipeline);
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, post_layout, 0, 1,
+                                    &post_set, 0, nullptr);
+            vkCmdPushConstants(cmd, post_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(float),
+                               &exposure);
+            vkCmdDraw(cmd, 3, 1, 0, 0);
+            vkCmdEndRenderPass(cmd);
+        }
+
         // Post: tone map the HDR scene onto the output, then the UI, then the overlay.
         VkRenderPassBeginInfo post{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
         post.renderPass = post_pass;
@@ -3118,36 +3140,30 @@ struct Renderer::Impl {
             vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0,
                                  0, nullptr, 1, &barrier, 0, nullptr);
         }
-        if (!offscreen && capture_image != VK_NULL_HANDLE) {  // the window's frame, for the game
-            VkImageMemoryBarrier to{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-            to.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-            to.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-            to.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-            to.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-            to.srcQueueFamilyIndex = to.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            to.image = capture_image;
-            to.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        if (!offscreen && capture_now) {  // the world as it was drawn, copied for the game
+            VkImageMemoryBarrier ready{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+            ready.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+            ready.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            ready.oldLayout = ready.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            ready.srcQueueFamilyIndex = ready.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            ready.image = capture_color.image;
+            ready.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
             vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                                 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &to);
+                                 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                                 &ready);
             VkBufferImageCopy copy{};
             copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             copy.imageExtent = {extent.width, extent.height, 1};
-            vkCmdCopyImageToBuffer(cmd, capture_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            vkCmdCopyImageToBuffer(cmd, capture_color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                    capture.buffer, 1, &copy);
-            VkImageMemoryBarrier back = to;
-            back.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-            back.dstAccessMask = 0;
-            back.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-            back.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
             VkBufferMemoryBarrier host{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
             host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
             host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
             host.srcQueueFamilyIndex = host.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
             host.buffer = capture.buffer;
             host.size = VK_WHOLE_SIZE;
-            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                                 VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT | VK_PIPELINE_STAGE_HOST_BIT,
-                                 0, 0, nullptr, 1, &host, 1, &back);
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0,
+                                 0, nullptr, 1, &host, 0, nullptr);
         }
         check(vkEndCommandBuffer(cmd), "Ending a command buffer");
     }
@@ -3220,6 +3236,7 @@ struct Renderer::Impl {
             if (set_layout) vkDestroyDescriptorSetLayout(device, set_layout, nullptr);
             if (scene_pass) vkDestroyRenderPass(device, scene_pass, nullptr);
             if (post_pass) vkDestroyRenderPass(device, post_pass, nullptr);
+            if (capture_pass) vkDestroyRenderPass(device, capture_pass, nullptr);
             if (allocator) vmaDestroyAllocator(allocator);
             vkDestroyDevice(device, nullptr);
         }
@@ -3570,12 +3587,18 @@ bool Renderer::render_frame(const Camera& camera, const Light& light,
     r.prepare_lines(f);
     r.prepare_palette(f, draws);
     check(vkResetCommandBuffer(f.cmd, 0), "Resetting a command buffer");
-    r.capture_image = VK_NULL_HANDLE;
-    if (!r.offscreen && r.capture_wanted && !r.capture_pending && r.swap_can_copy) {
-        if (!r.capture.buffer)
+    r.capture_now = false;
+    if (!r.offscreen && r.capture_wanted && !r.capture_pending) {
+        if (!r.capture.buffer) {
             r.capture = r.create_buffer(VkDeviceSize(r.extent.width) * r.extent.height * 4,
                                         VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
-        r.capture_image = r.swap_images[image];
+            r.capture_color = r.create_image(
+                r.color_format,
+                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                VK_IMAGE_ASPECT_COLOR_BIT);
+            r.capture_framebuffer = r.make_framebuffer(r.capture_pass, {r.capture_color.view});
+        }
+        r.capture_now = true;
         r.capture_extent = r.extent;
         r.capture_slot = r.frame_index;
         r.capture_wanted = false;

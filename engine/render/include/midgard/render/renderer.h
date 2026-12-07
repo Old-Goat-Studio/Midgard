@@ -308,10 +308,10 @@ public:
     std::vector<uint8_t> read_pixels();
 
     // A copy of a frame for the game (save slots' pictures), from a window as well: the next
-    // frame drawn (an offscreen renderer: the last) is copied, and take_capture() gives it once
-    // the GPU has finished with it, normally a frame or two later, without making the game wait.
-    // Nothing comes if the swapchain can't be copied from. One at a time: a request made while
-    // one is on its way is the same one.
+    // frame drawn is copied (a window's: the world alone, tone mapped again without the UI or
+    // the overlay; an offscreen renderer's: its last frame as it was drawn), and take_capture()
+    // gives it once the GPU has finished with it, normally a frame or two later, without making
+    // the game wait. One at a time: a request made while one is on its way is the same one.
     struct Capture {
         uint32_t width = 0, height = 0;
         std::vector<uint8_t> rgba;  // tightly packed RGBA8, top row first
