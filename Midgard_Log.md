@@ -1,0 +1,111 @@
+# MIDGARD LOG
+
+A running list of what was done, phase by phase: the actions taken and the files written.
+No code is recorded here.
+
+Standing rule (Build Scheme): keep a running commentary while building, and keep a log like
+this one in every project, one heading per phase, bullets for actions and file names only.
+
+**Backfilled.** Midgard was well under way when this log was started. Live logging began at
+"Phase 6.2: Interface designs" (2026-12-06). Everything before it is a summary written after the
+fact from the commit history (273 commits, 2026-10-14 to 2026-12-06), so it names the work and the
+commit's own wording rather than every file. Dates are the commits' dates. Detail for the
+earlier phases lives in `midgard_roadmap.md`, `Phase5_Roadmap.md` and `Phase6_Roadmap.md`.
+
+
+## Phase 0: Foundations (2026-10-14)
+
+- Set up the repository, CI, licences and project metadata; credited Old Goat Studio and Richard E Rogers; added the code of conduct contact.
+- Fixed CI on Linux (Ninja from apt, arm64 engine job).
+
+
+## Phase 1: Editor shell (2026-10-14)
+
+- Wrote the editor shell (editor/midgard_editor).
+
+
+## Phase 2: Runtime and export (2026-10-14)
+
+- Added the SDL3 window and Vulkan renderer, package scenes, scene editing, input actions and a third-person camera.
+- Added Build > Cook, runtime templates, Build > Export, and the Android runtime template with APK export.
+
+
+## Phase 3: Live link (2026-10-14)
+
+- Added the live link and play-in-editor, hot reload of scene settings and meshes, the `_midgard` engine module, package validation and the embedded Vulkan viewport dock.
+- Fixed the Linux build (a clash with POSIX `link()`).
+
+
+## Phase 4: Scripting (2026-10-14 to 2026-10-15)
+
+- Games embed their own CPython; added the Midgard Script API, the Script editor (line numbers, theme colours, Git change markers) and Assistant v1.
+- Added Git from the editor (put a project under Git, Commit), more themes, the Project Page (tagline, logo, icon) and the game's icon in every export.
+- Moved scripts to Python 3.14.8 on all platforms, including Android.
+- Added project folders and a World folder in the Scene panel.
+
+
+## Phase 5: The engine (2026-10-15 to 2026-11-04)
+
+- 5.0: test and tooling foundation, CI budgets, a faster job system.
+- 5.1 to 5.2: deterministic maths and double-precision world positions; the shape mapping layer.
+- 5.3: HDR frame and tone mapping, PBR materials, point and spot lights, KTX2/Basis textures, cascaded shadows, sky and fog, quality tiers and benchmarks.
+- 5.4: Jolt physics, character controller, colliders and layers, debug drawing, gizmos, groups as compound bodies.
+- 5.5: glTF import, objects as templates, the Object and Material editors, re-import on change, content-hashed cooking.
+- 5.6: the camera rig, `midgard.camera`, the player's last view, the Camera editor.
+- 5.7: the calendar core, clocks and body calendars, the Calendar dock.
+- 5.8: environments, light models per world shape, the Environment editor, seasonal colours.
+- 5.9 and 5.10: terrain (chunks, streaming, collision, water, materials, sculpt and paint), then cube-sphere terrain with hollow worlds.
+- 5.11: world types, generation graphs, climate and biomes, object placement rules, the shared node-graph widget and the World Type editor, map projections.
+- 5.11a: scenes in the project, exits and arrival points, changing scenes in the game, the Scene Tour sample.
+- 5.12: navigation meshes (Recast and Detour), across terrain and joins, `midgard.nav`.
+- 5.13: skeletons and clips (ozz-animation), GPU skinning, humanoid retargeting, animation graphs, the Animation editor, IK, first-person arms.
+- 5.13a: the Asset Library on disk, its window, player, credits and organizing (collections, rename, move, keeping games working); 5.13b the Master Asset Library.
+- 5.14: audio (miniaudio): sounds, 3D sound, music playlists, ambience, footsteps and the Audio panel.
+- 5.15: weather types, the weather simulation, sky and light, falling precipitation, wet ground and snow, the survival groundwork, the Weather tab.
+- 5.16: the player carried between scenes, steady memory, system space, leaving and landing.
+- 5.17: the shader compiler, surface shaders, the Shader editor, live shader changes, the texture generator.
+- 5.18: the World Tour sample and its automatic exit run; Phase 5 done, bar the phone checks.
+- Added the Windows installer (midgard.iss, package.py --installer), builds 2 to 31, the Help guide and Help window (navigation tree, search, Save as PDF).
+
+
+## Phase 6: Interface, input and worlds (2026-11-04 to 2026-11-23)
+
+- 6.0: the UI engine (RmlUi) with Inconsolata and OpenDyslexic; stats, scores and counters; the HUD; compass and minimap; on-screen touch controls; the Menu editor with pictures for every state; ready-made screens (title, pause, settings, game over); splash, crosshair, menu pointer and menu music.
+- 6.0b: picture textures for terrain, ground detail and distance, painting textures, the World Tour's ground textured.
+- 6.1: the Input editor, input contexts, the touch layout editor, the player's controls screen, prompts.
+- Full screen, island chains, beaches, the M map, portals, placements, gamepads (builds 70 to 80).
+- World type biomes, the portal menu as a screen, Settings with VSync and Sounds.
+- Stats looks and HUD groups; the tree-trunk collider and cylinder shape; Midgard's own bell sound.
+- The night sky: turning stars, up to four moons with phases and moonlight.
+- Several worlds per player (`midgard.worlds`), characters that travel between worlds (`midgard.character`), New World options and difficulty levels.
+- Worlds, New World and Characters screens.
+- Biomes from Skogr: variant, patch and near placements, cut-out leaves, fitted colliders.
+
+
+## Phase 6.2: Interface designs (Menu Designer) (2026-12-06)
+
+Live logging starts here. Work done with the Menu Designer in ImageTransmorgrifier (designs are `.itdesign` folders).
+
+- Step 0, a spike on the plan (bake a design to PNGs and show them in RmlUi as 9-slice pictures): confirmed the approach and wrote down what it taught (sprite sheets, negative margins for shadows, text in spans, the baked scale). No files kept.
+- Step 1: the editor imports a design into a project (editor/midgard_editor/ui_designs.py), checks its script's hash, adds Assets > Import Interface Design, and keeps designs in the project's `designs/` folder.
+- Step 2: the baker draws every element in every state at the chosen UI scales, caches the pictures, and the cook packs them with a `bake.json` into game.pak, plus the artist's notice in the credits (editor/midgard_editor/ui_baker.py, cook.py); the engine validates the sidecar (engine/scene/src/validate.cpp).
+- Step 3: screens name a design and a look per element; the engine reads `bake.json` (engine/core/include/midgard/ui_design.h, engine/core/src/ui_design.cpp) and writes the pictures into the screen's RML for buttons (engine/core/src/screen.cpp); `--screen-test` loads a design from beside the screen file. Commit fc82a0a.
+- Step 4: panels and canvases (ba4c306); text boxes, text areas, lists, check boxes and option buttons, with a help section (c0939f7).
+- Step 5: the Project Page's Interface design choice, a Look list per element in the Menu editor, the canvas preview baked in the background, and live reload in a playing game (e0c01ea; menu_editor.py, project_page.py, live_link.py, game.cpp, screen_preview.cpp).
+- Step 6, sliders: IT build 10 now exports a slider's track, fill and thumb as separate layers. Read its spec and rendered the layers to check their boxes.
+- Baked each slider layer as its own cropped PNG per state, with its place in the whole picture; the track and fill stretch along their length (ui_designs.py, ui_baker.py).
+- Drew the slider in the engine as the control over a track, a fill and a thumb that follow the value (screen.cpp, screens.cpp, ui_design.h, ui_design.cpp); added slider to the kinds a look may name (menus.py).
+- Progress bars are still not baked: Midgard's screens have none, and the cook says so.
+- Wrote tests (engine/tests/test_screens.cpp, editor/tests/test_ui_baker.py) and a help paragraph (docs/help/Midgard_Help.md). Engine tests 454 of 454 pass. Committed as 9398c26.
+- Problem found and fixed: the slider's baked size came out as a 36 x 36 square because boxes without a 9-slice were baked as squares; sliders now bake at their own default size.
+- Problem found and fixed: a slice-position value in the first test was wrong by one pixel (the layer sits 7, not 8, above the centre line); corrected the test, not the code.
+- Checked in screenshots at UI scale 1 and 2 (values 0, 0.5, 1, disabled, and a native slider).
+- Not checked: dragging and hovering in a running game window (assumes the control is marked active while dragged); the editor's full test suite (ran to about 90% before the time limit, no failures); the disabled slider shows its fill through the see-through thumb.
+
+
+## Open items
+
+- Interface designs: no UI for `ui_design_scales`; the splash screen can't use a design (it loads before the game); tabs map to no element kind; disabled button text needs the designer's `background` parameter; list row selection tint is Midgard's own.
+- Interface designs: Step 7, the exit (all bundled screens in FirstDefault on desktop and phone).
+- Pre-existing: `difficulty_editor.py` lacks the SPDX header; ruff errors in skogr_import.py and others.
+- Phase 5: the phone checks.
