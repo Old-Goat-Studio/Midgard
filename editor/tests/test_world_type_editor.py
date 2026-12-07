@@ -320,6 +320,7 @@ def test_the_cook_packs_and_credits_the_grounds_textures(panel, project, tmp_pat
     assert not [w for w in result.warnings if "ground uses texture" in w]
 
 
+@needs_engine
 def test_the_grounds_textures_are_sent_to_the_views_once_each(panel, project, tmp_path):
     rock = a_full_texture_set(project, tmp_path)
     panel.set_ground_texture(("ground", "rock"), rock)
@@ -496,6 +497,7 @@ def test_the_graph_zooms_and_fits_without_shrinking_past_reading(panel, qtbot):
     assert view.zoom() == 1.0
 
 
+@needs_engine
 def test_a_placement_rule_places_a_model_from_the_asset_library(panel, project, tmp_path):
     """Choosing a library model (previewed in the picker) makes it one of the project's objects
     and the rule's; the table shows its name; the cook packs it and the viewports get it."""
