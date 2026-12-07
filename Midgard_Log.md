@@ -139,9 +139,12 @@ Live logging starts here. Work done with the Menu Designer in ImageTransmorgrifi
 - Wrote a test in editor/tests/test_ui_baker.py; the baker, design editor and design tests pass (25). Looked at an enabled and a disabled button on a FirstDefault panel: both readable.
 - Not checked: a disabled button that sits on something other than a panel body (the screen's dark background, say) still gets text chosen for the panel colour; a design with no panel gets no background (the designer's default).
 
+- Fixed the chosen list row's tint on a design: the design has no picture of one row, so the baker now borrows the default button's face colour (the average of its stretching middle) and its text colour, and writes them to `bake.json` as `selection`. The engine draws a chosen row in that colour with that text (it was Midgard's blue with a gold edge), and a row the pointer is on in the same colour as a tint. A design without them keeps the white tint (editor/midgard_editor/ui_baker.py, engine/core/include/midgard/ui_design.h, ui_design.cpp, screen.cpp).
+- Wrote tests (engine/tests/test_screens.cpp, editor/tests/test_ui_baker.py); engine tests 458 of 458 pass; the baker and design editor tests pass (16). For FirstDefault the colour comes out copper (0.74, 0.40, 0.28) with light text; the nine ready-made screens still pass their checks.
+- Not checked: a chosen row by eye (the screen test can't choose one, so only the colours and the generated rules were checked); a design whose buttons are very light or patterned, where the average face may not suit.
+
 
 ## Open items
 
-- Interface designs: list row selection tint is Midgard's own.
 - Pre-existing: `difficulty_editor.py` lacks the SPDX header; ruff errors in skogr_import.py and others.
 - Phase 5: the phone checks.

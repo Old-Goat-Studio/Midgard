@@ -56,6 +56,10 @@ struct Design {
     std::string id, name;
     std::vector<double> scales;                   // the UI scales baked, least first
     std::map<std::string, std::string> defaults;  // element type -> element id
+    // A chosen list row: the colour of the default button's face and its text colour (none if
+    // the design didn't give them).
+    std::optional<std::array<double, 3>> select_colour;
+    std::optional<std::array<double, 4>> select_text;
     std::vector<DesignPicture> pictures;
 
     // The picture of an element in a state at a baked scale (nullptr if there is none).

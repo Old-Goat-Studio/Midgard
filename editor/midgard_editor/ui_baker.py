@@ -13,6 +13,8 @@ bake.json (format 1):
     {"format": 1, "design": "walnut", "name": "Walnut", "designer_sha256": "...",
      "scales": [1.0, 2.0],           the UI scales baked (a picture is drawn at width x scale)
      "skipped": ["progress_1: ..."], elements left out, and why
+     "selection": {"colour": [r, g, b], "text": [r, g, b, a]},   a chosen list row: the default
+                                                 button's face colour, and its text colour
      "defaults": {"button": "buttons_1", ...},   the element each kind of element uses unless
                                                  a screen's element names its own "look"
      "pictures": [
@@ -108,11 +110,13 @@ class Baked:
     skipped: list[str] = field(default_factory=list)   # elements left out, and why
     warnings: list[str] = field(default_factory=list)  # pictures that couldn't be drawn
     drawn: int = 0                                     # how many were drawn (not from the cache)
+    selection: dict[str, list[float]] | None = None    # (see the module's docstring)
 
     def sidecar(self) -> dict[str, Any]:
         return {"format": FORMAT, "design": self.design.id, "name": self.design.name,
                 "designer_sha256": self.design.sha256, "scales": list(self.scales),
                 "skipped": self.skipped,
+                **({"selection": self.selection} if self.selection else {}),
                 "defaults": {t: e for t, e in sorted(self.design.defaults.items())
                              if any(p.request.element == e for p in self.pictures)},
                 "pictures": [p.meta for p in sorted(self.pictures, key=lambda p: p.request.key)]}
@@ -304,6 +308,33 @@ def body_background(design: Design) -> tuple[float, float, float] | None:
     return tuple(round(float(c), 3) for c in mean)
 
 
+def selection_colours(design: Design) -> dict[str, list[float]] | None:
+    """What a chosen list row looks like: the colour of the design's default button's face (the
+    average of the part of the picture that stretches) and the button's text colour. The design
+    has no picture of a row, so it borrows the button's. None if the design has no button."""
+    info = design.info
+    button = info.defaults.get("button") or next(
+        (i for i, el in sorted(info.elements.items()) if el["type"] == "button"), None)
+    if button is None or button not in info.elements:
+        return None
+    try:
+        size = info.elements[button].get("default_size", [200, 48])
+        pic = design.render(button, "normal", int(size[0]), int(size[1]), 1.0)
+    except DesignError:
+        return None
+    import numpy
+    left, top, right, bottom = pic.slice or (0, 0, 0, 0)
+    area = numpy.frombuffer(pic.rgba, numpy.uint8).reshape(pic.height, pic.width, 4)
+    area = area[top:max(top + 1, pic.height - bottom),
+                left:max(left + 1, pic.width - right)].astype(float)
+    weight = area[..., 3]
+    if weight.sum() <= 0:
+        return None
+    mean = (area[..., :3] * weight[..., None]).sum(axis=(0, 1)) / weight.sum() / 255
+    return {"colour": [round(float(c), 3) for c in mean],
+            "text": [round(c, 4) for c in pic.text_colour]}
+
+
 def bake(design: Design, requests: list[Request], cache: content_cache.DiskCache | None = None,
          progress: Progress | None = None, skipped: list[str] | None = None,
          scales: tuple[float, ...] | None = None) -> Baked:
@@ -312,6 +343,8 @@ def bake(design: Design, requests: list[Request], cache: content_cache.DiskCache
     info = design.info
     result = Baked(info, scales or clean_scales({r.scale for r in requests}),
                    skipped=list(skipped or []))
+    result.selection = selection_colours(design) if any(
+        info.elements[r.element]["type"] == "list" for r in requests) else None
     behind = body_background(design) if any(r.state == "disabled" for r in requests) else None
     for done, request in enumerate(requests):
         if progress:

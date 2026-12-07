@@ -856,8 +856,21 @@ std::string design_rules(const ScreenDef& screen) {
         } else if (list) {
             out += "        " + cls + " > .list { z-index: 1; min-height: 0dp; }\n";
             out += "        " + cls + " .row { min-height: 44dp; }\n";
-            out += "        " + cls + " .row:hover, " + cls +
-                   " .row:active { background-color: #ffffff26; }\n";
+            // (a row the pointer is on, and the chosen one: the design's button face, as a tint
+            // and in full, with the button's text on it)
+            const bool borrowed = d.select_colour.has_value();
+            const Rgba face = borrowed ? Rgba{(*d.select_colour)[0], (*d.select_colour)[1],
+                                              (*d.select_colour)[2], 1.0}
+                                       : Rgba{1.0, 1.0, 1.0, 1.0};
+            Rgba tint = face;
+            tint[3] = borrowed ? 0.45 : 0.15;
+            out += "        " + cls + " .row:hover, " + cls + " .row:active { background-color: " +
+                   colour(tint) + "; }\n";
+            if (borrowed) {
+                out += "        " + cls + " > .list .row.selected { background-color: " +
+                       colour(face) + "; border-color: #00000000;" +
+                       (d.select_text ? " color: " + colour(*d.select_text) + ";" : "") + " }\n";
+            }
         } else if (tick) {
             out += "        " + input +
                    " { position: absolute; left: 0dp; top: 0dp; width: 100%; height: 100%;"

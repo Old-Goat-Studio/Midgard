@@ -576,6 +576,27 @@ TEST_CASE("a panel that scrolls holds its contents in a box as tall as the lowes
     CHECK(midgard::screen_rml(d).find("dz-") == std::string::npos);
 }
 
+TEST_CASE("an interface design: a chosen list row borrows the design's button face") {
+    auto d = midgard::design_from_json(R"({"format": 1, "design": "walnut", "name": "W",
+        "scales": [1.0], "defaults": {"list": "l"},
+        "selection": {"colour": [0.8, 0.4, 0.2], "text": [1, 1, 0.5, 1]},
+        "pictures": [{"element": "l", "type": "list", "state": "normal", "scale": 1.0,
+          "file": "l.png", "picture": [60, 40], "element_rect": [6, 6, 48, 28],
+          "text_rect": [8, 8, 44, 24], "text_colour": [0, 0, 0, 1], "slice": [10, 10, 10, 10]}]})");
+    REQUIRE(d.select_colour.has_value());
+    auto s = midgard::screen_from_json("s", "S", R"({"elements": [
+        {"id": "places", "kind": "list", "w": 200, "h": 100}]})");
+    s.design = std::make_shared<const midgard::Design>(d);
+    const std::string rml = midgard::screen_rml(s);
+    const auto has = [&](const std::string& text) { return rml.find(text) != std::string::npos; };
+    CHECK(has(".dz-l .row:hover, .dz-l .row:active { background-color: #cc66337" "3; }"));
+    CHECK(has(".dz-l > .list .row.selected { background-color: #cc6633ff; border-color: "
+              "#00000000; color: #ffff80ff; }"));
+    // (a bad selection is ignored, not fatal)
+    CHECK_FALSE(midgard::design_from_json(R"({"format": 1, "design": "x", "pictures": [],
+        "selection": {"colour": "red"}})").select_colour.has_value());
+}
+
 TEST_CASE("an interface design: a tab is a button's look, or an option's (a strip of tabs)") {
     const auto picture = [](const char* state, const char* colour) {
         return std::string(R"({"element": "t", "type": "tab", "state": ")") + state +
@@ -759,6 +780,9 @@ TEST_CASE("an interface design: text boxes, lists and tick boxes, each with a sk
     CHECK(has(".dz-entry_1 > .field { padding: 6dp 8dp 6dp 8dp; }"));
     CHECK(has(".dz-list_1:hover > .skin { decorator: ninepatch(dz_walnut_l_n_png_o"));
     CHECK(has(".dz-list_1 .row { color: #331a1aff;"));
+    // (no selection colours in this design: a row the pointer is on gets a white tint)
+    CHECK(has(".dz-list_1 .row:hover, .dz-list_1 .row:active { background-color: #ffffff26; }"));
+    CHECK(rml.find(".dz-list_1 > .list .row.selected") == std::string::npos);
     CHECK(has(".dz-list_1 > .list scrollbarvertical slidertrack { background-color: #00000000; }"));
     // a tick box is a square as tall as the row, its picture in whole, reaching out in parts of it
     CHECK(has("<span class=\"tickbox\" style=\"position: relative; flex: 0 0 auto; width: 30dp; "

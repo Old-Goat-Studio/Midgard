@@ -192,6 +192,9 @@ def test_the_real_first_default_design_bakes_whole(project, tmp_path, qapp):
     assert dict(off.request.params)["background"][0] > 0.9 and off.meta["text_colour"][0] < 0.5
     assert next(p for p in baked.pictures if p.request.key.startswith("buttons_1/normal")
                 ).meta["text_colour"][0] > 0.9      # (an opaque one keeps its own)
+    # (a chosen list row borrows the button's face: copper, with the button's light text)
+    sel = baked.sidecar()["selection"]
+    assert sel["colour"][0] > sel["colour"][2] and sel["text"][0] > 0.9
     lst = next(p for p in baked.pictures if p.request.element == "lists_1")
     assert lst.meta["row_height"] == 28 and lst.meta["scroll_rect"] is None
 

@@ -38,6 +38,25 @@ Design design_from_json(const std::string& text) {
     const json defaults = j.value("defaults", json::object());  // (kept: items() looks into it)
     for (const auto& [type, element] : defaults.items())
         if (element.is_string()) d.defaults[type] = element.get<std::string>();
+    if (j.contains("selection") && j.at("selection").is_object()) {
+        const json& sel = j.at("selection");
+        const auto numbers = [](const json& a, size_t n) {
+            if (!a.is_array() || a.size() != n) return false;
+            for (const json& v : a)
+                if (!v.is_number()) return false;
+            return true;
+        };
+        if (sel.contains("colour") && numbers(sel.at("colour"), 3)) {
+            std::array<double, 3> c{};
+            for (size_t i = 0; i < 3; ++i) c[i] = std::clamp(sel.at("colour")[i].get<double>(), 0.0, 1.0);
+            d.select_colour = c;
+        }
+        if (sel.contains("text") && numbers(sel.at("text"), 4)) {
+            std::array<double, 4> c{};
+            for (size_t i = 0; i < 4; ++i) c[i] = std::clamp(sel.at("text")[i].get<double>(), 0.0, 1.0);
+            d.select_text = c;
+        }
+    }
     if (!j.contains("pictures") || !j.at("pictures").is_array())
         throw DesignError(d.id + ": it has no pictures");
     for (const json& p : j.at("pictures")) {
