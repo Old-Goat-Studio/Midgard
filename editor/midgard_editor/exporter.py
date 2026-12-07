@@ -8,11 +8,10 @@ to any target it has a template for.
 
 The game's icon (Project Page) goes into the package (the window and taskbar icon), into the
 Windows executable itself (replacing the runtime's built-in icon in place; see winicon.py), beside
-the Linux executable for its .desktop launcher, and into the Android launcher.
+the Linux executable for its .desktop launcher.
 
 Desktop games also carry their Python (the template's runtime_files: python314.dll and python/
 on Windows, python/ on Linux) for game scripts.
-    Android:  <Game>-<version>-android-arm64.apk   ->  signed APK, the package in assets/data/
 
 Templates come from Midgard's CI (tools/make_template.py) and are installed into the editor's
 settings folder: <settings>/templates/<engine version>/<os>-<arch>/.
@@ -21,7 +20,6 @@ import io
 import json
 import logging
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -30,7 +28,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import BUNDLE_DIR, android_apk, branding, world_types
+from . import BUNDLE_DIR, branding, world_types
 from .cook import cook
 from .project import Project
 from .version import VERSION
@@ -42,8 +40,6 @@ TARGETS = {
                        "preset": "windows-release", "runtime": "midgard_runtime.exe"},
     "linux-x86_64": {"os": "linux", "arch": "x86_64", "label": "Linux (x86_64)",
                      "preset": "linux-release", "runtime": "midgard_runtime"},
-    "android-arm64": {"os": "android", "arch": "arm64", "label": "Android (arm64)",
-                      "preset": "android-arm64", "runtime": "base.apk"},
 }
 
 # The game's Python beside a desktop runtime (tools/setup_python.py).
@@ -120,14 +116,6 @@ def find_template(target: str, settings_dir: Path) -> Template | None:
     return None
 
 
-def android_package(project: Project) -> str:
-    """The game's Android package name (application ID), from the project config."""
-    slug = re.sub(r"[^a-z0-9_]", "", project.name.lower())
-    if not slug[:1].isalpha():
-        slug = "game" + slug
-    return project.config.get("android_package") or f"com.example.{slug}"
-
-
 def _notices(template: Template) -> str:
     bundled = template.folder / "THIRD_PARTY_NOTICES.txt"
     if bundled.is_file():
@@ -137,15 +125,9 @@ def _notices(template: Template) -> str:
                           capture_output=True, text=True, check=True).stdout
 
 
-def export(project: Project, target: str, out_dir: Path, settings_dir: Path,
-           selftest: bool = False) -> Path:
-    """Export the project for a target. Returns the archive; the unpacked game is beside it.
-    selftest (Android only): the engine's self-test APK instead, which installs beside the game
-    and shows whether the engine works on the device (see the runtime's --selftest)."""
+def export(project: Project, target: str, out_dir: Path, settings_dir: Path) -> Path:
+    """Export the project for a target. Returns the archive; the unpacked game is beside it."""
     spec = TARGETS[target]
-    if selftest and spec["os"] != "android":
-        raise ExportError("The self-test APK is for Android; on PCs run the game with "
-                          "--selftest --show")
     template = find_template(target, settings_dir)
     if template is None:
         raise ExportError(f"No runtime template for {spec['label']} is installed. Download "
@@ -153,10 +135,6 @@ def export(project: Project, target: str, out_dir: Path, settings_dir: Path,
                           "releases and choose Install Template…")
     name = project.name
     version = project.config.get("game_version", "0.1.0")
-    if spec["os"] == "android":
-        return _export_android(project, template, out_dir, settings_dir, target, version,
-                               selftest)
-
     game_dir = out_dir / f"{name}-{target}" / name
     if game_dir.parent.exists():
         shutil.rmtree(game_dir.parent)
@@ -226,42 +204,3 @@ def export(project: Project, target: str, out_dir: Path, settings_dir: Path,
                 else:
                     tar.addfile(info)
     return archive
-
-
-SELFTEST_TITLE = "Midgard Self-test"
-
-
-def _export_android(project: Project, template: Template, out_dir: Path, settings_dir: Path,
-                    target: str, version: str, selftest: bool = False) -> Path:
-    spec = TARGETS[target]
-    work = out_dir / f"{project.name}-{target}"
-    if work.exists():
-        shutil.rmtree(work)
-    cook(project, work / "data", {"os": spec["os"], "arch": spec["arch"], "role": "game"})
-    world_types.mark_shipped(project)  # its worlds must generate the same from now on
-    assets = {"licenses/THIRD_PARTY_NOTICES.txt": _notices(template).encode("utf-8")}
-    # The runtime copies these out of the APK on first start (scripts/, icon.png and the rest).
-    data_files = sorted(p.relative_to(work / "data").as_posix()
-                        for p in (work / "data").rglob("*") if p.is_file())
-    assets["data/files.txt"] = ("\n".join(data_files) + "\n").encode("utf-8")
-    for doc in ("LICENSE", "NOTICE"):
-        src = template.folder / doc if (template.folder / doc).is_file() else BUNDLE_DIR / doc
-        if src.is_file():
-            assets[f"licenses/MIDGARD_{doc}.txt"] = src.read_bytes()
-    package, title, stem = android_package(project), project.game_title, project.name
-    if selftest:
-        # The runtime starts in self-test mode when it finds this asset. Its own package name
-        # lets it install beside the game rather than over it.
-        assets["selftest.txt"] = b"The Midgard runtime's self-test (midgard_runtime --selftest)\n"
-        package, title, stem = f"{package}.selftest", SELFTEST_TITLE, "Midgard-selftest"
-    key, _ = android_apk.development_key(settings_dir)
-    try:
-        icon = work / "data" / "icon.png"
-        apk = android_apk.build_apk(template.runtime, work / "data", assets, package, title,
-                                    version, key, icon.read_bytes() if icon.is_file() else None)
-    except android_apk.ApkError as e:
-        raise ExportError(f"The Android export failed: {e}") from e
-    archive = out_dir / f"{stem}-{version}-{target}.apk"
-    archive.write_bytes(apk)
-    return archive
-

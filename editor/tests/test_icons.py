@@ -76,17 +76,3 @@ def test_windows_exports_get_the_icon_in_the_executable(red_icon, tmp_path, monk
     assert len(data) == RUNTIME.stat().st_size  # replaced in place: nothing moved
     offset, _length = winicon.icon_images(data)[32]
     assert data[offset + 40:offset + 44] == bytes([0x2B, 0x39, 0xC0, 0xFF])  # BGRA #c0392b
-
-
-def test_the_android_launcher_icon(qapp):
-    from midgard_editor import android_apk
-
-    base = QImage(192, 192, QImage.Format.Format_ARGB32)
-    base.fill(QColor("#2e8b57"))
-    red = QImage(300, 300, QImage.Format.Format_ARGB32)
-    red.fill(QColor("#c0392b"))
-    out = android_apk.launcher_icon(branding.png_bytes(red), 192)
-    image = QImage.fromData(out)
-    assert image.width() == 192 and image.pixelColor(96, 96).name() == "#c0392b"
-    with pytest.raises(android_apk.ApkError):
-        android_apk.launcher_icon(b"not a png", 192)

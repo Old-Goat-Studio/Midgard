@@ -260,20 +260,6 @@ Left Ctrl sinks, W A S D go where you look, Shift goes faster.
 - [ ] Wait (or drag the Calendar's scrubber while playing): the day turns to night, with the
       night's sounds, on every world.
 
-## On your phone
-
-1. Get the **Android runtime template** that matches your Midgard (from the Midgard team, or
-   from the build server's runtime-template-android-arm64 download).
-2. **Build ▸ Export…**, choose **Android**, **Install Template…** and pick it.
-3. Export the World Tour, copy the .apk to your phone and install it.
-- [ ] It opens at the title screen: tap **Play**, then **Play** again (on Worlds). Then the
-      on-screen touch controls: the stick bottom left, drag on the right half to look, Jump,
-      Use, Run, View and **Menu**
-      bottom right (or connect a game controller: the controls go away until you touch the
-      screen).
-- [ ] Pick up a coin, burn in the fire pit and **Try again**, all by touch. **Menu** (or the
-      phone's Back button) opens the pause menu; in **Settings** drag the volume.
-- [ ] Visit each world; it runs smoothly, with sound, the ground textured as on the PC.
 '''
 
 WELCOME = '''"""A fair welcome: the first time you arrive in a world, its sky is clear for an hour
@@ -939,7 +925,7 @@ class _Builder:
         menus.save_all(self.p, screens)
 
     def checklist(self) -> None:
-        """CHECKLIST.md in the project: what to try, in the editor, playing and on a phone."""
+        """CHECKLIST.md in the project: what to try, in the editor and playing."""
         (self.p.root / "CHECKLIST.md").write_text(CHECKLIST, encoding="utf-8")
 
     def pad_launch(self, scene: str, world: str, height: float) -> None:
