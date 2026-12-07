@@ -185,3 +185,10 @@ If anything fails: `adb logcat -s SDL SDL/APP AndroidRuntime DEBUG` shows the re
 - Not checked: the CI file change was not run (it needs a push); Phase6_Roadmap.md and midgard_plan.md still mention phone checks and were not reworded.
 - Reworded Phase6_Roadmap.md to match: the 📱 phone checks (6.0, 6.0b, 6.1, 6.2 and later exits) are marked optional, the intro and the touch-controls and risk rows say Android is parked, and "phone check owed" became "optional phone check". Added a one-line status under Deployment in midgard_plan.md (the plan's own text is otherwise untouched). midgard_roadmap.md (the long design document) still describes Android as a target, which is still true, and was not changed.
 - Added the "Android is parked" status to midgard_roadmap.md: a note at the top, the Phase 5 row, the Android row and the Q2 decision, the co-op and export exits (a mix of Windows, Linux and Android players; the six builds), the Phase 5 owed-checks line, the decisions list and the device-testing line. The design text itself (Android as a target, join-only, the phone checks) was left as it is.
+
+## CI, 2026-12-07
+
+- The push's CI run failed in five places; none came from the Android parking. clang-format: fixed (formatting only, 22 engine files).
+- The image tests `hud_desktop`, `hud_phone` and `touch_landscape` failed because their reference pictures were older than the HUD's rework in "Stats looks and HUD groups" (Build 82, c0b0edc: groups at nine places changed where the text sits by a few pixels). Looked at the CI pictures (made by lavapipe, the CI's own software Vulkan): the HUD is right, so they became the new references (engine/tests/images/).
+- Still failing, not looked into: `terrain_textured` and `terrain_textured_phone` (7 to 10 percent of pixels differ, by up to 31 levels; they failed the same way on 2026-11-13) and two editor tests that get nothing from the Asset Library on CI (`test_the_grounds_textures_are_sent_to_the_views_once_each`, `test_a_placement_rule_places_a_model_from_the_asset_library`; both operating systems).
+- Not checked: that the three new references pass on CI (needs the run).
