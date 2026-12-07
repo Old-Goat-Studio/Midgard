@@ -541,8 +541,8 @@ def font_folders(project: Project, screens: list[dict[str, Any]]) -> dict[str, s
 # "OpenDyslexic" or an Asset Library font ("ui:<folder>").
 DEFAULT_FONTS = {
     "captions": ("Menu captions", "The text on buttons, check boxes and option buttons"),
-    "text": ("Menu text", "Text on screens, and the rows of lists"),
-    "entries": ("Entry boxes", "Text boxes and text areas (where the player types)"),
+    "text": ("Menu text", "Text on screens"),
+    "entries": ("Entry boxes", "Text boxes, text areas and lists"),
     "values": ("Status values", "The HUD's numbers: a stat's value, a score, a count"),
 }
 

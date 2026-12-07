@@ -155,8 +155,8 @@ struct ScreenElement {
 // ("ui:<its folder>").
 struct DefaultFonts {
     std::string captions;  // the text on buttons, check boxes and option buttons
-    std::string text;      // text elements, and the rows of lists
-    std::string entries;   // text boxes and text areas
+    std::string text;      // text elements
+    std::string entries;   // text boxes, text areas and lists (the rows)
     std::string values;    // the HUD's stat values (the numbers)
     bool operator==(const DefaultFonts&) const = default;
 };

@@ -35,7 +35,7 @@
 //                                               first)
 //    "fonts": {"captions": "ui:...",            the default fonts (midgard/screen.h's
 //              "text": "", "entries": "",       DefaultFonts) for the text on buttons and
-//              "values": ""}}                   ticks, text and lists, text boxes, and the
+//              "values": ""}}                   ticks, text, text boxes and lists, and the
 //                                               HUD's stat values: "", "Inconsolata",
 //                                               "OpenDyslexic" or an Asset Library font
 //

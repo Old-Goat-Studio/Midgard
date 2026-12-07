@@ -390,8 +390,8 @@ std::vector<std::string> screen_images(const ScreenDef& screen) {
 
 std::string default_font_for(const DefaultFonts& fonts, const std::string& kind) {
     if (kind == "button" || kind == "check" || kind == "option") return fonts.captions;
-    if (kind == "text" || kind == "list") return fonts.text;
-    if (kind == "field") return fonts.entries;
+    if (kind == "text") return fonts.text;
+    if (kind == "field" || kind == "list") return fonts.entries;
     return "";
 }
 

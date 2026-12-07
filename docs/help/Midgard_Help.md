@@ -1568,8 +1568,8 @@ clicked, waits for a new one. **Respawn the player** is one more thing a button 
   scene's music instead. The menu music's playlist only ever plays for menus: the world never
   chooses it by itself.
 - **Default fonts**: four lists, **Menu captions font** (the text on buttons, check boxes and
-  option buttons), **Menu text font** (text on screens, and the rows of lists), **Entry boxes
-  font** (text boxes and text areas) and **Status values font** (the HUD's numbers: a stat's
+  option buttons), **Menu text font** (text on screens), **Entry boxes
+  font** (text boxes, text areas and lists, rows included) and **Status values font** (the HUD's numbers: a stat's
   value, a score, a count). Each offers Midgard's two fonts (**Inconsolata**, the default, and
   **OpenDyslexic**) and the fonts in your Asset Library's Fonts section, each written in itself.
   A font is used wherever the text doesn't pick one of its own: an element's **Font** in the Menu

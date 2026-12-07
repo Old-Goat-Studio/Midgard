@@ -660,8 +660,8 @@ TEST_CASE("the project's default fonts fill in where an element picks none") {
           std::string::npos);
     CHECK(in_element("own").find("font-family: OpenDyslexic;") != std::string::npos);  // (its own)
     CHECK(in_element("name").find("font-family: Inconsolata;") != std::string::npos);
-    CHECK(in_element("rows").find("font-family: " + midgard::screen_font_family(
-                                                        "ui:fonts/Serif")) != std::string::npos);
+    // (a list takes the entry boxes' font)
+    CHECK(in_element("rows").find("font-family: Inconsolata;") != std::string::npos);
     CHECK(in_element("vol").find("font-family") == std::string::npos);
     // (the Asset Library font is one the screen needs loaded)
     CHECK(midgard::screen_fonts(s) == std::vector<std::string>{"ui:fonts/Serif"});
