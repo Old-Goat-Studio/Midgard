@@ -208,6 +208,13 @@ const ScreenDef& default_portal_screen();
 // Its JSON, as the Menu editor's Portal menu template starts.
 const char* default_portal_screen_json();
 
+// The HUD's stat bars drawn from an interface design's progress bar (its default one): style
+// rules for the HUD's ".track" and ".fill" (the track stretched along its length, the fill
+// inside it stretched to the stat's share), and the pictures they use (design content ids, as
+// screen_images gives). Both are empty if the design has no progress bar.
+std::string hud_bar_rules(const Design& design);
+std::vector<std::string> hud_bar_images(const Design& design);
+
 // Text as RML shows it (<, >, & and quotes escaped).
 std::string rml_escape(const std::string& text);
 

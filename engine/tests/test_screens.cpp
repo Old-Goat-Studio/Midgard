@@ -603,6 +603,36 @@ TEST_CASE("an interface design: a chosen list row borrows the design's button fa
                     .select_colour.has_value());
 }
 
+TEST_CASE("an interface design: the HUD's stat bars are drawn from its progress bar") {
+    const auto layer = [](const char* name, const char* rect, const char* slice) {
+        return std::string(R"({"element": "bar", "type": "progress", "state": "normal",
+            "scale": 1.0, "file": "bar_)") +
+               name + R"(.png", "layer": ")" + name + R"(", "layer_rect": )" + rect +
+               R"(, "picture": [100, 17], "element_rect": [8, 8, 100, 20],
+            "slice": )" +
+               slice + "}";
+    };
+    const auto d = midgard::design_from_json(
+        R"({"format": 1, "design": "walnut", "scales": [1.0], "defaults": {"progress": "bar"},
+            "pictures": [)" +
+        layer("track", "[5, 9, 100, 17]", "[10, 0, 10, 0]") + "," +
+        layer("fill", "[7, 11, 60, 14]", "[10, 0, 2, 0]") + "]}");
+    const std::string rules = midgard::hud_bar_rules(d);
+    const auto has = [&](const std::string& t) { return rules.find(t) != std::string::npos; };
+    CHECK(has("@spritesheet dz_walnut_bar_track_png { src: midgard://image/"));
+    // (the track as thick as its picture, the fill held inside it by the picture's own margins)
+    CHECK(
+        has("#frame .stat .track { box-sizing: border-box; height: 17dp; padding: 2dp 2dp 1dp "
+            "2dp;"));
+    CHECK(has("decorator: ninepatch(dz_walnut_bar_track_png_o, dz_walnut_bar_track_png_i); }"));
+    CHECK(has("#frame .stat .fill { height: 14dp;"));
+    CHECK(midgard::hud_bar_images(d).size() == 2);
+    // (no progress bar in the design: the HUD keeps its own)
+    const auto none = midgard::design_from_json(R"({"format": 1, "design": "x", "pictures": []})");
+    CHECK(midgard::hud_bar_rules(none).empty());
+    CHECK(midgard::hud_bar_images(none).empty());
+}
+
 TEST_CASE("an interface design: a tab is a button's look, or an option's (a strip of tabs)") {
     const auto picture = [](const char* state, const char* colour) {
         return std::string(R"({"element": "t", "type": "tab", "state": ")") + state +

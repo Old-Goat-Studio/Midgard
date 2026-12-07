@@ -34,7 +34,8 @@ can't show, so it is baked in layers: its track, fill and thumb each as a pictur
 (cropped to the box they fill), in each state, as entries with a "layer" and a "layer_rect" (the
 cropped picture's place in the whole one, which "element_rect" is also in). The track and fill
 stretch along their length (a 3-slice); the game slides the thumb and stretches the fill to the
-value. Progress bars aren't baked (Midgard's screens have none); they are listed under "skipped".
+value. A progress bar is baked the same way (its track and fill, in its normal state only, at
+PROGRESS_SIZE): the HUD's stat bars are drawn from it.
 
 Each picture is kept in the project's build/cache/designs/ under a hash of what made it (the
 design's script, the element, state, size, scale and parameters), so cooking again only draws
@@ -64,8 +65,9 @@ CONTENT_PREFIX = "design:"
 STRETCH_SIZE = (256, 128)
 # Elements whose picture shows a value: a slider is baked in layers (see the module's docstring),
 # the others aren't baked at all.
-LAYERED = ("slider",)
-NOT_BAKED = ("progress",)
+LAYERED = ("slider", "progress")
+NOT_BAKED: tuple[str, ...] = ()
+PROGRESS_SIZE = (260, 20)   # a bar as long and as thick as the HUD's stat bars want (a thin one)
 SLIDER_VALUE = 0.5   # the value its layers are drawn at (the fill is stretched from it)
 CACHE_KIND = "designs"
 PREVIEW_CACHE = "designs-preview"   # (the Menu editor's copy of the pictures, as files)
@@ -165,7 +167,9 @@ def default_plan(info: DesignInfo, scales=DEFAULT_SCALES) -> tuple[list[Request]
         default = el.get("default_size", [100, 40])
         lo = el.get("min_size", [1, 1])
         hi = el.get("max_size", [4096, 4096])
-        if kind in LAYERED:
+        if kind == "progress":
+            w, h = PROGRESS_SIZE
+        elif kind in LAYERED:
             w, h = default[0], default[1]   # (its own size: the track and fill stretch from it)
         elif el.get("slice"):
             w, h = min(default[0], STRETCH_SIZE[0]), min(default[1], STRETCH_SIZE[1])
@@ -174,7 +178,7 @@ def default_plan(info: DesignInfo, scales=DEFAULT_SCALES) -> tuple[list[Request]
         w, h = max(lo[0], min(w, hi[0])), max(lo[1], min(h, hi[1]))
         params = (("layers", True), ("value", SLIDER_VALUE)) if kind in LAYERED else ()
         for scale in clean_scales(scales):
-            for state in el["states"]:
+            for state in (["normal"] if kind == "progress" else el["states"]):
                 requests.append(Request(element_id, state, int(w), int(h), scale, params))
     return requests, skipped
 

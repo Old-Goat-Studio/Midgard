@@ -153,11 +153,14 @@ def test_the_real_first_default_design_bakes_whole(project, tmp_path, qapp):
     info = ui_designs.import_design(project, copy)
     design = ui_designs.load_folder(info)
     requests, skipped = ui_baker.default_plan(info, (1.0,))
-    assert {s.split()[0] for s in skipped} == {"progress_1"}
+    assert not skipped
     baked = ui_baker.bake(design, requests, skipped=skipped)
-    # (7 four-state elements, the slider's three layers in four states, the tabs' three states
-    # and the canvas's one)
-    assert not baked.warnings and len(baked.pictures) == 4 * 7 + 3 * 4 + 3 + 1
+    # (7 four-state elements, the slider's three layers in four states, the tabs' three states,
+    # the canvas's one and the progress bar's two layers)
+    assert not baked.warnings and len(baked.pictures) == 4 * 7 + 3 * 4 + 3 + 1 + 2
+    bar = {p.request.layer: p.meta for p in baked.pictures if p.request.element == "progress_1"}
+    assert set(bar) == {"track", "fill"} and bar["track"]["slice"][0] > 0
+    assert 12 <= bar["track"]["picture"][1] <= 20      # (a thin bar, for the HUD)
     layers = {p.request.layer: p for p in baked.pictures if p.request.element == "sliders_1"
               and p.request.state == "normal"}
     assert set(layers) == {"track", "fill", "thumb"}

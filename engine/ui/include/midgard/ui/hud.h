@@ -28,6 +28,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -35,6 +36,10 @@
 
 namespace Rml {
 class ElementDocument;
+}
+
+namespace midgard {
+struct Design;
 }
 
 namespace midgard::ui {
@@ -139,6 +144,11 @@ public:
     // The touch controls are shown (midgard/ui/touch.h): the minimap moves to the top right,
     // the numbers under it, and (held upright) the prompt up above the controls.
     void set_touch(bool touch);
+    // The interface design the stat bars are drawn from (its progress bar: midgard/screen.h's
+    // hud_bar_rules; null: Midgard's own bars). `images` reads a design picture by its content id.
+    // The HUD screen is made again when the design changes.
+    void set_design(std::shared_ptr<const Design> design,
+                    std::function<std::vector<uint8_t>(const std::string&)> images);
     Rml::ElementDocument* document();
 
 private:

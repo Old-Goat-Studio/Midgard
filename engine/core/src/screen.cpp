@@ -1097,6 +1097,72 @@ const ScreenDef& default_portal_screen() {
     return screen;
 }
 
+namespace {
+// The design's default progress bar, and its track and fill at a scale (null if not both).
+std::string hud_bar_element(const Design& d) {
+    const auto it = d.defaults.find("progress");
+    return it == d.defaults.end() ? "" : it->second;
+}
+}  // namespace
+
+std::vector<std::string> hud_bar_images(const Design& d) {
+    std::vector<std::string> out;
+    const std::string id = hud_bar_element(d);
+    for (const double scale : d.scales)
+        for (const char* layer : {"track", "fill"})
+            if (const DesignPicture* p = id.empty() ? nullptr : d.find(id, "normal", scale, layer))
+                out.push_back(d.content_id(*p));
+    return out;
+}
+
+std::string hud_bar_rules(const Design& d) {
+    const std::string id = hud_bar_element(d);
+    if (id.empty()) return "";
+    std::string sheets, rules;
+    for (size_t k = 0; k < d.scales.size(); ++k) {
+        const double scale = d.scales[k];
+        const DesignPicture* track = d.find(id, "normal", scale, "track");
+        const DesignPicture* fill = d.find(id, "normal", scale, "fill");
+        if (!track || !fill || !track->layer_rect || !fill->layer_rect) continue;
+        for (const DesignPicture* p : {track, fill}) {
+            const std::string sprite = design_sprite(d, *p);
+            sheets += "        @spritesheet " + sprite + " { src: midgard://image/" +
+                      screen_image_name(d.content_id(*p)) + "; resolution: " + num(p->scale) +
+                      "x; " + sprite + "_o: 0px 0px " + std::to_string(p->width) + "px " +
+                      std::to_string(p->height) + "px;";
+            if (p->slice)
+                sheets += " " + sprite + "_i: " + std::to_string((*p->slice)[0]) + "px " +
+                          std::to_string((*p->slice)[1]) + "px " +
+                          std::to_string(p->width - (*p->slice)[0] - (*p->slice)[2]) + "px " +
+                          std::to_string(p->height - (*p->slice)[1] - (*p->slice)[3]) + "px;";
+            sheets += " }\n";
+        }
+        // (the fill sits inside the track by the amounts the design drew it with; the track's
+        // padding keeps it there, so its share is a share of what is left)
+        const IntRect &t = *track->layer_rect, &f = *fill->layer_rect;
+        const auto length = [&](double px) { return dp(std::max(0.0, px) / scale); };
+        const std::string side = length(f[0] - t[0]);
+        if (k > 0) rules += "        @media (min-resolution: " + num(scale) + "x) {\n";
+        const std::string at = k > 0 ? "            " : "        ";
+        const auto decorator = [&](const DesignPicture& p) {
+            const std::string sprite = design_sprite(d, p);
+            return p.slice ? "ninepatch(" + sprite + "_o, " + sprite + "_i)"
+                           : "image(" + sprite + "_o fill)";
+        };
+        rules += at + "#frame .stat .track { box-sizing: border-box; height: " + length(t[3]) +
+                 "; padding: " + length(f[1] - t[1]) + " " + side + " " +
+                 length(t[1] + t[3] - f[1] - f[3]) + " " + side +
+                 "; margin-top: 3dp; border-width: 0dp; border-radius: 0dp;" +
+                 " background-color: #00000000; decorator: " + decorator(*track) + "; }\n";
+        rules +=
+            at + "#frame .stat .fill { height: " + length(f[3]) +
+            "; border-radius: 0dp; background-color: #00000000; decorator: " + decorator(*fill) +
+            "; }\n";
+        if (k > 0) rules += "        }\n";
+    }
+    return rules.empty() ? "" : sheets + rules;
+}
+
 std::string screen_rml(const ScreenDef& screen) {
     std::string out =
         "<rml>\n<head>\n    <title>" + rml_escape(screen.name) +

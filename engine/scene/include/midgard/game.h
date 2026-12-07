@@ -332,6 +332,8 @@ public:
     // ---- the game's own screens (6.0 step 7: midgard/screen.h's roles) ----
     // The screen used as the title, pause menu, settings or game over (nullptr: none).
     const ScreenDef* screen_for(const std::string& role) const;
+    // The interface design the screens (and the HUD's bars) are drawn from (null: none).
+    std::shared_ptr<const Design> design() const { return design_; }
     // The screen the portal menu is made from: the project's own (the role "portal"), else
     // Midgard's (default_portal_screen), drawn from the interface design like any other.
     ScreenDef portal_screen() const;

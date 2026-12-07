@@ -1428,8 +1428,9 @@ canvas, a text box a text area, a button or an option a design's tab: a row of o
 its own keeps them. Pictures keep Midgard's look, and a text on a design's panel
 takes the colour that suits the panel's body (a title at the top is fitted into its header band). A slider is drawn from the design's
 track, fill and thumb: the track and fill stretch to the slider's width, and the thumb and fill
-follow the value as you drag it. (The design's progress bars aren't used yet: Midgard's screens
-have none.) The Menu editor's list of problems
+follow the value as you drag it. The HUD's stat bars (health, stamina and the like) are drawn from
+the design's progress bar the same way: a track, with a fill stretched to the stat's share. (They
+lose their own colours, red for health and so on: the fill is the design's.) The Menu editor's list of problems
 says when an element asks for a `look` the design doesn't have. Choosing a design also gives the
 project its own **Portal menu** screen (Midgard's, if it has none), so the portal is listed with your
 screens and drawn from the design like them.

@@ -8,7 +8,9 @@
 
 #include <RmlUi/Core.h>
 
+#include "midgard/screen.h"
 #include "midgard/ui/ui.h"
+#include "midgard/ui_design.h"
 #include "ui_hud_rml.h"  // generated: resources/hud.rml
 
 namespace midgard::ui {
@@ -106,6 +108,7 @@ struct Hud::Impl {
     Ui& ui;
     Rml::DataModelHandle handle;
     Rml::ElementDocument* document = nullptr;
+    std::shared_ptr<const Design> design;
     bool visible = true, crosshair = false, has_prompt = false, crosshair_picture = false;
     float crosshair_size = 32.0f, crosshair_offset = -16.0f;  // (half of it, back)
     Rml::String prompt;
@@ -240,6 +243,27 @@ Hud::~Hud() {
 
 void Hud::set_touch(bool touch) {
     impl_->set(impl_->touch, touch, "touch");
+}
+
+void Hud::set_design(std::shared_ptr<const Design> design,
+                     std::function<std::vector<uint8_t>(const std::string&)> images) {
+    Impl& h = *impl_;
+    if (design == h.design) return;
+    std::string text = hud_rml();
+    if (design) {
+        const std::string rules = hud_bar_rules(*design);
+        for (const std::string& image : hud_bar_images(*design))
+            if (images && !h.ui.set_image_file(screen_image_name(image), images(image)))
+                Rml::Log::Message(Rml::Log::LT_WARNING, "HUD: no picture %s", image.c_str());
+        const size_t end = text.find("</style>");
+        if (!rules.empty() && end != std::string::npos) text.insert(end, rules);
+    }
+    Rml::ElementDocument* fresh = h.ui.open_text(text, "midgard://hud.rml", false);
+    if (!fresh) return;  // (the old one stays)
+    h.design = std::move(design);
+    if (h.document) h.ui.close(h.document);
+    h.document = fresh;
+    h.handle.DirtyAllVariables();
 }
 
 Rml::ElementDocument* Hud::document() {

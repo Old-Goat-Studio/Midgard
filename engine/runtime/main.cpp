@@ -175,9 +175,10 @@ struct Options {
     bool ui_touch = false;  // a screenshot's screen checks include a finger's (target sizes)
     float ui_scale = 1.0f;  // the player's UI scale, on top of the display's density
     std::optional<midgard::ui::Insets> safe_area;  // a pretend safe area, in pixels
-    bool hud_test = false;  // the HUD with made-up stats, notes, a timer and a prompt
-    bool show_hud = false;  // a screenshot of a game with its HUD (a window always has it)
-    bool show_map = false;  // and its full map open
+    bool hud_test = false;   // the HUD with made-up stats, notes, a timer and a prompt
+    std::string hud_design;  // (with it: a folder holding a baked design, bake.json and pictures)
+    bool show_hud = false;   // a screenshot of a game with its HUD (a window always has it)
+    bool show_map = false;   // and its full map open
     std::optional<std::string> show_portal;  // or the portal menu open at this portal
     bool touch_controls = false;  // the touch controls from the start, the mouse a finger
     std::string screen_test;      // a screen (Menu editor JSON) to draw and check, in a screenshot
@@ -190,7 +191,8 @@ int usage() {
         "                       [--editor-link host:port] [--debug-overlay] [--debug-physics]\n"
         "                       [--profile out.json] [--player-profile <dir>] [--world <dir>]\n"
         "                       [--quality desktop|phone] [--ui-test [--ui-touch]]\n"
-        "                       [--ui-scale S] [--safe-area l,t,r,b] [--hud-test]\n"
+        "                       [--ui-scale S] [--safe-area l,t,r,b] [--hud-test [--hud-design "
+        "dir]]\n"
         "                       [--show-hud] [--show-map] [--show-portal <id>]\n"
         "                       [--touch-controls]\n"
         "                       [--screen-test file.json]\n"
@@ -377,6 +379,8 @@ public:
         (void)folder;
         return {};
     }
+    // The interface design the HUD's bars are drawn from (none: Midgard's own).
+    virtual std::shared_ptr<const midgard::Design> ui_design() const { return nullptr; }
     // A screen's picture: its file's bytes by "ui:" content id (empty: none).
     virtual std::vector<uint8_t> ui_image(const std::string& content) const {
         (void)content;
@@ -922,6 +926,7 @@ public:
         }
         return found;
     }
+    std::shared_ptr<const midgard::Design> ui_design() const override { return game_.design(); }
     std::vector<uint8_t> ui_image(const std::string& content) const override {
         // From the package; under the editor, a picture chosen since the game was cooked comes
         // from the project's file (the live link's screens.put says where).
@@ -1399,6 +1404,28 @@ bool want_validation() {
 }
 
 // ---- the in-game UI (milestone 6.0) --------------------------------------------------------
+// The design the HUD's bars are drawn from: the game's, or with --hud-design the baked design in
+// a folder (its bake.json and pictures).
+void set_hud_design(midgard::ui::Hud& hud, const Options& opt, const Source& source) {
+    if (opt.hud_design.empty()) {
+        hud.set_design(source.ui_design(),
+                       [&source](const std::string& c) { return source.ui_image(c); });
+        return;
+    }
+    static std::shared_ptr<const midgard::Design> folder;
+    const std::filesystem::path dir = std::filesystem::u8path(opt.hud_design);
+    if (!folder) {
+        std::ifstream in(dir / "bake.json", std::ios::binary);
+        folder = std::make_shared<const midgard::Design>(midgard::design_from_json(
+            std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>())));
+    }
+    hud.set_design(folder, [dir](const std::string& c) {
+        std::ifstream in(dir / c.substr(c.find('/') + 1), std::ios::binary);
+        return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)),
+                                    std::istreambuf_iterator<char>());
+    });
+}
+
 // The HUD with made-up data (--hud-test): every part of it at once, for pictures and a look.
 midgard::ui::HudData sample_hud() {
     midgard::ui::HudData d;
@@ -1685,6 +1712,7 @@ int run_screenshot(const Options& opt, Source& source) {
     std::unique_ptr<midgard::ui::TouchControls> touch;  // (after the UI: it goes first)
     if (hud_data) {
         hud = std::make_unique<midgard::ui::Hud>(*ui);
+        set_hud_design(*hud, opt, source);
         if (!opt.hud_test) source.hud_shown();
         if (opt.show_map) source.show_map_now();
         hud->show(opt.hud_test ? *hud_data : *source.hud());  // (with the minimap's ground)
@@ -2186,6 +2214,7 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
             // The HUD, for a game (or --hud-test), under any menu.
             if (opt.hud_test || source.hud()) {
                 hud = std::make_unique<midgard::ui::Hud>(*ui);
+                set_hud_design(*hud, opt, source);
                 if (!opt.hud_test) source.hud_shown();
                 touch = std::make_unique<midgard::ui::TouchControls>(*ui, source.touch_layout());
             }
@@ -2630,6 +2659,7 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
                 if (ui) {
                     if (touch) touch->update();
                     if (hud) {
+                        set_hud_design(*hud, opt, source);  // (a design the editor changed)
                         if (const auto data =
                                 opt.hud_test ? std::optional(sample_hud()) : source.hud())
                             hud->show(*data);
@@ -2978,6 +3008,8 @@ int main(int argc, char** argv) {
             opt.ui_test = true;
         } else if (arg == "--hud-test") {
             opt.hud_test = true;
+        } else if (arg == "--hud-design" && i + 1 < argc) {
+            opt.hud_design = argv[++i];
         } else if (arg == "--show-hud") {
             opt.show_hud = true;
         } else if (arg == "--show-map") {
