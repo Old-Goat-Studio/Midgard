@@ -616,6 +616,34 @@ TEST_CASE("an interface design: a slider is its track, fill and thumb, the last 
     CHECK(std::count(images.begin(), images.end(), "design:walnut/s_normal_track.png") == 1);
 }
 
+TEST_CASE("an interface design: text on a panel takes the body's colour, a title fits the header") {
+    // (a panel whose header band is 2 to 34 dp down, light header text, a light body)
+    const auto design = std::make_shared<const midgard::Design>(midgard::design_from_json(R"({
+      "format": 1, "design": "walnut", "name": "Walnut", "scales": [1.0],
+      "defaults": {"panel": "panels_1"},
+      "pictures": [
+        {"element": "panels_1", "type": "panel", "state": "normal", "scale": 1.0,
+         "file": "p.png", "picture": [120, 80], "element_rect": [10, 10, 100, 60],
+         "text_rect": [14, 12, 92, 32], "text_colour": [1, 1, 1, 1], "slice": [20, 20, 20, 20],
+         "content_rect": [14, 46, 92, 20], "content_colour": [0.1, 0.1, 0.1, 1]}]})"));
+    midgard::ScreenDef s = screen_from_json("s", "S", R"({"elements": [
+        {"id": "box", "kind": "panel", "w": 300, "h": 200},
+        {"id": "title", "kind": "text", "parent": "box", "anchor": "top", "y": 10, "h": 50,
+         "text": "T", "style": {"font_size": 34}},
+        {"id": "label", "kind": "text", "parent": "box", "anchor": "top_left", "y": 80, "h": 20,
+         "text": "L"},
+        {"id": "own", "kind": "text", "parent": "box", "anchor": "top_left", "y": 120, "h": 20,
+         "text": "O", "style": {"color": [1, 0, 0, 1]}},
+        {"id": "loose", "kind": "text", "text": "X"}]})");
+    s.design = design;
+    const std::string rml = midgard::screen_rml(s);
+    const auto has = [&](const std::string& text) { return rml.find(text) != std::string::npos; };
+    CHECK(has("margin-top: 2dp; height: 32dp; line-height: 32dp; font-size: 24dp;\">T"));
+    CHECK(has(" color: #1a1a1aff;\">L"));
+    CHECK(has("color: #ff0000ff;\">O"));  // (its own colour stays)
+    CHECK(rml.find("color: #1a1a1aff;\">X") == std::string::npos);  // (not on a design panel)
+}
+
 TEST_CASE("an interface design: text boxes, lists and tick boxes, each with a skin that follows it") {
     const auto design = std::make_shared<const midgard::Design>(midgard::design_from_json(R"({
       "format": 1, "design": "walnut", "name": "Walnut", "scales": [1.0],

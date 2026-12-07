@@ -182,6 +182,11 @@ def test_the_real_first_default_design_bakes_whole(project, tmp_path, qapp):
         assert p.meta["element_rect"][2] > 0 and p.png[:4] == b"\x89PNG"
     box = next(p for p in baked.pictures if p.request.key == "checks_1/selected/40x40@1")
     assert box.meta["text_rect"] is None and box.meta["slice"] is None
+    panel = next(p for p in baked.pictures if p.request.element == "panels_1"
+                 and p.request.state == "normal")
+    assert panel.meta["content_colour"] == [0.1, 0.1, 0.1, 1.0]     # (dark text on its light body)
+    assert next(p for p in baked.pictures if p.request.element == "buttons_1"
+                ).meta["content_colour"] is None
     lst = next(p for p in baked.pictures if p.request.element == "lists_1")
     assert lst.meta["row_height"] == 28 and lst.meta["scroll_rect"] is None
 

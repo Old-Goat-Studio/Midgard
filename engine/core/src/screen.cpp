@@ -457,6 +457,35 @@ std::string design_fill(const ScreenElement& e) {
 
 const char* const kSkin = "<div class=\"skin\"></div>";
 
+// What a text on a panel drawn from the design takes from it. A text that starts in the panel's
+// header band (a title at the top) is fitted into the band, in the screen's own colour unless it
+// names one (the design's header text is light); any other text takes the body's colour (dark on
+// a light body) when it names none. "" when no design panel holds it.
+std::string panel_text_style(const ScreenDef& screen, const ScreenElement& e) {
+    if (!screen.design || screen.design->scales.empty()) return "";
+    const ScreenElement* parent = screen.find(e.parent);
+    const ScreenElement* up = parent;
+    for (int depth = 0; up && depth < 8; ++depth, up = screen.find(up->parent)) {
+        const std::string from = design_look(screen, *up);
+        if (from.empty()) continue;
+        const double scale = screen.design->scales.front();
+        const DesignPicture* p = screen.design->find(from, "normal", scale);
+        if (!p) return "";
+        if (p->text_rect && up == parent && e.anchor.starts_with("top")) {
+            const double top = (p->text_rect->at(1) - p->element_rect[1]) / scale;
+            const double height = p->text_rect->at(3) / scale;
+            if (e.y < top + height) {  // (in the header band: fitted to it)
+                const double size = std::min(e.style.font_size.value_or(20.0), height * 0.75);
+                return " margin-top: " + dp(top) + "; height: " + dp(height) +
+                       "; line-height: " + dp(height) + "; font-size: " + dp(size) + ";";
+            }
+        }
+        if (e.style.color || !p->content_colour) return "";
+        return " color: " + colour(*p->content_colour) + ";";
+    }
+    return "";
+}
+
 // A slider drawn from the design: the control over all of it (so it takes the pointer and the
 // keys), then the track, then a "travel" as long as the thumb's centre goes, holding the fill (up
 // to the thumb's centre) and a "mark" at the value with the thumb on it. The game moves the
@@ -485,7 +514,8 @@ void write(const ScreenDef& screen, const std::string& parent, std::string& out,
             out +=
                 indent + "<div id=\"" + id + "\" class=\"image\" style=\"" + style + "\"></div>\n";
         } else if (e.kind == "text") {
-            out += indent + "<div id=\"" + id + "\" class=\"text\" style=\"" + style + "\">" +
+            out += indent + "<div id=\"" + id + "\" class=\"text\" style=\"" + style +
+                   panel_text_style(screen, e) + "\">" +
                    rml_escape(e.text) + "</div>\n";
         } else if (e.kind == "button") {
             // (the text in the button's middle: a flex row, centred; drawn from the interface
@@ -745,7 +775,7 @@ std::string design_rules(const ScreenDef& screen) {
             out += "        " + cls + " > .field { z-index: 1; min-height: 0dp; }\n";
         } else if (list) {
             out += "        " + cls + " > .list { z-index: 1; min-height: 0dp; }\n";
-            out += "        " + cls + " .row { min-height: 0dp; }\n";
+            out += "        " + cls + " .row { min-height: 44dp; }\n";
             out += "        " + cls + " .row:hover, " + cls +
                    " .row:active { background-color: #ffffff26; }\n";
         } else if (tick) {
@@ -791,6 +821,8 @@ std::string design_rules(const ScreenDef& screen) {
                 out += at + skin[0] + " { left: " + length(-er[0]) + "; top: " + length(-er[1]) +
                        "; right: " + length(-right) + "; bottom: " + length(-below) + "; }\n";
             }
+            if (tick)  // (the label beside the box: in the design's text colour for it)
+                out += at + cls + " { color: " + colour(normal->text_colour) + "; }\n";
             // (the text: where the design puts it inside the element)
             if (normal->text_rect && !pad.empty()) {
                 const IntRect& t = *normal->text_rect;

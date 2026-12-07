@@ -178,6 +178,23 @@ def png_bytes(rgba: bytes, width: int, height: int) -> bytes:
     return bytes(data.data())
 
 
+def content_colour(pic: Render) -> list[float] | None:
+    """The colour for text on a panel's or canvas's body (its content_rect): dark on a light
+    body, light on a dark one (the picture's own text colour is for its header)."""
+    if pic.content_rect is None:
+        return None
+    import numpy
+    x, y, w, h = pic.content_rect
+    x, y = max(0, x), max(0, y)
+    area = numpy.frombuffer(pic.rgba, numpy.uint8).reshape(pic.height, pic.width, 4)
+    area = area[y:y + max(0, h), x:x + max(0, w)].astype(float)
+    weight = area[..., 3]
+    if area.size == 0 or weight.sum() <= 0:
+        return None
+    grey = (area[..., :3] @ numpy.array([0.299, 0.587, 0.114]) * weight).sum() / weight.sum() / 255
+    return [0.1, 0.1, 0.1, 1.0] if grey > 0.5 else [0.96, 0.96, 0.96, 1.0]
+
+
 def _meta(request: Request, kind: str, pic: Render, size: tuple[int, int]) -> dict[str, Any]:
     text = pic.text_rect
     if text is not None and (text[2] <= 0 or text[3] <= 0):
@@ -191,6 +208,7 @@ def _meta(request: Request, kind: str, pic: Render, size: tuple[int, int]) -> di
         "text_colour": [round(c, 4) for c in pic.text_colour],
         "slice": list(pic.slice) if pic.slice else None,
         "content_rect": list(pic.content_rect) if pic.content_rect else None,
+        "content_colour": content_colour(pic),
         "scroll_rect": list(pic.scroll_rect) if pic.scroll_rect else None,
         "hscroll_rect": list(pic.hscroll_rect) if pic.hscroll_rect else None,
         "row_height": pic.row_height,

@@ -101,11 +101,17 @@ Live logging starts here. Work done with the Menu Designer in ImageTransmorgrifi
 - Problem found and fixed: a slice-position value in the first test was wrong by one pixel (the layer sits 7, not 8, above the centre line); corrected the test, not the code.
 - Checked in screenshots at UI scale 1 and 2 (values 0, 0.5, 1, disabled, and a native slider).
 - Not checked: dragging and hovering in a running game window (assumes the control is marked active while dragged); the editor's full test suite (ran to about 90% before the time limit, no failures); the disabled slider shows its fill through the see-through thumb.
+- Step 7, the exit run: baked the whole FirstDefault design (88 pictures at scales 1 and 2) and drew every ready-made screen (splash, title, pause, settings, sounds, game over, worlds, new world, characters) with it through `--screen-test`, at desktop (1280 x 720) and a phone held both ways (844 x 390 and 390 x 844 dp at UI scale 2, with touch checks and safe areas). The portal menu and the controls screen were not run (the first needs the engine module, the second is made from a project's input actions).
+- Problem found and fixed: on phones every list row was 42 dp tall (a finger needs 44) because the design's rule removed the minimum height; rows now keep 44 dp (engine/core/src/screen.cpp).
+- Problem found and fixed: labels, the size readout and check box text were light on the design's cream panel and could not be read. The baker now works out a colour for text on a panel's body from its picture (`content_colour` in bake.json; editor/midgard_editor/ui_baker.py), the engine reads it (ui_design.h, ui_design.cpp) and uses it for text that names no colour; check box and option labels use the design's text colour for them (screen.cpp).
+- Problem found and fixed: titles from the ready-made screens (34 pt) straddled the panel's header band; a text that starts in the band is now fitted to it (screen.cpp).
+- Wrote tests (engine/tests/test_screens.cpp, editor/tests/test_ui_baker.py); engine tests 455 of 455 pass, the baker and design editor tests pass.
+- Not checked: any of this in a running game window or on a real phone (only screenshots and the screen checks); the portal menu and controls screens; the game-written "said" lines keep the template's yellow, which is hard to read on cream (not seen filled in); the editor's full test suite again.
 
 
 ## Open items
 
 - Interface designs: no UI for `ui_design_scales`; the splash screen can't use a design (it loads before the game); tabs map to no element kind; disabled button text needs the designer's `background` parameter; list row selection tint is Midgard's own.
-- Interface designs: Step 7, the exit (all bundled screens in FirstDefault on desktop and phone).
+- Interface designs: the "said" lines (yellow on cream) and the portal and controls screens still need a look in a running game.
 - Pre-existing: `difficulty_editor.py` lacks the SPDX header; ruff errors in skogr_import.py and others.
 - Phase 5: the phone checks.

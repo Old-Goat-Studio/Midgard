@@ -59,6 +59,15 @@ Design design_from_json(const std::string& text) {
         pic.element_rect = rect_of(p.value("element_rect", json()), pic.file, "element_rect");
         if (p.contains("text_rect") && !p.at("text_rect").is_null())
             pic.text_rect = rect_of(p.at("text_rect"), pic.file, "text_rect");
+        if (p.contains("content_rect") && !p.at("content_rect").is_null())
+            pic.content_rect = rect_of(p.at("content_rect"), pic.file, "content_rect");
+        if (p.contains("content_colour") && p.at("content_colour").is_array() &&
+            p.at("content_colour").size() == 4 && p.at("content_colour")[0].is_number()) {
+            std::array<double, 4> c{};
+            for (size_t i = 0; i < 4; ++i)
+                c[i] = std::clamp(p.at("content_colour")[i].get<double>(), 0.0, 1.0);
+            pic.content_colour = c;
+        }
         if (p.contains("layer_rect") && !p.at("layer_rect").is_null())
             pic.layer_rect = rect_of(p.at("layer_rect"), pic.file, "layer_rect");
         if (p.contains("slice") && !p.at("slice").is_null())
