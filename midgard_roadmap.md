@@ -12,7 +12,7 @@ This document answers the two questions in the plan, sets out an architecture fo
 
 ## 0. Where things stand (1 November 2026)
 
-**Phases 0–4 are done, and Phase 5 is under way**, following [`Phase5_Roadmap.md`](Phase5_Roadmap.md). Every commit runs CI: the engine on Windows, Linux x86_64, Linux arm64 and Android; the editor's tests and packaged editor on Windows and Ubuntu; and the licence, format and lint checks.
+**Phases 0–4 are done, and Phase 5 is under way**, following [`Phase5_Roadmap.md`](Phase5_Roadmap.md). **Android is parked (2026-12-06):** its code and CI build stay, but it is not a gate for any milestone, and its phone checks are optional. Everything below that names Android as a target, a join-only platform or a phone check still describes the design, and is unchanged. Every commit runs CI: the engine on Windows, Linux x86_64, Linux arm64 and Android; the editor's tests and packaged editor on Windows and Ubuntu; and the licence, format and lint checks.
 
 | Phase | Status |
 |---|---|
@@ -21,7 +21,7 @@ This document answers the two questions in the plan, sets out an architecture fo
 | 2 Engine core and the vertical slice | **Done** (14 October): a cube placed in the editor runs on Windows, Linux and Android, all exported from one editor host. |
 | 3 Live link and engine bindings | **Done** (14 October): Play, Pause and Stop, hot reload, the `_midgard` module, the embedded Vulkan viewport. |
 | 4 Scripting | **Done** (14 October): games embed CPython 3.14 (Android too), the `midgard` API v1, the Script editor, Assistant v1. |
-| 5 World building | **Done** (bar the phone checks): milestones 5.0–5.18 (below). Next is Phase 6, starting with menus and the HUD. A plain-language progress list is kept outside the repository, in `progress.md`. |
+| 5 World building | **Done** (the phone checks are optional; Android is parked): milestones 5.0–5.18 (below). Next is Phase 6, starting with menus and the HUD. A plain-language progress list is kept outside the repository, in `progress.md`. |
 | 6–9 | Not started. |
 
 **Phase 5 milestones**
@@ -65,7 +65,7 @@ This document answers the two questions in the plan, sets out an architecture fo
 | Docking | [Qt Advanced Docking System](https://github.com/githubuser0xFFFF/Qt-Advanced-Docking-System) via `PySide6-QtAds`, with floating dock containers on any monitor, named layouts, and restore that checks the monitors still exist. |
 | Engine stack | C++20, CMake presets, vcpkg. **In use:** SDL3 (windows, input, Android), Vulkan 1.1 (volk + VMA), EnTT, Jolt Physics (double precision), cgltf and MikkTSpace, stb_image, KTX-Software (Basis Universal), miniz, SQLite, nlohmann-json, glm, embedded CPython 3.14 via pybind11, Recast & Detour (navigation), and a built-in debug text overlay. **Planned:** ozz-animation, miniaudio (Phase 5), RmlUi for player menus (Phase 6). |
 | Platforms | The **editor** runs on Linux and Windows. **Games** target Linux, Windows and Android, and the **dedicated server** targets Linux x86_64, Linux arm64 and Windows. Every target is export-only. Midgard's CI prebuilds a runtime template per target, so any editor host exports to any target without compiling. **macOS is out of scope** for both the editor and games. |
-| Android | Never an editor host. Exporting puts the package into a prebuilt APK/AAB template and signs it. A full Gradle/NDK build is the advanced path. |
+| Android | **Parked** (still built in CI, not a gate). Never an editor host. Exporting puts the package into a prebuilt APK/AAB template and signs it. A full Gradle/NDK build is the advanced path. |
 | Python in games | The engine embeds CPython 3.14 (on Android too) and exposes a `midgard` module. The Script editor uses its stubs (`schema/midgard.pyi`) for completion. Game scripts are pure Python, so the same package runs on every target. |
 | Genre | **3D RPG-style action games.** First-person, third-person and top-down cameras are in every game, and **players switch between them freely** (§8). |
 | RPG systems | **Combat** (co-op only, no PvP), **AI behaviour**, **companions** (with approval: they react to the player's choices and can refuse orders or leave), character animation, audio, dialogue trees (recorded voice, text-to-speech for generated words, optional subtitles, group conversations where the starter chooses), input mapping (keyboard, gamepad and touch, rebindable by players), localisation (English original, translation tables for users) and save/load UI are all in 1.0, each with its own editor subsystem (§8). |
@@ -217,7 +217,7 @@ All three channels are built.
 
 ### Q2. How can I handle building for Android?
 
-**Decision: Android is a target only.** The editor never runs on Android. The same rule now covers every platform: Linux, Windows and Android game packages are all **export targets**, produced from prebuilt runtime templates (see *Target-only exports* below). The plan's overview should read: *"The editor runs on Linux and Windows. Games are exported to Linux, Windows and Android from either editor host."*
+**Decision: Android is a target only.** (Parked since 2026-12-06: kept building, not a gate.) The editor never runs on Android. The same rule now covers every platform: Linux, Windows and Android game packages are all **export targets**, produced from prebuilt runtime templates (see *Target-only exports* below). The plan's overview should read: *"The editor runs on Linux and Windows. Games are exported to Linux, Windows and Android from either editor host."*
 
 What the Android runtime needs:
 
@@ -1773,7 +1773,7 @@ moved to Phase 6 (see there); Phase 5 builds their foundations.
 - **Character transfer**: send the character with their **companions and ships** on join and validate all of them on the host. Ships return to their parking spot in a universe they've been in, or go to a dock in the arrival system on a first visit. Return everything on autosave and on leaving, with the *in use* lock and versioned backups. World rules (outside characters, level range), and name/description/difficulty in the join list.
 - Editor: network settings and `max_players` in `{project}.config`. **Play with N clients** launches a host and N−1 clients in separate windows, which can be spread across monitors, with simulated latency and packet loss.
 
-**Exit:** 16 players (a mix of Windows, Linux and Android) and a dedicated server play the vertical slice across the internet using a join code, spread across several bodies in different systems, with four of them crewing one ship. Quests, economy and time of day stay consistent, and movement feels responsive at 150 ms latency. The same session also runs on an arm64 dedicated server (Raspberry Pi 5).
+**Exit:** (Android is parked: read "a mix of Windows and Linux" unless it has been revived.) 16 players (a mix of Windows, Linux and Android) and a dedicated server play the vertical slice across the internet using a join code, spread across several bodies in different systems, with four of them crewing one ship. Quests, economy and time of day stay consistent, and movement feels responsive at 150 ms latency. The same session also runs on an arm64 dedicated server (Raspberry Pi 5).
 
 ### Phase 8: Platforms and distribution
 - Production runtime templates for every target, including all three server templates (Linux x86_64, Linux arm64, Windows), built on their own OS in CI, versioned with the editor and downloaded on demand.
@@ -1783,7 +1783,7 @@ moved to Phase 6 (see there); Phase 5 builds their foundations.
 - Spike: Explorer icon and version resources written into the Windows `.exe` from a Linux host.
 - Platform handoff documents (Appendix A) kept current.
 
-**Exit:** the released editor on Linux exports the sample game for Windows, Linux and Android, and the editor on Windows does the same. All six builds run on their targets.
+**Exit:** the released editor on Linux exports the sample game for Windows, Linux and Android, and the editor on Windows does the same. All six builds run on their targets. (While Android is parked, the Android builds need only export and verify; running them on a phone is optional.)
 
 ### Phase 9: Polish and 1.0
 - Assistant v3: context actions throughout the editor (Quest, Skill, Calendar and Menu editors), conversation history and token-usage display.
@@ -1946,7 +1946,7 @@ Margins of 32/24/32/16 px, 10 px spacing, and width = max(content width, 1.6 × 
 ### Decided (14 October 2026)
 - **AI console** = an LLM assistant in the editor (§9). It is editor-only and off by default.
 - **All game packages are target-only.** The editor runs on Linux and Windows. Windows, Linux and Android games are exported from runtime templates, and either host can export to every target (§2, *Target-only exports*).
-- **Android** never hosts the editor.
+- **Android** never hosts the editor. (Parked: see the status at the top.)
 - **Wallet and banking** are in-game currency only.
 - **Calendar** added as a Main Function (§6).
 - **Multiplayer** is small co-op with 2–16 players per world and one authoritative host (§4, *Co-op networking*). Calendar time runs only while a world is being hosted.
@@ -2043,7 +2043,7 @@ Margins of 32/24/32/16 px, 10 px spacing, and width = max(content width, 1.6 × 
 - **Phase 5 follows `Phase5_Roadmap.md`**: foundation first, with tests at every milestone.
 - Phase 5 items that need Phase 6 systems **move to Phase 6**; Phase 5 builds their foundations.
 - **Rendering by the end of Phase 5:** glTF PBR materials with cascaded shadows, fog, sky and water, plus a phone quality tier.
-- **Device testing:** the developer's Android phone, through self-test APKs. There's no Raspberry Pi yet: CI's arm64 Linux runner stands in until Phase 7.
+- **Device testing:** the developer's Android phone, through self-test APKs (optional since Android was parked, 2026-12-06). There's no Raspberry Pi yet: CI's arm64 Linux runner stands in until Phase 7.
 - **CC0 assets** may be committed for tests and samples, each recorded with its source and licence.
 - **Terrain sculpting and painting** are stored as **terrain stamps** in the project, placed by world types or used directly by bounded-area maps, and reused for player terrain edits.
 - **Phase 5 sample worlds** use the smallest allowed sizes; larger sizes are tested for precision.
