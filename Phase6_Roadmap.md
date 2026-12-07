@@ -150,7 +150,7 @@ screen for keyboard and gamepad, reset to defaults, kept in the profile); 5. pro
 {use}": the key, button or touch control for the device in use); 6. exit (the World Tour's own
 action, rebound in the game, its prompt by device; the phone).
 
-#### 6.2 Worlds and characters · L
+#### 6.2 Worlds and characters · L ✅ (built Nov 2026; the exit still wants a check by hand in a running game)
 World folders and `world.json`; the **New World** screen (shape and size, seed, name and
 description, difficulty); several worlds per player; character profiles that travel between
 worlds; the **Difficulty editor** and modifiers (including `survival_scale`); menu templates for
@@ -163,6 +163,79 @@ The Save editor (autosave triggers, slots, quicksave), manual save slots with th
 single-player, the save/load screen, and save migrations carried in the package.
 **Exit:** autosave on a room change, a manual save with its thumbnail, load it; then a game
 update with a changed save format loads the old save (a copy kept). (Optional 📱.)
+
+*Where it starts (6.2).* A world already keeps one live save: `world.json` and `world.db` in its
+folder, written when the player quits or switches world or character (the clock, where they were,
+each scene as they left it, the game's own state by name). There is no timer, no history, no
+picture, no format version, so a crash loses the session and a bad save can't be undone.
+
+*What I propose (for you to change before it's built).* A **slot** is a snapshot of one world,
+kept in the world's own folder, so deleting a world deletes its saves:
+
+```
+worlds/<id>/slots/<slot>/   save.json   name, when, time played, scene, the character, the game's
+                                        version and the save format version
+                            world.db    a copy of the world's state at that moment
+                            character.json   the character as they were
+                            thumb.png   a small picture of the view (320 x 180)
+```
+Kinds of slot: **autosaves** (the newest N kept, oldest replaced), one **quicksave**, and **manual**
+slots with names (up to a number the designer sets). Loading a slot first copies the live world
+to `slots/before-load` (so a load can be undone once), then puts the slot in place and reloads
+the world. Every write is whole-then-rename, as `world.json` is now, so a crash never leaves half a save.
+
+*Decisions I need from you.*
+1. **Does loading roll the character back?** My suggestion: yes. A slot holds the character as
+   they were, as in most games; otherwise loading an old slot would give a character with
+   things from the future (and 6.5's inventory would make it obvious). The character's own
+   profile still travels between worlds as 6.2 built it; a load only rolls back the copy in play.
+2. **What a migration is.** My suggestion: steps the designer lists in the Save editor for each
+   game version that changes what is saved: rename a saved name, give a new one a default, drop
+   one, and for anything harder a Python `migrate(state)` function in `scripts/`. The package
+   carries them; the game runs the ones between a save's format and its own.
+3. **Slots per world or per player?** My suggestion: per world, as drawn above.
+
+*Steps (planned, about 7 to 9 days).*
+1. **The slot store** (engine, no screens yet): slots written and read whole, the save format
+   number in `save.json` and `world.db`, listing slots newest first, a damaged one skipped and
+   said, delete, and the `before-load` copy.
+2. **Autosave, quicksave and manual save** in the game: autosave on a room change, on a timer
+   (every N minutes of play), on quit and when a script asks (`midgard.save.autosave()`);
+   `midgard.save.save(name)`, `.quick()`, `.load(slot)`, `.slots()`, and `on_saved` and `on_loaded`
+   signals. A load reloads the world (as switching worlds does now).
+3. **Thumbnails:** the last frame of the world (taken before a menu opens over it), scaled
+   to 320 x 180 and saved as `thumb.png`; none when the game runs without a window.
+4. **The Save editor** (a Saves section on the Project Page, like Difficulty): which autosave
+   triggers are on, the timer, how many autosaves to keep, quicksave on or off, how many
+   manual slots, thumbnails on or off. Kept in the game settings, one undo step each; the cook
+   says what doesn't make sense (a timer under a minute, no slot of any kind).
+5. **The Save and Load screens** (templates in the Menu editor, drawn from the game's interface
+   design): a list of slots with name, date, time played and scene; the chosen slot's
+   thumbnail and details beside it; Save, Load, Delete and a name box. The pause menu gets
+   Save, Load and Quicksave buttons. Disabled while a slot can't be used (a damaged one).
+6. **Save migrations:** the format number, the Save editor's migration list, the cook checking
+   that every format between the oldest kept and the current one has a way forward, the game
+   copying an old slot before changing it (`slots/<slot>/before-<format>/`), and a clear message
+   when a save is newer than the game (never loaded, never changed).
+7. **Exit:** the World Tour autosaves on a room change, a manual save with its picture is
+   made and loaded; then a build with a changed save format loads the old save and keeps a copy.
+
+*Tests.* Engine: a slot round trip (clock, place, scenes, state, character); autosaves keep
+only the newest N; quicksave replaces itself; load restores everything and `before-load` brings
+the earlier state back; a write that stops half way leaves the old slot whole; a damaged slot is
+skipped; a migration chain from an old format to the current one, with the copy kept; a save from
+a newer game refused untouched. Scripts: the `midgard.save` calls and signals. Editor: the
+Saves section (each change one undo step, problems said), the screen templates pass the Menu
+editor's checks, the cook carries the migrations. Pictures: the Save and Load screens, with and
+without the interface design.
+
+*Risks.* Taking the thumbnail needs the renderer to hand back a frame mid-game (it does for
+`--screenshot`; during play it must not stall the frame). A snapshot is a copy of the whole
+`world.db`, so a world that grows large makes slots large and slow: kept small by saving
+only what changed (the generated ground is never saved, §7), and measured with a budget before
+later phases add banks, bases and ships to it. Multiplayer saves (a host's world, rotating
+backups on a dedicated server) are Phase 7's, and this milestone's slot format is designed so they
+can reuse it, but doesn't build them.
 
 #### 6.4 Localisation · L
 The English string table behind every piece of text; the Localisation editor; pseudo-localisation

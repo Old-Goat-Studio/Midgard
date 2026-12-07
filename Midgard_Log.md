@@ -241,3 +241,8 @@ If anything fails: `adb logcat -s SDL SDL/APP AndroidRuntime DEBUG` shows the re
 - Kept on purpose: touch controls and the touch layout dock, the phone quality tier and phone previews and their image references, the 1/2/3 design sizes, the window background/foreground handling (generic SDL), and `vulkan_required` in the self-test. The ktx overlay port keeps its upstream `!android` line.
 - Docs: README, CONTRIBUTING, the Help, platforms/README and midgard_plan.md updated; midgard_roadmap.md and the two phase roadmaps carry a note at the top that their remaining Android text is design history (not rewritten line by line).
 - Checked: Windows build and all 461 engine tests pass; the editor's export, icon and World Tour tests pass; ruff, clang-format and the licence check are clean. Not checked: Linux builds (CI will).
+
+## 6.2 marked built; 6.3 planned (2026-12-07)
+
+- Audit: milestone 6.2 (worlds and characters) was already built (worlds and `world.json`, New World, several worlds per player, characters that travel, the Difficulty editor and modifiers, the Worlds, New World and Characters screens, with engine and editor tests including switching worlds and keeping each as it was left). Phase6_Roadmap.md now marks it built. Its exit has not been played by hand in a running game: owed.
+- Wrote the 6.3 (Save and load) plan into Phase6_Roadmap.md: what exists, a slot design, three decisions for the user (does loading roll the character back, what a migration is, slots per world or per player), seven steps (about 7 to 9 days, an estimate), tests and risks. Nothing built yet.
