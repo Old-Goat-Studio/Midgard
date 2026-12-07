@@ -212,3 +212,5 @@ If anything fails: `adb logcat -s SDL SDL/APP AndroidRuntime DEBUG` shows the re
 - Seen with FirstDefault at UI scale 1 and 2: the three bars are the design's wood bars, thin, with the fill stretched to each stat's share. Test in engine/tests/test_screens.cpp, and the baker test counts the two pictures.
 - Trade-offs: the stats' own bar colours (red health, and the like, from the Stats editor) are not used on a design's bar, as the fill is the design's picture; and in FirstDefault the fill and track are both copper wood, so the share is only a seam and a slight shade: that is the design's own progress bar (a contrast question for the designer in IT).
 - Not checked: the HUD in a running game with a design (the user's check); the phone-held HUD with bars; a design whose progress fill is a different colour; the image tests for the HUD scenes on CI (no design there, so unchanged).
+
+- Checked by the user in a running game (build 93, 2026-12-07): the portal menu is drawn from the interface design. The HUD stat bars and the other running-game checks are still to be reported.
