@@ -151,14 +151,18 @@ const std::vector<std::string>& screen_actions() {
                                                      "choose_character",
                                                      "create_character",
                                                      "rename_character",
-                                                     "delete_character"};
+                                                     "delete_character",
+                                                     "save_slot",
+                                                     "load_slot",
+                                                     "delete_slot",
+                                                     "quicksave"};
     return actions;
 }
 
 const std::vector<std::string>& screen_roles() {
-    static const std::vector<std::string> roles = {"",          "splash",    "title",  "pause",
-                                                   "settings",  "game_over", "portal", "worlds",
-                                                   "new_world", "characters"};
+    static const std::vector<std::string> roles = {"",          "splash",     "title",  "pause",
+                                                   "settings",  "game_over",  "portal", "worlds",
+                                                   "new_world", "characters", "saves"};
     return roles;
 }
 
@@ -170,11 +174,14 @@ const std::vector<std::string>& screen_buses() {
 
 const std::vector<std::string>& screen_world_binds(const std::string& kind) {
     static const std::map<std::string, std::vector<std::string>> binds = {
-        {"list", {"worlds:list", "characters:list", "world:shapes", "world:difficulties"}},
-        {"field", {"world:name", "world:description", "world:seed", "character:name"}},
+        {"list",
+         {"worlds:list", "characters:list", "world:shapes", "world:difficulties", "saves:list"}},
+        {"field", {"world:name", "world:description", "world:seed", "character:name", "save:name"}},
+        {"image", {"save:thumbnail"}},
         {"slider", {"world:size"}},
         {"text",
-         {"world:size", "worlds:said", "world:said", "characters:said", "characters:current"}}};
+         {"world:size", "worlds:said", "world:said", "characters:said", "characters:current",
+          "saves:said", "save:details"}}};
     static const std::vector<std::string> none;
     const auto it = binds.find(kind);
     return it == binds.end() ? none : it->second;
@@ -240,8 +247,10 @@ ScreenDef screen_from_json(const std::string& id, const std::string& name,
     };
     s.role = string(j, "role", "", who);
     if (!known(screen_roles(), s.role))
-        throw ScreenError(who + ": no role '" + s.role +
-                          "' (splash, title, pause, settings, game_over or portal)");
+        throw ScreenError(
+            who + ": no role '" + s.role +
+            "' (splash, title, pause, settings, game_over, portal, worlds, new_world, "
+            "characters or saves)");
     s.stat = string(j, "stat", "health", who);
     s.modal = flag(j, "modal", true, who);
     s.pauses = flag(j, "pauses", false, who);
@@ -346,7 +355,7 @@ ScreenDef screen_from_json(const std::string& id, const std::string& name,
             if (!known(screen_actions(), el.action))
                 throw ScreenError(in + ": no action '" + el.action +
                                   "' (none, close, open, quit, respawn, event, reset_controls, "
-                                  "rename, or a world's or character's)");
+                                  "rename, or a world's, character's or save slot's)");
             el.target = string(a, "screen", "", in);
             if (el.action == "open" && el.target.empty())
                 throw ScreenError(in + ": it opens a screen but doesn't say which");

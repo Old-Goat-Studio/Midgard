@@ -23,7 +23,8 @@ struct Screens::Impl : Rml::EventListener {
     Ui& ui;
     ImageLoader images;
     FontLoader fonts;
-    std::set<std::string> tried;  // pictures and fonts loaded, or found missing
+    std::set<std::string> tried;               // pictures and fonts loaded, or found missing
+    std::map<std::string, bool> set_image_ok;  // (save slots' pictures: which loaded)
     struct Open {
         Rml::ElementDocument* document = nullptr;
         std::string rml;  // what it was made from (made again when that changes)
@@ -162,6 +163,26 @@ struct Screens::Impl : Rml::EventListener {
         for (const ScreenElement& e : o.def.elements) {
             Rml::Element* el = o.document->GetElementById("el-" + e.id);
             if (!el) continue;
+            if (e.kind == "image" && e.binds == "save:thumbnail") {
+                // (a save slot's picture: the game says which, as "<slot>@<number>"; it is
+                // read as the picture "slot:<that>")
+                const auto t = texts.find(key(id, e.id));
+                const std::string wanted = t == texts.end() ? std::string() : t->second;
+                auto& shown = o.texts[e.id];
+                if (shown != wanted) {
+                    shown = wanted;
+                    const std::string content = "slot:" + wanted;
+                    if (!wanted.empty() && images && tried.insert(content).second)
+                        set_image_ok[content] =
+                            ui.set_image_file(screen_image_name(content), images(content));
+                    if (!wanted.empty() && set_image_ok[content])
+                        el->SetProperty("decorator", "image(midgard://image/" +
+                                                         screen_image_name(content) + " fill)");
+                    else
+                        el->RemoveProperty("decorator");
+                }
+                continue;
+            }
             if (e.kind == "list") {  // (its rows, made again when they change)
                 static const std::vector<hud::ListRow> none;
                 const auto l = lists.find(key(id, e.id));

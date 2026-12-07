@@ -926,6 +926,9 @@ public:
     }
     std::shared_ptr<const midgard::Design> ui_design() const override { return game_.design(); }
     std::vector<uint8_t> ui_image(const std::string& content) const override {
+        // A save slot's picture on the Saves screen: "slot:<slot>@<number>".
+        if (content.starts_with("slot:"))
+            return game_.slot_thumbnail(content.substr(5, content.find('@') - 5));
         // From the package; under the editor, a picture chosen since the game was cooked comes
         // from the project's file (the live link's screens.put says where).
         try {

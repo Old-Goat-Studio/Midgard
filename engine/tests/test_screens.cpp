@@ -273,6 +273,55 @@ TEST_CASE("screens: pictures from the Asset Library's GUI section, on any elemen
     CHECK_FALSE(u.set_image_file("bad", {1, 2, 3}));
 }
 
+TEST_CASE("screens: a save slot's picture is read when the game names it, once") {
+    const midgard::ScreenDef s = screen_from_json("sv", "Saves", R"({"role": "saves",
+      "elements": [{"id": "picture", "kind": "image", "w": 100, "h": 60, "binds": "save:thumbnail"},
+                   {"id": "details", "kind": "text", "binds": "save:details"}]})");
+    CHECK(s.find("picture")->binds == "save:thumbnail");
+    CHECK_THROWS_AS(screen_from_json("sv", "S", R"({"elements": [{"id": "a", "kind": "image",
+                        "binds": "volume:music"}]})"),
+                    ScreenError);
+    auto renderer = offscreen(640, 480);
+    if (!renderer) return;
+    ui::Options o;
+    o.width = 640;
+    o.height = 480;
+    ui::Ui u(*renderer, o);
+    // The same 2 x 2 PNG as above.
+    const std::vector<uint8_t> png = {
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+        0x44, 0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x08, 0x02, 0x00, 0x00,
+        0x00, 0xFD, 0xD4, 0x9A, 0x73, 0x00, 0x00, 0x00, 0x16, 0x49, 0x44, 0x41, 0x54, 0x78,
+        0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xC0, 0xF0, 0x9F, 0x81, 0xE1, 0x3F, 0x03, 0xC3, 0x7F,
+        0x20, 0x00, 0x00, 0x4E, 0xF5, 0x07, 0xF9, 0x1B, 0x3E, 0x12, 0x30, 0x00, 0x00, 0x00,
+        0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82};
+    std::vector<std::string> asked;
+    ui::Screens screens(u, [&](const std::string& content) {
+        asked.push_back(content);
+        return content == "slot:quick@3" ? png : std::vector<uint8_t>{};
+    });
+    std::map<std::string, std::string> texts;
+    std::map<std::string, double> values;
+    std::map<std::string, bool> enabled;
+    screens.sync({s}, {"sv"}, texts, values, enabled);
+    u.update(0.0);
+    CHECK(asked.empty());  // (no slot chosen: no picture)
+    texts["sv/picture"] = "quick@3";
+    screens.sync({s}, {"sv"}, texts, values, enabled);
+    REQUIRE(asked.size() == 1);
+    CHECK(asked[0] == "slot:quick@3");
+    CHECK(u.has_image(midgard::screen_image_name("slot:quick@3")));
+    Rml::Element* el = screens.document("sv")->GetElementById("el-picture");
+    REQUIRE(el);
+    CHECK(el->GetInnerRML().empty());  // (a picture, not the slot's name written in it)
+    // Chosen again after another: not read again.
+    texts["sv/picture"] = "";
+    screens.sync({s}, {"sv"}, texts, values, enabled);
+    texts["sv/picture"] = "quick@3";
+    screens.sync({s}, {"sv"}, texts, values, enabled);
+    CHECK(asked.size() == 1);
+}
+
 TEST_CASE("screens: pictures for each state; options in groups; disabled controls") {
     const midgard::ScreenDef s = screen_from_json("m", "Menu", R"({"image": "ui:bg.png",
       "elements": [

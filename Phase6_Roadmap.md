@@ -209,7 +209,7 @@ the world. Every write is whole-then-rename, as `world.json` is now, so a crash 
    triggers are on, the timer, how many autosaves to keep, quicksave on or off, how many
    manual slots, thumbnails on or off. Kept in the game settings, one undo step each; the cook
    says what doesn't make sense (a timer under a minute, no slot of any kind).
-5. **The Save and Load screens** (templates in the Menu editor, drawn from the game's interface
+5. ✅ (built 2026-12-07) **The Save and Load screens** (templates in the Menu editor, drawn from the game's interface
    design): a list of slots with name, date, time played and scene; the chosen slot's
    thumbnail and details beside it; Save, Load, Delete and a name box. The pause menu gets
    Save, Load and Quicksave buttons. Disabled while a slot can't be used (a damaged one).

@@ -6205,6 +6205,90 @@ TEST_CASE("difficulty and New World options: the levels, damage, draining, and w
     CHECK(game.stats().drain_scale() == doctest::Approx(0.5));
 }
 
+TEST_CASE("the Saves screen: slots listed with their details, saved, loaded and deleted") {
+    const auto pkg = two_rooms();
+    sqlite3* db = nullptr;
+    sqlite3_open(utf8(pkg->dir / "Game.db").c_str(), &db);
+    exec(db, R"(INSERT INTO screen (id, name, position, screen) VALUES
+        ('scr_pause', 'Pause', 0, '{"role": "pause", "elements": [
+            {"id": "quick", "kind": "button", "action": {"do": "quicksave"}},
+            {"id": "said", "kind": "text", "binds": "saves:said"},
+            {"id": "saves", "kind": "button", "action": {"do": "open", "screen": "scr_saves"}}]}'),
+        ('scr_saves', 'Saves', 1, '{"role": "saves", "elements": [
+            {"id": "list", "kind": "list", "binds": "saves:list"},
+            {"id": "name", "kind": "field", "binds": "save:name"},
+            {"id": "details", "kind": "text", "binds": "save:details"},
+            {"id": "picture", "kind": "image", "binds": "save:thumbnail"},
+            {"id": "said", "kind": "text", "binds": "saves:said"},
+            {"id": "save", "kind": "button", "action": {"do": "save_slot"}},
+            {"id": "load", "kind": "button", "action": {"do": "load_slot"}},
+            {"id": "delete", "kind": "button", "action": {"do": "delete_slot"}}]}'))");
+    sqlite3_close(db);
+    CHECK(midgard::validate_package(pkg->dir).errors.empty());
+    midgard::Game game(pkg->dir);
+    game.use_world(pkg->dir / "world");
+    midgard::Actions actions(midgard::InputMap::defaults());
+    auto& hud = game.hud();
+    const auto frame = [&] { game.update(actions, 1.0f / 60.0f); };
+    game.set_thumbnail_source([] { return std::vector<std::uint8_t>{0x89, 'P', 'N', 'G'}; });
+    frame();
+
+    // Quicksave from the pause menu, which says so.
+    hud.show_screen("scr_pause");
+    frame();
+    CHECK(hud.enabled.at("scr_pause/quick"));
+    game.ui_click("scr_pause", "quick");
+    CHECK(hud.texts.at("scr_pause/said") == "Quicksaved.");
+    CHECK(game.slots().size() == 1);
+    // Saves: the slot listed and chosen, its details and picture said, its name in the field.
+    game.ui_click("scr_pause", "saves");
+    frame();
+    REQUIRE(hud.lists.at("scr_saves/list").size() == 1);
+    CHECK(hud.lists.at("scr_saves/list")[0].id == "quick");
+    CHECK(hud.selected.at("scr_saves/list") == "quick");
+    CHECK(hud.texts.at("scr_saves/name") == "Quicksave");
+    CHECK(hud.texts.at("scr_saves/details").find("played 0 min") != std::string::npos);
+    CHECK(hud.texts.at("scr_saves/picture").starts_with("quick@"));
+    CHECK(game.slot_thumbnail("quick").size() == 4);
+    // Save under a new name: a manual slot, chosen. Save again with its own name: over it.
+    game.ui_text("scr_saves", "name", "Before the boss");
+    hud.texts["scr_saves/name"] = "Before the boss";
+    game.ui_click("scr_saves", "save");
+    CHECK(hud.texts.at("scr_saves/said") == "Saved.");
+    REQUIRE(game.slots().size() == 2);
+    const std::string manual = hud.selected.at("scr_saves/list");
+    CHECK(manual.starts_with("manual-"));
+    game.ui_click("scr_saves", "save");
+    CHECK(game.slots().size() == 2);  // (over the chosen one)
+    // Nothing chosen to load or delete: it says so. Delete asks twice.
+    hud.selected["scr_saves/list"] = "";
+    game.ui_click("scr_saves", "load");
+    CHECK(hud.texts.at("scr_saves/said") == "Choose a save first.");
+    game.ui_select("scr_saves", "list", manual);
+    game.ui_click("scr_saves", "delete");
+    CHECK(hud.texts.at("scr_saves/said").starts_with("Press Delete again"));
+    CHECK(game.slots().size() == 2);
+    game.ui_click("scr_saves", "delete");
+    CHECK(hud.texts.at("scr_saves/said") == "Deleted 'Before the boss'.");
+    CHECK(game.slots().size() == 1);
+    // Load: the screens close, and the world loads at the next frame.
+    game.ui_select("scr_saves", "list", "quick");
+    game.ui_click("scr_saves", "load");
+    CHECK_FALSE(hud.screen_shown("scr_saves"));
+    CHECK_FALSE(hud.screen_shown("scr_pause"));
+    frame();
+    CHECK(game.save_error().empty());
+    // No quicksave in this game: the button is greyed.
+    game.set_game_settings(nlohmann::json::parse(R"({"saves": {"quicksave": false,
+                                                              "manual_slots": 0}})"));
+    hud.show_screen("scr_pause");
+    frame();
+    CHECK_FALSE(hud.enabled.at("scr_pause/quick"));
+    game.ui_click("scr_pause", "saves");
+    frame();
+    CHECK_FALSE(hud.enabled.at("scr_saves/save"));
+}
+
 TEST_CASE("the worlds' and characters' screens: filled by the game, their buttons do the work") {
     const auto pkg = two_rooms();
     sqlite3* db = nullptr;

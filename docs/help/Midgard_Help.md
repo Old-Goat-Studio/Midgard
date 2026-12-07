@@ -2204,7 +2204,21 @@ arrives in a new scene, so a slot saved from a menu shows the world as it was be
 opened. (The Project Page's Save settings can turn the pictures off.) An autosave for a change of
 scene waits about a second after arriving, for its picture to be of the new scene.
 
-Slots are not yet on any screen: the Save and Load screens come next.
+### The Saves screen and the pause menu
+
+The ready-made **Saves** screen (Menu editor, New screen, Saves; its role is "Saves") lists the
+world's saves, newest first, with the chosen one's picture and its date, time played, scene and
+character beside the list. **Save** writes the name in the Name box to a new slot, or over the
+chosen slot when the Name is empty or is that slot's own name; **Load** loads the chosen save (the
+screens close and the game goes back to how it was); **Delete** asks twice. A damaged save is
+skipped and counted, and a save made by a newer game is listed but can't be loaded. Save is
+greyed when the Saves settings allow no slots, and the pause menu's **Quicksave** when they allow
+no quick save. The new pause menu (Menu editor, New screen, Pause) has Quicksave and Save / Load
+buttons and brings a Saves screen with it; an existing pause menu keeps its buttons, and you can
+add them: a Button with the action Quicksave, or Save / Load opening the Saves screen.
+
+The parts of a Saves screen (an element's Binds): a List for the saves, a Field for the name, a
+Text for the details and one for what it says ("Saved."), and an Image for the picture.
 
 ### Difficulty: `midgard.difficulty`
 

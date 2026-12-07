@@ -759,7 +759,7 @@ class MenuEditor(QWidget):
             if kind in ("button", "slider", "check", "option"):
                 element_rows |= {"enabled"}
             if kind in ("button", "slider", "field", "list", "check") or (
-                    kind == "text" and screen_role in ("portal", *menus.WORLD_ROLES)):
+                    kind in ("text", "image") and screen_role in ("portal", *menus.WORLD_ROLES)):
                 element_rows |= {"binds"}
             if kind == "field":
                 element_rows |= {"editable", "lines"}
@@ -859,7 +859,8 @@ class MenuEditor(QWidget):
                 self.binds.setCurrentIndex(max(0, self.binds.findData(e.get("binds", ""))))
                 self.editable.setChecked(e.get("editable") is True or
                                          str(e.get("binds", "")).startswith(("world:",
-                                                                             "character:")))
+                                                                             "character:",
+                                                                             "save:")))
                 self.lines.setValue(int(e.get("lines", 1)))
                 self.scroll.setChecked(e.get("scroll") is True)
                 self.group.setText(e.get("group", ""))

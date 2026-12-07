@@ -221,6 +221,8 @@ public:
     bool load_slot(const std::string& id);
     // Deletes a slot (any kind); false if there is none.
     bool delete_slot(const std::string& id);
+    // A slot's picture (PNG bytes; empty: none), for the Saves screen.
+    std::vector<std::uint8_t> slot_thumbnail(const std::string& id) const;
     // Why the last save or load didn't happen (empty: it did).
     const std::string& save_error() const { return save_error_; }
     // Seconds played in this world (counted while no pausing screen shows), kept in its save.
@@ -745,6 +747,11 @@ private:
     void fill_menu(const ScreenDef& screen, bool fresh);
     bool menu_action(const ScreenDef& screen, const ScreenElement& button);
     void show_chosen(const ScreenDef& screen, const ScreenElement& list, const std::string& row);
+    // The Saves screen's parts for the chosen slot: its details and picture, and (with_name)
+    // its name in the name field.
+    void show_slot(const ScreenDef& screen, const std::string& row, bool with_name);
+    std::string scene_title(const std::string& scene) const;
+    int damaged_slots_ = 0;  // slots the Saves screen's last list skipped
     void close_menus();
     void use_difficulty();       // (the world's, or the game's default, as the settings have them)
     bool remember_left_ = true;  // load_scene keeps the scene left as it was

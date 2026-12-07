@@ -390,7 +390,7 @@ def test_ready_made_screens_work_as_they_are(editor, project):
     title = editor.new_from_template("title")
     # (and the Worlds, New World and Characters screens its Play leads to: test_worlds_screens)
     assert [s["screen"].get("role") for s in menus.load_all(project)][1:4] == list(
-        menus.WORLD_ROLES)
+        menus.WORLD_ROLES[:3])
     screens = [s for s in menus.load_all(project)
                if s["screen"].get("role") not in menus.WORLD_ROLES]
     assert [s["screen"].get("role") for s in screens] == ["title", "settings", None, None]
@@ -410,7 +410,14 @@ def test_ready_made_screens_work_as_they_are(editor, project):
     over = editor.new_from_template("game_over")
     assert element(project, over, "again")["action"] == {"do": "respawn"}
     assert menus.load(project, over)["screen"]["stat"] == "health"
-    assert len(menus.load_all(project)) == 9
+    # (and the Saves screen its Save / Load button opens, and Quicksave does its own)
+    saves = next(x for x in menus.load_all(project) if x["screen"].get("role") == "saves")
+    assert element(project, pause, "saves")["action"] == {"do": "open", "screen": saves["id"]}
+    assert element(project, pause, "quicksave")["action"] == {"do": "quicksave"}
+    assert element(project, saves["id"], "save")["action"] == {"do": "save_slot"}
+    assert element(project, saves["id"], "picture")["binds"] == "save:thumbnail"
+    assert menus.problems_of(saves["screen"]) == []
+    assert len(menus.load_all(project)) == 10
     # A second pause menu is a spare: only one screen is the pause menu.
     spare = editor.new_from_template("pause")
     assert "role" not in menus.load(project, spare)["screen"]

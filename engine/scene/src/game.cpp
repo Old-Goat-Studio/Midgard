@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include <random>
 #include <utility>
 
@@ -1625,6 +1627,65 @@ void Game::show_chosen(const ScreenDef& screen_def, const ScreenElement& list,
     if (e->binds == "characters:list")
         for (const CharacterInfo& c : player_characters())
             if (c.id == row) put("character:name", c.name);
+    if (e->binds == "saves:list") show_slot(*s, row, true);
+}
+
+std::vector<std::uint8_t> Game::slot_thumbnail(const std::string& id) const {
+    if (!world_) return {};
+    const auto slot = save_slots::find(world_->folder(), id);
+    if (!slot || !slot->info.has_thumbnail) return {};
+    std::ifstream in(save_slots::thumbnail(*slot), std::ios::binary);
+    return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)),
+                                     std::istreambuf_iterator<char>());
+}
+
+std::string Game::scene_title(const std::string& scene) const {
+    std::string title;
+    sqlite3* db = nullptr;
+    const std::u8string u8 = (package_.root / package_.manifest.database).u8string();
+    if (sqlite3_open_v2(std::string(u8.begin(), u8.end()).c_str(), &db, SQLITE_OPEN_READONLY,
+                        nullptr) == SQLITE_OK) {
+        sqlite3_stmt* st = nullptr;
+        if (sqlite3_prepare_v2(db, "SELECT name_key FROM scene WHERE id = ?", -1, &st, nullptr) ==
+            SQLITE_OK) {
+            sqlite3_bind_text(st, 1, scene.c_str(), -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(st) == SQLITE_ROW)
+                if (const auto* t = sqlite3_column_text(st, 0))
+                    title = text(reinterpret_cast<const char*>(t));
+            sqlite3_finalize(st);
+        }
+    }
+    sqlite3_close(db);
+    return title.empty() ? scene : title;
+}
+
+void Game::show_slot(const ScreenDef& s, const std::string& row, bool with_name) {
+    std::string details, picture;
+    std::string name;
+    bool found = false;
+    if (world_ && !row.empty())
+        if (const auto slot = save_slots::find(world_->folder(), row)) {
+            found = true;
+            const save_slots::SlotInfo& i = slot->info;
+            name = i.name;
+            const long minutes = long(i.seconds_played / 60.0);
+            details = "Saved " + std::string(i.saved.substr(0, 16)).replace(10, 1, " ") + " UTC  ·  played " +
+                      (minutes >= 60 ? std::to_string(minutes / 60) + " h " : std::string()) +
+                      std::to_string(minutes % 60) + " min  ·  " + scene_title(i.scene);
+            if (!i.character_name.empty()) details += "  ·  " + i.character_name;
+            if (i.format > save_slots::kFormat)
+                details += "  ·  saved by a newer version of the game: it can't be loaded";
+            if (i.has_thumbnail) picture = i.id + "@" + std::to_string(i.seq);
+        }
+    if (!found && damaged_slots_ > 0)
+        details = std::to_string(damaged_slots_) +
+                  (damaged_slots_ == 1 ? " save is" : " saves are") +
+                  " damaged and can't be shown.";
+    for (const ScreenElement& f : s.elements) {
+        if (f.binds == "save:details") hud_.texts[s.id + "/" + f.id] = details;
+        if (f.binds == "save:thumbnail") hud_.texts[s.id + "/" + f.id] = picture;
+        if (with_name && f.binds == "save:name") hud_.texts[s.id + "/" + f.id] = name;
+    }
 }
 
 namespace {
@@ -1686,6 +1747,11 @@ void Game::fill_menu(const ScreenDef& s, bool fresh) {
     const double least = allowed.size_min.value_or(1000.0);
     const double most = std::max(least, allowed.size_max.value_or(20000.0));
     for (const ScreenElement& e : s.elements) {
+        // (the buttons that save: greyed where the game doesn't let the player)
+        if (e.action == "quicksave")
+            hud_.enabled[at(e)] = e.enabled && world_ && settings_.saves.quicksave;
+        if (e.action == "save_slot")
+            hud_.enabled[at(e)] = e.enabled && world_ && settings_.saves.manual_slots > 0;
         if (e.binds.empty() || e.binds.starts_with("portal:")) continue;
         const std::string k = at(e);
         // (a list keeps its chosen row while it's still there; else the first, or the one
@@ -1712,6 +1778,19 @@ void Game::fill_menu(const ScreenDef& s, bool fresh) {
             }
             const std::string chosen = choose(std::move(rows), world_ ? world_->info().id : "");
             if (fresh) show_chosen(s, e, chosen);  // (its name in the fields)
+        } else if (e.binds == "saves:list") {
+            std::vector<hud::ListRow> rows;
+            std::vector<std::string> problems;
+            if (world_)
+                for (const save_slots::Slot& slot : save_slots::list(world_->folder(), &problems)) {
+                    const save_slots::SlotInfo& i = slot.info;
+                    rows.push_back(
+                        {i.id, i.name + "  ·  " + i.saved.substr(0, 16).replace(10, 1, " ") +
+                                   (i.format > save_slots::kFormat ? "  ·  newer game" : "")});
+                }
+            damaged_slots_ = int(problems.size());
+            const std::string chosen = choose(std::move(rows), "");
+            show_slot(s, chosen, fresh);
         } else if (e.binds == "characters:list") {
             std::vector<hud::ListRow> rows;
             for (const CharacterInfo& c : player_characters())
@@ -1857,6 +1936,56 @@ bool Game::menu_action(const ScreenDef& s, const ScreenElement& button) {
             if (wanted.name.empty()) wanted.name = "World";
             play_world(create_world(std::move(wanted)));
             close_menus();
+            return true;
+        }
+        if (action == "quicksave") {
+            const std::string id = quicksave();
+            say(id.empty() ? "Couldn't save: " + save_error_ : "Quicksaved.");
+            return true;
+        }
+        if (action == "save_slot" || action == "load_slot" || action == "delete_slot") {
+            const std::string id = chosen("saves:list");
+            std::optional<save_slots::Slot> slot;
+            if (world_ && !id.empty()) slot = save_slots::find(world_->folder(), id);
+            if (action == "save_slot") {
+                // (over the chosen manual slot when the name is empty or its own; else a new one)
+                const std::string name = text("save:name");
+                const bool over = slot && slot->info.kind == save_slots::Kind::Manual &&
+                                  (name.empty() || name == slot->info.name);
+                const std::string made = save_game(name, over ? id : std::string());
+                if (made.empty()) {
+                    say("Couldn't save: " + save_error_);
+                } else {
+                    if (const ScreenElement* list = bound("saves:list"))
+                        hud_.selected[s.id + "/" + list->id] = made;
+                    say("Saved.");
+                    show_slot(s, made, true);
+                }
+                return true;
+            }
+            if (!slot) {
+                say("Choose a save first.");
+                return true;
+            }
+            if (action == "load_slot") {
+                if (!load_slot(id)) {
+                    say("Couldn't load: " + save_error_);
+                    return true;
+                }
+                for (const std::string& shown : std::vector(hud_.screens()))
+                    if (const ScreenDef* d = screen(shown))
+                        if (d->role == "pause" || d->role == "saves" || d->role == "settings")
+                            hud_.hide_screen(shown);
+                return true;
+            }
+            if (asked != "slot:" + id) {
+                armed_ = "slot:" + id;
+                say("Press Delete again to delete '" + slot->info.name + "' for good.");
+            } else if (delete_slot(id)) {
+                say("Deleted '" + slot->info.name + "'.");
+            } else {
+                say("Couldn't delete: " + save_error_);
+            }
             return true;
         }
         if (action == "create_character") {

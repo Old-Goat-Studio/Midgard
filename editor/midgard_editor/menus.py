@@ -58,7 +58,12 @@ ACTIONS = {"none": "Nothing", "close": "Close this screen", "open": "Open a scre
            "choose_character": "Play as the chosen character",
            "create_character": "Make a character (its Name)",
            "rename_character": "Rename the chosen character",
-           "delete_character": "Delete the chosen character (pressed twice)"}
+           "delete_character": "Delete the chosen character (pressed twice)",
+           # (the Saves screen and the pause menu, milestone 6.3)
+           "save_slot": "Save the game (over the chosen slot if the Name is empty or its own)",
+           "load_slot": "Load the chosen save",
+           "delete_slot": "Delete the chosen save (pressed twice)",
+           "quicksave": "Quicksave (the one quick save slot)"}
 # What the game uses a screen for by itself (engine/core/include/midgard/screen.h).
 ROLES = {"": "Only when shown", "splash": "Splash screen (while the game loads)",
          "title": "Title screen (when the game starts)",
@@ -67,22 +72,28 @@ ROLES = {"": "Only when shown", "splash": "Splash screen (while the game loads)"
          "portal": "Portal menu (Use at a portal)",
          "worlds": "Worlds (the player's worlds; the title's Play opens it)",
          "new_world": "New World (a new world's name, seed, shape, size, difficulty)",
-         "characters": "Characters (choose or make one)"}
+         "characters": "Characters (choose or make one)",
+         "saves": "Saves (the player's saves: save, load, delete)"}
 # The parts of the worlds' and characters' screens (midgard/screen.h): what each kind can show.
 WORLD_BINDS: dict[str, list[tuple[str, str]]] = {
     "list": [("worlds:list", "The player's worlds"),
              ("characters:list", "The player's characters"),
              ("world:shapes", "The shapes New World offers"),
-             ("world:difficulties", "The difficulty levels")],
+             ("world:difficulties", "The difficulty levels"),
+             ("saves:list", "The player's saves")],
     "field": [("world:name", "A world's name"), ("world:description", "A world's description"),
-              ("world:seed", "A new world's seed"), ("character:name", "A character's name")],
+              ("world:seed", "A new world's seed"), ("character:name", "A character's name"),
+              ("save:name", "A save's name")],
+    "image": [("save:thumbnail", "The chosen save's picture")],
     "slider": [("world:size", "A new world's size")],
     "text": [("world:size", "A new world's size, in metres or km"),
              ("worlds:said", "What the Worlds screen says (\"Deleted.\")"),
              ("world:said", "What the New World screen says"),
              ("characters:said", "What the Characters screen says"),
-             ("characters:current", "Who is playing (\"Playing as Astrid\")")]}
-WORLD_ROLES = ("worlds", "new_world", "characters")
+             ("characters:current", "Who is playing (\"Playing as Astrid\")"),
+             ("saves:said", "What the Saves screen or the pause menu says (\"Saved.\")"),
+             ("save:details", "The chosen save's date, time played, scene and character")]}
+WORLD_ROLES = ("worlds", "new_world", "characters", "saves")
 # What a portal menu's parts show (midgard/screen.h): its name, the other portals, a message.
 PORTAL_BINDS = {"field": ("portal:name", "The portal's name"),
                 "list": ("portal:destinations", "The other portals (a button each)"),
@@ -193,10 +204,18 @@ TEMPLATES: dict[str, tuple[str, dict]] = {
                      _button("quit", "Quit", 232, {"do": "quit"})]}),
     "pause": ("Pause", {
         "role": "pause", "modal": True, "pauses": True, "background": [0.0, 0.0, 0.0, 0.55],
-        "elements": [_panel(320), _title("Paused"),
-                     _button("resume", "Resume", 96, {"do": "close"}),
-                     _button("settings", "Settings", 164, {"do": "open", "screen": "{settings}"}),
-                     _button("quit", "Quit", 232, {"do": "quit"})]}),
+        # (two buttons a row, so it fits a phone held sideways: 340 by 330 dp)
+        "elements": [_panel(330), _title("Paused"),
+                     _at(_button("resume", "Resume", 0, {"do": "close"}), 16, 88, 148, 52),
+                     _at(_button("quicksave", "Quicksave", 0, {"do": "quicksave"}), 176, 88,
+                         148, 52),
+                     _at(_button("saves", "Save / Load", 0, {"do": "open", "screen": "{saves}"}),
+                         16, 148, 148, 52),
+                     _at(_button("settings", "Settings", 0, {"do": "open",
+                                                             "screen": "{settings}"}),
+                         176, 148, 148, 52),
+                     _at(_button("quit", "Quit", 0, {"do": "quit"}), 16, 208, 308, 52),
+                     _said("said", "saves:said", 270, 308)]}),
     "settings": ("Settings", {
         "role": "settings", "modal": True, "pauses": True, "background": [0.0, 0.0, 0.0, 0.55],
         "elements": [{**_panel(326), "w": 340}, {**_title("Settings"), "y": 10, "h": 40,
@@ -241,6 +260,25 @@ TEMPLATES: dict[str, tuple[str, dict]] = {
                 16, 284, 140, 44),
             _at(_button("delete", "Delete", 0, {"do": "delete_world"}), 164, 284, 80, 44),
             _at(_button("back", "Back", 0, {"do": "close"}), 252, 284, 72, 44)]}),
+    # (6.3) The player's saves: the chosen one's picture and details, the list, a name to save
+    # under, and Save, Load, Delete and Back; 340 by 330 dp like the others.
+    "saves": ("Saves", {
+        "role": "saves", "modal": True, "pauses": True, "background": [0.03, 0.04, 0.08, 0.9],
+        "elements": [
+            _solid_panel(), {**_title("Saves"), "y": 6, "h": 38},
+            {"id": "picture", "kind": "image", "parent": "panel", "anchor": "top_left", "x": 16,
+             "y": 46, "w": 112, "h": 63, "binds": "save:thumbnail",
+             "style": {"background": [0.0, 0.0, 0.0, 0.5], "radius": 4}},
+            {"id": "details", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 136,
+             "y": 46, "w": 188, "h": 63, "text": "", "binds": "save:details",
+             "style": {"font_size": 13}},
+            _list("list", "saves:list", 16, 114, 308, 72),
+            _field("name", "save:name", 16, 190, 308, 40),
+            _said("said", "saves:said", 234, 308),
+            _at(_button("save", "Save", 0, {"do": "save_slot"}), 16, 270, 68, 44),
+            _at(_button("load", "Load", 0, {"do": "load_slot"}), 92, 270, 68, 44),
+            _at(_button("delete", "Delete", 0, {"do": "delete_slot"}), 168, 270, 84, 44),
+            _at(_button("back", "Back", 0, {"do": "close"}), 260, 270, 64, 44)]}),
     "new_world": ("New World", {
         "role": "new_world", "modal": True, "pauses": True,
         "background": [0.03, 0.04, 0.08, 0.9],
@@ -339,8 +377,11 @@ def from_template(project: Project, kind: str) -> list[dict[str, Any]]:
     # too, if the project hasn't one)
     if kind in ("title", "worlds", "new_world", "characters"):
         for role in WORLD_ROLES:
-            if by_role[role] is None:
+            if role != "saves" and by_role[role] is None:
                 by_role[role] = add(role)
+    # (the pause menu's Save / Load opens Saves, made too if the project hasn't one)
+    if kind in ("pause", "saves") and by_role["saves"] is None:
+        by_role["saves"] = add("saves")
     extra = [s for s in by_role.values() if s is not None]
     if kind == "controls":
         made["screen"]["elements"] = controls_elements(project)
