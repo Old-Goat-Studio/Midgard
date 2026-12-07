@@ -38,7 +38,7 @@ public:
 // if chosen. The game's other scenes keep their own.
 struct WorldHome {
     std::uint64_t seed = 0;
-    std::string shape;          // midgard/body.h's shape name; empty: the scene's own
+    std::string shape;           // midgard/body.h's shape name; empty: the scene's own
     std::optional<double> size;  // midgard/world_type.h's world_size; none: the scene's own
     bool operator==(const WorldHome&) const = default;
 };
@@ -48,10 +48,10 @@ struct WorldInfo {
     std::string name = "World";
     std::string description;
     std::uint64_t seed = 0;
-    std::string game;        // the game's name, from its manifest
-    std::string created;     // when, UTC (ISO 8601)
-    std::string played;      // when it was last played, UTC (empty: never)
-    std::string difficulty;  // a difficulty's id (empty: the game's default)
+    std::string game;               // the game's name, from its manifest
+    std::string created;            // when, UTC (ISO 8601)
+    std::string played;             // when it was last played, UTC (empty: never)
+    std::string difficulty;         // a difficulty's id (empty: the game's default)
     std::optional<WorldHome> home;  // none: the home world as the game made it
     std::string character;          // who played it last (midgard/character_save.h; empty: none)
 };

@@ -130,8 +130,8 @@ WorldInfo read_info(const std::filesystem::path& file, const std::string& game) 
         home.seed = seed_of(h->value("seed", nlohmann::json(std::to_string(i.seed))), file);
         if (const auto s = h->find("shape"); s != h->end() && s->is_string())
             home.shape = s->get<std::string>();
-        if (const auto s = h->find("size"); s != h->end() && s->is_number() &&
-                                            s->get<double>() > 0.0)
+        if (const auto s = h->find("size");
+            s != h->end() && s->is_number() && s->get<double>() > 0.0)
             home.size = s->get<double>();
         i.home = home;
     }

@@ -988,8 +988,10 @@ TEST_CASE("placing objects: variants, patches and near (biomes from Skogr)") {
     std::set<int> variants;
     for (const midgard::TerrainPlacement& p : all) {
         ++per_rule[p.rule];
-        if (p.rule == 0) variants.insert(p.variant);
-        else CHECK(p.variant == -1);
+        if (p.rule == 0)
+            variants.insert(p.variant);
+        else
+            CHECK(p.variant == -1);
     }
     // Variants: each used, picked the same way at every level (a tile's are its children's).
     CHECK(variants == std::set<int>{0, 1, 2});

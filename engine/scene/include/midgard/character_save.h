@@ -28,10 +28,10 @@ public:
 struct CharacterInfo {
     std::string id;  // 32 hex digits
     std::string name = "Character";
-    std::string look = "{}";   // JSON object: a merge patch over the player's components
-    std::string stats;         // JSON (midgard/stats.h's save); empty: as the world has them
-    std::string created;       // when, UTC (ISO 8601)
-    std::string played;        // when it was last played, UTC (empty: never)
+    std::string look = "{}";  // JSON object: a merge patch over the player's components
+    std::string stats;        // JSON (midgard/stats.h's save); empty: as the world has them
+    std::string created;      // when, UTC (ISO 8601)
+    std::string played;       // when it was last played, UTC (empty: never)
 };
 
 namespace character_save {

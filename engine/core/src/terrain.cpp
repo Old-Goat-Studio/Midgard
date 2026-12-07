@@ -310,7 +310,8 @@ TerrainSettings terrain_from_json(const nlohmann::json& j) {
                 const nlohmann::json& p = r.at("patch");
                 if (!p.is_object() || (p.contains("size") && !p.at("size").is_number()) ||
                     (p.contains("cover") && !p.at("cover").is_number()))
-                    throw std::runtime_error("placement: \"patch\" is {\"size\": m, \"cover\": 0 to 1}");
+                    throw std::runtime_error(
+                        "placement: \"patch\" is {\"size\": m, \"cover\": 0 to 1}");
                 rule.patch_size = p.value("size", rule.patch_size);
                 rule.patch_cover = p.value("cover", rule.patch_cover);
             }
@@ -716,8 +717,8 @@ Terrain::Terrain(const Body& body, const TerrainSettings& settings,
             s = double(det::fbm(rule_seed(r) ^ det::tag("patch"), x, y, z, 2));
         }
         std::sort(sample.begin(), sample.end());
-        const size_t at = std::min(sample.size() - 1,
-                                   size_t((1.0 - rule.patch_cover) * double(sample.size())));
+        const size_t at =
+            std::min(sample.size() - 1, size_t((1.0 - rule.patch_cover) * double(sample.size())));
         patch_threshold_.push_back(sample[at]);
     }
 }

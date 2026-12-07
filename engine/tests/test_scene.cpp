@@ -1996,12 +1996,14 @@ TEST_CASE("an interface design's baked pictures, and the cook's checks of them")
         for (const std::string& e : midgard::validate_package(pkg.dir).errors) all += e + "\n";
         return all;
     };
-    const std::string good = R"({"format": 1, "pictures": [{"file": "buttons_1_normal_100x30_1x.png",
+    const std::string good =
+        R"({"format": 1, "pictures": [{"file": "buttons_1_normal_100x30_1x.png",
         "picture": [138, 68], "slice": [6, 6, 6, 6], "element_rect": [4, 4, 100, 30]}]})";
     CHECK(errors(good).empty());
     // (the splash screen reads it before the game loads)
     {
-        TestPackage with({}, "{}", {}, package(R"({"format": 1, "design": "walnut", "scales": [1.0],
+        TestPackage with({}, "{}", {},
+                         package(R"({"format": 1, "design": "walnut", "scales": [1.0],
             "pictures": [{"file": "buttons_1_normal_100x30_1x.png", "element": "b", "type": "button",
             "state": "normal", "scale": 1.0, "picture": [138, 68], "slice": [6, 6, 6, 6],
             "element_rect": [4, 4, 100, 30]}]})"));
@@ -5730,9 +5732,9 @@ TEST_CASE("a new world's home: its seed, shape and size, with the scene's things
 
     // A size past the World Type's: its largest; a shape it isn't for: the scene's own.
     using Want = std::tuple<std::string, double, midgard::Shape::Kind, double>;
-    for (const auto& [shape, size, kind, expected] :
-         std::vector<Want>{{"sphere_outside", 50000.0, midgard::Shape::Kind::SphereOutside, 20000.0},
-                           {"curved_cylinder", 4000.0, midgard::Shape::Kind::BoundedArea, 4000.0}}) {
+    for (const auto& [shape, size, kind, expected] : std::vector<Want>{
+             {"sphere_outside", 50000.0, midgard::Shape::Kind::SphereOutside, 20000.0},
+             {"curved_cylinder", 4000.0, midgard::Shape::Kind::BoundedArea, 4000.0}}) {
         CAPTURE(shape);
         const midgard::SceneSettings settings =
             midgard::Scene::read_settings(pkg->dir / "Game.db", "scn_main");
@@ -5756,9 +5758,7 @@ TEST_CASE("worlds: switching plays the other as it was left, then the first as i
     const std::string second = game.create_world(wanted);
     game.use_world(worlds / first);
     game.update(actions, 1.0f / 60.0f);
-    const auto stone = [&] {
-        return game.scene().world_position(game.scene().find("e4_stone"));
-    };
+    const auto stone = [&] { return game.scene().world_position(game.scene().find("e4_stone")); };
     const auto put_stone = [&](const glm::dvec3& p) {
         game.scene().registry.get<midgard::Transform>(game.scene().find("e4_stone")).position = p;
     };
@@ -5794,7 +5794,8 @@ TEST_CASE("characters: made, listed, renamed, deleted; a look laid over the play
     std::random_device rd;
     const fs::path folder = fs::temp_directory_path() / ("midgard_chars_" + std::to_string(rd()));
     namespace cs = midgard::character_save;
-    const midgard::CharacterInfo a = cs::create(folder, "Astrid", R"({"material": {"color": [1, 0, 0, 1]}})");
+    const midgard::CharacterInfo a =
+        cs::create(folder, "Astrid", R"({"material": {"color": [1, 0, 0, 1]}})");
     const midgard::CharacterInfo b = cs::create(folder, "Bjorn", "not a look");
     CHECK(b.look == "{}");
     CHECK(cs::load(folder, a.id).name == "Astrid");
@@ -5880,14 +5881,15 @@ TEST_CASE("characters: one goes from world to world with their look and stats; w
     frame();
     CHECK(game.character()->id == bjorn);
     CHECK(colour().r == doctest::Approx(0.9f));
-    CHECK(game.stats().get("health") == doctest::Approx(40.0).epsilon(0.01));  // (his first: the world's)
+    CHECK(game.stats().get("health") ==
+          doctest::Approx(40.0).epsilon(0.01));  // (his first: the world's)
     game.stats().set("health", 75.0);
     game.save_world();
     // Astrid kept hers.
-    CHECK(nlohmann::json::parse(midgard::character_save::load(game.characters_folder(), astrid)
-                                    .stats)
-              .at("health")
-              .at("value") == doctest::Approx(40.0).epsilon(0.01));
+    CHECK(
+        nlohmann::json::parse(midgard::character_save::load(game.characters_folder(), astrid).stats)
+            .at("health")
+            .at("value") == doctest::Approx(40.0).epsilon(0.01));
     // A new start (the game run again) on the first world: Astrid, who played it last.
     midgard::Game later(pkg->dir);
     later.set_worlds_folder(worlds);
@@ -6062,9 +6064,8 @@ TEST_CASE("the worlds' and characters' screens: filled by the game, their button
     game.ui_click("scr_worlds", "rename");
     CHECK(hud.texts.at("scr_worlds/said") == "Renamed.");
     const auto& rows = hud.lists.at("scr_worlds/list");
-    CHECK(std::any_of(rows.begin(), rows.end(), [](const midgard::hud::ListRow& r) {
-        return r.text.starts_with("Alpha");
-    }));
+    CHECK(std::any_of(rows.begin(), rows.end(),
+                      [](const midgard::hud::ListRow& r) { return r.text.starts_with("Alpha"); }));
     game.ui_click("scr_worlds", "delete");
     CHECK(hud.texts.at("scr_worlds/said") == "Press Delete again to delete 'Alpha' for good.");
     CHECK(game.worlds().size() == 2);

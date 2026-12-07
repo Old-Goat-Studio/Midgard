@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "midgard/game.h"
 
-#include "midgard/world_home.h"
 #include "midgard/scene_nav.h"
+#include "midgard/world_home.h"
 
 #include <algorithm>
 #include <cctype>
-#include <random>
 #include <cmath>
+#include <random>
 #include <utility>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -482,7 +482,8 @@ void Game::save_world() {
             {"id", carried_id_},
             {"name", carried_name_},
             {"components", carried_player_},
-            {"look", carried_look_}}.dump();
+            {"look",
+             carried_look_}}.dump();
     nlohmann::json weather = {{"player_wetness", exposure_.wetness}};
     if (forced_) {
         weather["forced"] = forced_->weather;
@@ -547,7 +548,7 @@ bool Game::frozen() const {
 }
 
 void Game::update(const Actions& actions, float dt) {
-    fill_menus();  // (screens just shown: the worlds' and characters' filled)
+    fill_menus();             // (screens just shown: the worlds' and characters' filled)
     if (character_wanted_) {  // (choose_character's: likewise)
         const std::string id = *character_wanted_;
         character_wanted_.reset();
@@ -1498,8 +1499,8 @@ void Game::fill_menus() {
     const std::vector<std::string>& shown = hud_.screens();
     for (const std::string& id : shown)
         if (const ScreenDef* s = screen(id))
-            fill_menu(*s, std::find(menus_seen_.begin(), menus_seen_.end(), id) ==
-                              menus_seen_.end());
+            fill_menu(*s,
+                      std::find(menus_seen_.begin(), menus_seen_.end(), id) == menus_seen_.end());
     menus_seen_ = shown;
 }
 
@@ -1664,8 +1665,8 @@ bool Game::menu_action(const ScreenDef& s, const ScreenElement& button) {
             wanted.difficulty = chosen("world:difficulties");
             WorldHome home;
             const std::string seed = text("world:seed");
-            home.seed = settings_.new_world.seed && !seed.empty() ? seed_of_text(seed)
-                                                                  : random_seed();
+            home.seed =
+                settings_.new_world.seed && !seed.empty() ? seed_of_text(seed) : random_seed();
             home.shape = chosen("world:shapes");
             if (const ScreenElement* slider = bound("world:size");
                 slider && slider->kind == "slider" && !home_type_.empty()) {

@@ -1980,8 +1980,8 @@ struct Renderer::Impl {
         // Cut-outs: the same, with their uv and a fragment stage that discards where the
         // material's base colour alpha is below its cutoff.
         {
-            VkPushConstantRange cut_push{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                                         sizeof(ShadowCutPush)};
+            VkPushConstantRange cut_push{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                                         0, sizeof(ShadowCutPush)};
             VkPipelineLayoutCreateInfo cinfo{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
             cinfo.setLayoutCount = 1;
             cinfo.pSetLayouts = &material_set_layout;
@@ -2012,8 +2012,8 @@ struct Renderer::Impl {
             cpinfo.pStages = cstages.data();
             cpinfo.pVertexInputState = &cinput;
             cpinfo.layout = shadow_cut_layout;
-            const VkResult cut_result = vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &cpinfo,
-                                                                  nullptr, &shadow_cut_pipeline);
+            const VkResult cut_result = vkCreateGraphicsPipelines(
+                device, VK_NULL_HANDLE, 1, &cpinfo, nullptr, &shadow_cut_pipeline);
             vkDestroyShaderModule(device, cvert, nullptr);
             vkDestroyShaderModule(device, cfrag, nullptr);
             check(cut_result, "Creating the cut-out shadow pipeline");

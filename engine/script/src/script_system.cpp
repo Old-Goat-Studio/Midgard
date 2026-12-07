@@ -58,13 +58,13 @@ entt::registry& registry() {
 }
 
 // midgard.Entity: a handle on an entity of the running scene, by id.
-struct RoomsHandle {};     // midgard.rooms
-struct WorldsHandle {};    // midgard.worlds
-struct CharacterHandle {};  // midgard.character
+struct RoomsHandle {};       // midgard.rooms
+struct WorldsHandle {};      // midgard.worlds
+struct CharacterHandle {};   // midgard.character
 struct DifficultyHandle {};  // midgard.difficulty
-struct AudioHandle {};     // midgard.audio
-struct MusicHandle {};     // midgard.music
-struct AmbienceHandle {};  // midgard.ambience
+struct AudioHandle {};       // midgard.audio
+struct MusicHandle {};       // midgard.music
+struct AmbienceHandle {};    // midgard.ambience
 
 // midgard.stats (milestone 6.0): the player's stats, scores and counters.
 struct StatsHandle {};
@@ -819,7 +819,8 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
             py::dict h;
             h["seed"] = w.home->seed;
             h["shape"] = w.home->shape;
-            h["size"] = w.home->size ? py::object(py::float_(*w.home->size)) : py::object(py::none());
+            h["size"] =
+                w.home->size ? py::object(py::float_(*w.home->size)) : py::object(py::none());
             d["home"] = h;
         } else {
             d["home"] = py::none();
@@ -1105,8 +1106,7 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
             py::arg("id"),
             "Deletes a character (there's no undoing it); not the one being played. Whether it "
             "was deleted.")
-        .def("__repr__",
-             [](const CharacterHandle&) { return std::string("<midgard.character>"); });
+        .def("__repr__", [](const CharacterHandle&) { return std::string("<midgard.character>"); });
     m.attr("character") = CharacterHandle{};
 
     py::class_<RoomsHandle>(m, "Rooms",
@@ -1813,8 +1813,8 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
                 for (const py::handle row : rows) {
                     if (py::isinstance<py::tuple>(row) && py::len(row) == 2) {
                         const py::tuple t = py::reinterpret_borrow<py::tuple>(row);
-                        out.push_back({py::str(t[0]).cast<std::string>(),
-                                       py::str(t[1]).cast<std::string>()});
+                        out.push_back(
+                            {py::str(t[0]).cast<std::string>(), py::str(t[1]).cast<std::string>()});
                     } else {
                         const std::string text = py::str(row).cast<std::string>();
                         out.push_back({text, text});

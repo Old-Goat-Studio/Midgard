@@ -174,8 +174,7 @@ struct Screens::Impl : Rml::EventListener {
                     std::string rml;
                     for (size_t n = 0; n < rows.size(); ++n)
                         rml += "<button class=\"row\" id=\"lr-" + rml_escape(e.id) + "-" +
-                               std::to_string(n) + "\">" +
-                               rml_escape(rows[n].text) + "</button>";
+                               std::to_string(n) + "\">" + rml_escape(rows[n].text) + "</button>";
                     el->SetInnerRML(rml);
                     o.selected[e.id] = "\x01";  // (marked again, below)
                 }

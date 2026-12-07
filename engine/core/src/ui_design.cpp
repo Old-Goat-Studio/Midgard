@@ -48,12 +48,14 @@ Design design_from_json(const std::string& text) {
         };
         if (sel.contains("colour") && numbers(sel.at("colour"), 3)) {
             std::array<double, 3> c{};
-            for (size_t i = 0; i < 3; ++i) c[i] = std::clamp(sel.at("colour")[i].get<double>(), 0.0, 1.0);
+            for (size_t i = 0; i < 3; ++i)
+                c[i] = std::clamp(sel.at("colour")[i].get<double>(), 0.0, 1.0);
             d.select_colour = c;
         }
         if (sel.contains("text") && numbers(sel.at("text"), 4)) {
             std::array<double, 4> c{};
-            for (size_t i = 0; i < 4; ++i) c[i] = std::clamp(sel.at("text")[i].get<double>(), 0.0, 1.0);
+            for (size_t i = 0; i < 4; ++i)
+                c[i] = std::clamp(sel.at("text")[i].get<double>(), 0.0, 1.0);
             d.select_text = c;
         }
     }

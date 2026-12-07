@@ -81,9 +81,8 @@ GameSettings game_settings_from_json(const std::string& text) {
             if (!d.is_object() || !d.contains("id") || !d["id"].is_string()) continue;
             Difficulty level;
             level.id = d["id"].get<std::string>();
-            level.name = d.contains("name") && d["name"].is_string()
-                             ? d["name"].get<std::string>()
-                             : level.id;
+            level.name = d.contains("name") && d["name"].is_string() ? d["name"].get<std::string>()
+                                                                     : level.id;
             const auto scale = [&](const char* key, double& out) {
                 if (d.contains(key) && d[key].is_number())
                     out = std::clamp(d[key].get<double>(), 0.0, 100.0);

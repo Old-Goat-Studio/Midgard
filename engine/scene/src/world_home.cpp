@@ -188,8 +188,8 @@ bool make_home(Scene& scene, const WorldHome& home) {
         for (double r = 100.0; r <= 20000.0 && !found; r *= 1.25) {
             for (int i = 0; i < 32 && !found; ++i) {
                 const double a = 6.283185307179586 * i / 32.0;
-                SurfacePoint s = body.surface(start_new + (f.east * std::cos(a) +
-                                                           f.north * std::sin(a)) * r);
+                SurfacePoint s =
+                    body.surface(start_new + (f.east * std::cos(a) + f.north * std::sin(a)) * r);
                 if (now->height(s.face, s.u, s.v) > ground->sea_level + 1.5) {
                     s.height = 0.0;
                     start = s;
@@ -237,8 +237,8 @@ bool make_home(Scene& scene, const WorldHome& home) {
             if (to.face == s.face) {
                 s.points.emplace_back(to.u, to.v);
             } else if (is_sphere(body.shape.kind())) {  // (carried on past its face's edge)
-                if (const auto at = cube_face_point(s.face, glm::normalize(body.position(to) -
-                                                                           body.origin)))
+                if (const auto at =
+                        cube_face_point(s.face, glm::normalize(body.position(to) - body.origin)))
                     s.points.push_back(*at);
             }
         }

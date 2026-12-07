@@ -36,10 +36,9 @@ std::string now_utc() {
 
 // An id is a file name: only hex digits (nothing that could reach outside the folder).
 bool good_id(const std::string& id) {
-    return !id.empty() && id.size() <= 64 &&
-           std::all_of(id.begin(), id.end(), [](char c) {
-               return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-           });
+    return !id.empty() && id.size() <= 64 && std::all_of(id.begin(), id.end(), [](char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    });
 }
 
 std::filesystem::path file_of(const std::filesystem::path& folder, const std::string& id) {

@@ -202,9 +202,7 @@ public:
     // ---- characters (milestone 6.2) ----
     // The folder the player's characters are kept in (midgard/character_save.h): use_profile
     // sets it to characters/ beside the profile. None: the game's own player, and no others.
-    void set_characters_folder(const std::filesystem::path& folder) {
-        characters_folder_ = folder;
-    }
+    void set_characters_folder(const std::filesystem::path& folder) { characters_folder_ = folder; }
     const std::filesystem::path& characters_folder() const { return characters_folder_; }
     // The player's characters, the last played first.
     std::vector<CharacterInfo> player_characters() const;
@@ -688,8 +686,8 @@ private:
     std::unordered_map<std::string, std::string> strings_;  // key -> English
     std::optional<WorldSave> world_;
     std::filesystem::path worlds_folder_;
-    std::string home_type_;              // the entry scene's world type
-    std::optional<WorldHome> home_;      // the world's home, as its player chose it
+    std::string home_type_;                              // the entry scene's world type
+    std::optional<WorldHome> home_;                      // the world's home, as its player chose it
     std::optional<std::filesystem::path> world_wanted_;  // (play_world's, at the next update)
     Difficulty difficulty_;
     std::vector<std::string> menus_seen_;  // the screens shown when last filled
@@ -698,8 +696,8 @@ private:
     bool menu_action(const ScreenDef& screen, const ScreenElement& button);
     void show_chosen(const ScreenDef& screen, const ScreenElement& list, const std::string& row);
     void close_menus();
-    void use_difficulty();  // (the world's, or the game's default, as the settings have them)
-    bool remember_left_ = true;          // load_scene keeps the scene left as it was
+    void use_difficulty();       // (the world's, or the game's default, as the settings have them)
+    bool remember_left_ = true;  // load_scene keeps the scene left as it was
     void switch_world(const std::filesystem::path& folder, bool save = true);
     std::filesystem::path characters_folder_;
     std::optional<CharacterInfo> character_;

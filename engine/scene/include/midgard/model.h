@@ -33,7 +33,7 @@ struct ModelMaterial {
     float emissive_strength = 1.0f;
     float normal_scale = 1.0f;
     float occlusion_strength = 1.0f;
-    bool transparent = false;  // alpha mode BLEND (drawn opaque until transparency arrives)
+    bool transparent = false;   // alpha mode BLEND (drawn opaque until transparency arrives)
     float alpha_cutoff = 0.0f;  // alpha mode MASK: below this alpha nothing is drawn; 0: opaque
     bool double_sided = false;
     int base_color_texture = -1, metallic_roughness_texture = -1, normal_texture = -1,

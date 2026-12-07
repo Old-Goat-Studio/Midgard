@@ -47,7 +47,7 @@ struct DesignPicture {
     std::optional<IntRect> text_rect;
     std::array<double, 4> text_colour{1.0, 1.0, 1.0, 1.0};
     std::optional<IntRect> slice;
-    std::optional<IntRect> layer_rect;  // a layer's box in the whole picture
+    std::optional<IntRect> layer_rect;                    // a layer's box in the whole picture
     std::optional<IntRect> content_rect;                  // panels, canvases: the body
     std::optional<std::array<double, 4>> content_colour;  // ... and the colour of text on it
 };

@@ -302,12 +302,13 @@ ValidationReport validate_package(const std::filesystem::path& dir) {
                     // An interface design's baked pictures (Menu Designer): the sidecar that says
                     // where each element sits in its picture and how it stretches. Every picture
                     // it names must be in the package, with corners that leave a middle.
-                    const nlohmann::json j = nlohmann::json::parse(bytes.begin(), bytes.end(),
-                                                                   nullptr, false);
+                    const nlohmann::json j =
+                        nlohmann::json::parse(bytes.begin(), bytes.end(), nullptr, false);
                     if (!j.is_object() || j.value("format", 0) != 1 || !j.contains("pictures") ||
                         !j.at("pictures").is_array())
                         throw AssetError("not a design's bake.json (format 1)");
-                    const std::string folder = c.path.substr(0, c.path.size() - 9);  // up to "bake.json"
+                    const std::string folder =
+                        c.path.substr(0, c.path.size() - 9);  // up to "bake.json"
                     for (const nlohmann::json& p : j.at("pictures")) {
                         const std::string file = p.is_object() ? p.value("file", "") : "";
                         if (file.empty() || !content_paths.count(folder + file))

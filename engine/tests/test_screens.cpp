@@ -549,7 +549,8 @@ TEST_CASE("an interface design: panels and canvases, one picture each behind wha
     CHECK(has(".dz-panels_1 > .skin { left: -10dp; top: -10dp; right: -10dp; bottom: -10dp; }"));
     CHECK(has(".dz-canvases_1 > .skin { left: -8dp; top: -8dp; right: -8dp; bottom: -8dp; }"));
     // a box has one look, no text colour, and keeps no padding or rounded corner of its own
-    CHECK(has(".dz-panels_1 { background-color: #00000000; border-width: 0dp; border-radius: 0dp; }"));
+    CHECK(has(
+        ".dz-panels_1 { background-color: #00000000; border-width: 0dp; border-radius: 0dp; }"));
     CHECK(rml.find(".dz-panels_1:hover") == std::string::npos);
     CHECK(rml.find(".dz-panels_1 { padding") == std::string::npos);
     CHECK(rml.find(".dz-panels_1 { color") == std::string::npos);
@@ -568,7 +569,8 @@ TEST_CASE("a panel that scrolls holds its contents in a box as tall as the lowes
     CHECK(rml.find("overflow-x: hidden; overflow-y: auto;\">") != std::string::npos);
     CHECK(rml.find("<div style=\"position: relative; width: 100%; height: 224dp;\">") !=
           std::string::npos);
-    CHECK(rml.find("overflow-y: auto", rml.find("el-still")) == std::string::npos);  // (a plain panel)
+    CHECK(rml.find("overflow-y: auto", rml.find("el-still")) ==
+          std::string::npos);  // (a plain panel)
     // (never drawn from a design, whatever its look: the skin would scroll away)
     auto d = midgard::screen_from_json("s", "S", R"({"elements": [
         {"id": "rows", "kind": "panel", "scroll": true}]})");
@@ -589,12 +591,16 @@ TEST_CASE("an interface design: a chosen list row borrows the design's button fa
     s.design = std::make_shared<const midgard::Design>(d);
     const std::string rml = midgard::screen_rml(s);
     const auto has = [&](const std::string& text) { return rml.find(text) != std::string::npos; };
-    CHECK(has(".dz-l .row:hover, .dz-l .row:active { background-color: #cc66337" "3; }"));
-    CHECK(has(".dz-l > .list .row.selected { background-color: #cc6633ff; border-color: "
-              "#00000000; color: #ffff80ff; }"));
+    CHECK(
+        has(".dz-l .row:hover, .dz-l .row:active { background-color: #cc66337"
+            "3; }"));
+    CHECK(
+        has(".dz-l > .list .row.selected { background-color: #cc6633ff; border-color: "
+            "#00000000; color: #ffff80ff; }"));
     // (a bad selection is ignored, not fatal)
     CHECK_FALSE(midgard::design_from_json(R"({"format": 1, "design": "x", "pictures": [],
-        "selection": {"colour": "red"}})").select_colour.has_value());
+        "selection": {"colour": "red"}})")
+                    .select_colour.has_value());
 }
 
 TEST_CASE("an interface design: a tab is a button's look, or an option's (a strip of tabs)") {
@@ -602,7 +608,8 @@ TEST_CASE("an interface design: a tab is a button's look, or an option's (a stri
         return std::string(R"({"element": "t", "type": "tab", "state": ")") + state +
                R"(", "scale": 1.0, "file": "t_)" + state + R"(.png", "picture": [60, 40],
                "element_rect": [6, 6, 48, 28], "text_rect": [8, 8, 44, 24],
-               "text_colour": )" + colour + R"(, "slice": [10, 10, 10, 10]})";
+               "text_colour": )" +
+               colour + R"(, "slice": [10, 10, 10, 10]})";
     };
     const auto design = std::make_shared<const midgard::Design>(midgard::design_from_json(
         R"({"format": 1, "design": "walnut", "name": "Walnut", "scales": [1.0],
@@ -620,11 +627,13 @@ TEST_CASE("an interface design: a tab is a button's look, or an option's (a stri
     const auto has = [&](const std::string& text) { return rml.find(text) != std::string::npos; };
     // an option drawn as a tab: the radio button over all of it, then the skin and the text
     CHECK(has("<div id=\"el-video\" class=\"option dz-t\""));
-    CHECK(has("<input type=\"radio\" name=\"tabs\" value=\"video\" id=\"el-video-box\"/>"
-              "<div class=\"skin\"></div><span>Video</span></div>"));
+    CHECK(
+        has("<input type=\"radio\" name=\"tabs\" value=\"video\" id=\"el-video-box\"/>"
+            "<div class=\"skin\"></div><span>Video</span></div>"));
     CHECK(has("id=\"el-audio-box\" checked=\"\"/>"));
-    CHECK(has(".dz-t > input:checked ~ .skin { decorator: ninepatch(dz_walnut_t_selected_png_o, "
-              "dz_walnut_t_selected_png_i); }"));
+    CHECK(
+        has(".dz-t > input:checked ~ .skin { decorator: ninepatch(dz_walnut_t_selected_png_o, "
+            "dz_walnut_t_selected_png_i); }"));
     CHECK(has(".dz-t > input:checked ~ span { color: #000000ff; }"));
     CHECK(has(".dz-t > input:disabled ~ span { color: #808080ff; }"));
     // a button asking for it takes the button's rules, with the same pictures
@@ -635,14 +644,18 @@ TEST_CASE("an interface design: a tab is a button's look, or an option's (a stri
     CHECK(has("<span class=\"tickbox\"") == false);
 }
 
-TEST_CASE("an interface design: a slider is its track, fill and thumb, the last two following the value") {
+TEST_CASE(
+    "an interface design: a slider is its track, fill and thumb, the last two following the "
+    "value") {
     // (as the cook bakes them: each layer cropped to its box, with that box in the whole picture)
     const auto layer = [](const char* name, const char* state, const char* box, const char* size,
                           const char* slice) {
         return std::string(R"({"element": "s", "type": "slider", "state": ")") + state +
                R"(", "scale": 1.0, "layer": ")" + name + R"(", "file": "s_)" + state + "_" + name +
-               R"(.png", "picture": )" + size + R"(, "element_rect": [10, 10, 200, 30], )"
-               R"("layer_rect": )" + box + R"(, "slice": )" + slice + "}";
+               R"(.png", "picture": )" + size +
+               R"(, "element_rect": [10, 10, 200, 30], )"
+               R"("layer_rect": )" +
+               box + R"(, "slice": )" + slice + "}";
     };
     std::string pictures;
     for (const char* state : {"normal", "hover", "selected", "disabled"}) {
@@ -653,7 +666,8 @@ TEST_CASE("an interface design: a slider is its track, fill and thumb, the last 
     }
     const auto design = std::make_shared<const midgard::Design>(midgard::design_from_json(
         R"({"format": 1, "design": "walnut", "name": "Walnut", "scales": [1.0],
-            "defaults": {"slider": "s"}, "pictures": [)" + pictures + "]}"));
+            "defaults": {"slider": "s"}, "pictures": [)" +
+        pictures + "]}"));
     CHECK(design->find("s", "normal", 1.0) == nullptr);  // (no whole picture: layers)
     REQUIRE(design->find("s", "hover", 1.0, "thumb") != nullptr);
     CHECK(*design->find("s", "hover", 1.0, "thumb")->layer_rect == midgard::IntRect{96, 8, 34, 34});
@@ -667,23 +681,29 @@ TEST_CASE("an interface design: a slider is its track, fill and thumb, the last 
     // the control over the whole box, then the skin (the track), then the travel with the fill
     // and the thumb on its mark: the value is a share of the travel
     CHECK(has("<div class=\"dz-s\" style=\"position: absolute; box-sizing: border-box; "));
-    CHECK(has("<input type=\"range\" id=\"el-vol\" min=\"0\" max=\"4\" step=\"0.04\" "
-              "value=\"1\"/><div class=\"skin\"></div><div class=\"travel\"><div class=\"fill\" "
-              "style=\"right: 75%;\"></div><div class=\"mark\" style=\"left: 25%;\"><div "
-              "class=\"thumb\"></div></div></div></div>"));
+    CHECK(
+        has("<input type=\"range\" id=\"el-vol\" min=\"0\" max=\"4\" step=\"0.04\" "
+            "value=\"1\"/><div class=\"skin\"></div><div class=\"travel\"><div class=\"fill\" "
+            "style=\"right: 75%;\"></div><div class=\"mark\" style=\"left: 25%;\"><div "
+            "class=\"thumb\"></div></div></div></div>"));
     // the thumb's centre travels the element's width less its height: the control's bar is as wide
     CHECK(has(".dz-s > input sliderbar { width: 30dp; }"));
     CHECK(has(".dz-s > .travel { left: 15dp; right: 15dp; }"));
     // each layer where the design puts it, from the element's centre line
-    CHECK(has(".dz-s > .skin { left: 4dp; right: 4dp; top: 50%; margin-top: -7dp; height: 14dp; }"));
-    CHECK(has(".dz-s .thumb { left: -14dp; width: 34dp; top: 50%; margin-top: -17dp; height: 34dp; }"));
+    CHECK(
+        has(".dz-s > .skin { left: 4dp; right: 4dp; top: 50%; margin-top: -7dp; height: 14dp; }"));
+    CHECK(has(
+        ".dz-s .thumb { left: -14dp; width: 34dp; top: 50%; margin-top: -17dp; height: 34dp; }"));
     // the states are the control's: the pointer on it, a drag, off
-    CHECK(has(".dz-s > .skin { decorator: ninepatch(dz_walnut_s_normal_track_png_o, "
-              "dz_walnut_s_normal_track_png_i); }"));
-    CHECK(has(".dz-s > input:hover ~ .travel > .mark > .thumb { decorator: image(dz_walnut_s_hover_"
-              "thumb_png_o fill); }"));
-    CHECK(has(".dz-s > input:active ~ .travel > .fill { decorator: ninepatch(dz_walnut_s_selected_"
-              "fill_png_o"));
+    CHECK(
+        has(".dz-s > .skin { decorator: ninepatch(dz_walnut_s_normal_track_png_o, "
+            "dz_walnut_s_normal_track_png_i); }"));
+    CHECK(
+        has(".dz-s > input:hover ~ .travel > .mark > .thumb { decorator: image(dz_walnut_s_hover_"
+            "thumb_png_o fill); }"));
+    CHECK(
+        has(".dz-s > input:active ~ .travel > .fill { decorator: ninepatch(dz_walnut_s_selected_"
+            "fill_png_o"));
     CHECK(has(".dz-s > input:disabled ~ .skin { decorator: ninepatch(dz_walnut_s_disabled_track"));
     // (a look of "none": its own, native slider)
     CHECK(has("<input type=\"range\" id=\"el-own\""));
@@ -721,11 +741,12 @@ TEST_CASE("an interface design: text on a panel takes the body's colour, a title
     // (the design draws the panel: its own fill and border don't show past it)
     CHECK(rml.find("background-color: #ff0000ff") == std::string::npos);
     CHECK(rml.find("border: 2dp") == std::string::npos);
-    CHECK(has("color: #ff0000ff;\">O"));  // (its own colour stays)
+    CHECK(has("color: #ff0000ff;\">O"));                            // (its own colour stays)
     CHECK(rml.find("color: #1a1a1aff;\">X") == std::string::npos);  // (not on a design panel)
 }
 
-TEST_CASE("an interface design: text boxes, lists and tick boxes, each with a skin that follows it") {
+TEST_CASE(
+    "an interface design: text boxes, lists and tick boxes, each with a skin that follows it") {
     const auto design = std::make_shared<const midgard::Design>(midgard::design_from_json(R"({
       "format": 1, "design": "walnut", "name": "Walnut", "scales": [1.0],
       "defaults": {"textentry": "entry_1", "list": "list_1", "checkbox": "check_1",
@@ -765,16 +786,18 @@ TEST_CASE("an interface design: text boxes, lists and tick boxes, each with a sk
     const auto has = [&](const std::string& text) { return rml.find(text) != std::string::npos; };
     // a text box sits in a box at its place, filling it, with the skin after it
     CHECK(has("<div class=\"dz-entry_1\" style=\"position: absolute; box-sizing: border-box; "));
-    CHECK(has("<input type=\"text\" class=\"field\" id=\"el-name\" maxlength=\"40\" "
-              "value=\"Ragnar\" style=\"position: absolute; box-sizing: border-box; left: 0dp; "
-              "top: 0dp; width: 100%; height: 100%;\"/><div class=\"skin\"></div></div>"));
+    CHECK(
+        has("<input type=\"text\" class=\"field\" id=\"el-name\" maxlength=\"40\" "
+            "value=\"Ragnar\" style=\"position: absolute; box-sizing: border-box; left: 0dp; "
+            "top: 0dp; width: 100%; height: 100%;\"/><div class=\"skin\"></div></div>"));
     CHECK(has("<div class=\"dz-entry_2\""));  // (a text area, asked for)
     CHECK(has("<textarea class=\"field\" id=\"el-about\""));
     CHECK(has("<div id=\"el-places\" class=\"list\" style=\"position: absolute;"));
     CHECK(has("<div class=\"dz-list_1\""));
     // its states are the control's: the skin follows it
-    CHECK(has(".dz-entry_1 > .field:focus ~ .skin { decorator: ninepatch(dz_walnut_e_s_png_o, "
-              "dz_walnut_e_s_png_i); }"));
+    CHECK(
+        has(".dz-entry_1 > .field:focus ~ .skin { decorator: ninepatch(dz_walnut_e_s_png_o, "
+            "dz_walnut_e_s_png_i); }"));
     CHECK(has(".dz-entry_1 > .field:disabled ~ .skin { decorator: ninepatch(dz_walnut_e_n_png_o"));
     CHECK(has(".dz-entry_1 > .field:focus { color: #000000ff;"));
     CHECK(has(".dz-entry_1 > .field { padding: 6dp 8dp 6dp 8dp; }"));
@@ -785,18 +808,22 @@ TEST_CASE("an interface design: text boxes, lists and tick boxes, each with a sk
     CHECK(rml.find(".dz-list_1 > .list .row.selected") == std::string::npos);
     CHECK(has(".dz-list_1 > .list scrollbarvertical slidertrack { background-color: #00000000; }"));
     // a tick box is a square as tall as the row, its picture in whole, reaching out in parts of it
-    CHECK(has("<span class=\"tickbox\" style=\"position: relative; flex: 0 0 auto; width: 30dp; "
-              "height: 30dp;\"><input type=\"checkbox\" id=\"el-hints-box\" checked=\"\" "
-              "style=\"\"/><div class=\"skin\"></div></span>"));
+    CHECK(
+        has("<span class=\"tickbox\" style=\"position: relative; flex: 0 0 auto; width: 30dp; "
+            "height: 30dp;\"><input type=\"checkbox\" id=\"el-hints-box\" checked=\"\" "
+            "style=\"\"/><div class=\"skin\"></div></span>"));
     CHECK(has("<span class=\"tickbox\""));
-    CHECK(has(".dz-check_1 > .tickbox > .skin { left: -10%; top: -10%; right: -10%; bottom: "
-              "-10%; }"));
-    CHECK(has(".dz-check_1 > .tickbox > input:checked ~ .skin { decorator: image(dz_walnut_c_s_"
-              "png_o fill); }"));
+    CHECK(
+        has(".dz-check_1 > .tickbox > .skin { left: -10%; top: -10%; right: -10%; bottom: "
+            "-10%; }"));
+    CHECK(
+        has(".dz-check_1 > .tickbox > input:checked ~ .skin { decorator: image(dz_walnut_c_s_"
+            "png_o fill); }"));
     CHECK(has(".dz-radio_1 > .tickbox > input:disabled ~ .skin { decorator: image(dz_walnut_r_n_"));
     // not drawn from the design: its own look, and a slider
-    CHECK(has("<input type=\"text\" class=\"field\" id=\"el-own\" maxlength=\"40\" "
-              "disabled=\"\" value=\"\" style=\"position: absolute; box-sizing: border-box; "));
+    CHECK(
+        has("<input type=\"text\" class=\"field\" id=\"el-own\" maxlength=\"40\" "
+            "disabled=\"\" value=\"\" style=\"position: absolute; box-sizing: border-box; "));
     CHECK(rml.find("el-own\" maxlength=\"40\" disabled=\"\" value=\"\" style=\"position: absolute; "
                    "box-sizing: border-box; left: 0dp;") == std::string::npos);  // (not filling)
     CHECK(has("<input type=\"range\" id=\"el-slide\""));
