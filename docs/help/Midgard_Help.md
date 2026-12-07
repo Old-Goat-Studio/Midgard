@@ -1430,7 +1430,9 @@ takes the colour that suits the panel's body (a title at the top is fitted into 
 track, fill and thumb: the track and fill stretch to the slider's width, and the thumb and fill
 follow the value as you drag it. (The design's progress bars aren't used yet: Midgard's screens
 have none.) The Menu editor's list of problems
-says when an element asks for a `look` the design doesn't have.
+says when an element asks for a `look` the design doesn't have. Choosing a design also gives the
+project its own **Portal menu** screen (Midgard's, if it has none), so the portal is listed with your
+screens and drawn from the design like them.
 
 **Can be used.** Buttons, sliders, check boxes and options have a **Can be used** tick. Untick it
 for one the player can't use yet, such as Load when nothing is saved: it shows its disabled

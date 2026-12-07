@@ -294,6 +294,16 @@ def _portal_template() -> dict[str, Any]:
                  "w": 308, "h": 44}]}
 
 
+def ensure_portal(project: Project) -> bool:
+    """Gives the project a portal menu screen if it has none (Midgard's own, made one of the
+    project's so it is listed and drawn from the interface design). True if one was added."""
+    screens = load_all(project)
+    if any(s["screen"].get("role") == "portal" for s in screens):
+        return False
+    save_all(project, from_template(project, "portal"))
+    return True
+
+
 def from_template(project: Project, kind: str) -> list[dict[str, Any]]:
     """The project's screens with a ready-made one added (and the settings screen its Settings
     button opens, if the project hasn't one). Its id is the last one's (or the one before, with

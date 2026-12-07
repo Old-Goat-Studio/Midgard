@@ -348,6 +348,8 @@ class ProjectPage(QScrollArea):
         if self.project is not None and ui_baker.configured_design(self.project) != design_id:
             self.project.undo_stack.push(SetConfigCommand(
                 self.project, ui_baker.CONFIG_KEY, design_id, "interface design"))
+            if design_id:  # (the portal menu is Midgard's own until the project has one)
+                menus.ensure_portal(self.project)
 
     def _set_scales(self) -> None:
         """The sizes the design is baked at, typed in: a list that isn't one is put back."""

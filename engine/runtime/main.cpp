@@ -863,8 +863,7 @@ public:
         const std::string& here = game_.portal_open();
         if (here.empty()) return std::nullopt;
         PortalMenuInfo info;
-        const midgard::ScreenDef* own = game_.screen_for("portal");
-        info.screen = own ? *own : midgard::default_portal_screen();
+        info.screen = game_.portal_screen();
         for (const midgard::Game::PortalPlace& p : game_.portals()) {
             if (p.id == here)
                 info.name = p.name;

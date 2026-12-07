@@ -45,6 +45,21 @@ def test_the_project_page_chooses_the_design_and_undo_changes_it_back(qtbot, pro
     assert page.ui_design.currentData() == ""
 
 
+def test_choosing_a_design_gives_the_project_a_portal_screen_once(qtbot, project, design):
+    page = ProjectPage()
+    qtbot.addWidget(page)
+    page.set_project(project)
+    page.show_game_settings()
+    portals = lambda: [s for s in menus.load_all(project) if s["screen"].get("role") == "portal"]  # noqa: E731
+    assert portals() == []                   # (the engine's own is used until the project has one)
+    page._set_design(design.id)
+    assert len(portals()) == 1
+    page._set_design("")                     # (none: the screen stays, it is the project's now)
+    page._set_design(design.id)
+    assert len(portals()) == 1               # (not made again)
+    assert menus.ensure_portal(project) is False
+
+
 def test_the_project_page_sets_the_sizes_the_design_is_baked_at(qtbot, project, design):
     page = ProjectPage()
     qtbot.addWidget(page)

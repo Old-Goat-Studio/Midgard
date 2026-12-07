@@ -1084,6 +1084,13 @@ const ScreenDef* Game::screen_for(const std::string& role) const {
     return nullptr;
 }
 
+ScreenDef Game::portal_screen() const {
+    const ScreenDef* own = screen_for("portal");
+    ScreenDef screen = own ? *own : default_portal_screen();
+    screen.design = design_;  // (Midgard's own isn't one of the scene's screens: no design yet)
+    return screen;
+}
+
 bool Game::menu() {
     // Back from the menu on top (not the title, nor game over: they lead on by their buttons).
     for (auto it = hud_.screens().rbegin(); it != hud_.screens().rend(); ++it) {

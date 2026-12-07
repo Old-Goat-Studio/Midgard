@@ -2012,6 +2012,14 @@ TEST_CASE("an interface design's baked pictures, and the cook's checks of them")
         CHECK(design->find("b", "normal", 1.0) != nullptr);
         TestPackage without({});
         CHECK(midgard::load_package_design(without.dir) == nullptr);
+        // (the portal menu, Midgard's own when the project has none, is drawn from it too)
+        midgard::Game game(with.dir);
+        const midgard::ScreenDef portal = game.portal_screen();
+        CHECK(portal.id == "scr_portal");
+        REQUIRE(portal.design);
+        CHECK(portal.design->id == "walnut");
+        midgard::Game plain(without.dir);
+        CHECK(plain.portal_screen().design == nullptr);
     }
     CHECK(errors(R"({"format": 1, "pictures": []})").empty());
     CHECK(errors("not json").find("bake.json") != std::string::npos);
