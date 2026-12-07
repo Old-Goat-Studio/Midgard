@@ -148,7 +148,7 @@ Live logging starts here. Work done with the Menu Designer in ImageTransmorgrifi
 
 ## Open items
 
-- Phase 5: the phone checks (owed; the checklist is below).
+- Phase 5: the phone checks, parked (optional; the checklist is below).
 
 ## Phase 5 phone checklist (2026-12-06)
 
@@ -175,3 +175,11 @@ Menu designs (added by this log; not in the roadmap)
 11. [ ] Safe areas: nothing sits under the camera cut-out or the rounded corners.
 
 If anything fails: `adb logcat -s SDL SDL/APP AndroidRuntime DEBUG` shows the reason. Send the check number and what the screen said, and I will log it here and fix it.
+
+## Android parked (2026-12-06)
+
+- Decision: keep the Android code, stop treating it as a gate. Nothing was removed.
+- CI: the `android` job keeps building (so it doesn't rot) but is `continue-on-error`, so a failure there no longer fails the run (.github/workflows/ci.yml).
+- Plans: the "phone checkpoint passed" line in Phase5_Roadmap.md's definition of done is struck through (the 📱 lines in the milestones are now optional checks); platforms/README.md says Android is parked.
+- Unchanged: the engine's Android branches, the phone quality tier, the editor's Android export, the phone-sized screens. The phone checklist above stays for whenever a phone is at hand.
+- Not checked: the CI file change was not run (it needs a push); Phase6_Roadmap.md and midgard_plan.md still mention phone checks and were not reworded.

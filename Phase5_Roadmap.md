@@ -99,7 +99,7 @@ hot-reload tests the same way.
 - New components and tables are documented in `schema/components.md` or `schema/README.md`.
 - Cook-time checks for any new data, with tests for each error message.
 - Script API additions are in `schema/midgard.pyi`, so stubs and completion pick them up.
-- Phone checkpoint passed where marked.
+- ~~Phone checkpoint passed where marked.~~ Parked (2026-12-06): the 📱 checkpoints are not a gate; they stay as optional checks (see the phone checklist in Midgard_Log.md).
 - A short review with you: what it does, a screenshot or a short list of steps to try.
 
 ---

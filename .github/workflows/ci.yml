@@ -244,6 +244,8 @@ jobs:
 
   android:
     name: Engine (android-arm64, NDK)
+    # Android is parked: still built, so it doesn't rot, but a failure here doesn't fail the run.
+    continue-on-error: true
     runs-on: ubuntu-24.04
     env:
       QT_QPA_PLATFORM: offscreen
