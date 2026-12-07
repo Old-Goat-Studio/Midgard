@@ -9,7 +9,7 @@ hold:
 1. **Foundation before features.** What every later system needs comes first: the screens and
    HUD, input, saving, worlds and characters. Combat, quests and ships come after, built on them.
 2. **Testing all the way.** Every milestone adds automated tests at each level it touches, runs
-   in CI on every platform, and ends with an exit you can try, with a phone check where marked 📱.
+   in CI on every platform, and ends with an exit you can try. The phone checks marked 📱 are optional while Android is parked (2026-12-06): they are not a gate, and are run when a phone is to hand.
 
 Phase 6 is much bigger than Phase 5: it turns Midgard from a world builder into a game maker. It
 is built in **stages** (§4). Each stage ends with something playable, so priorities can change
@@ -25,7 +25,7 @@ between stages without leaving anything half-made. Each milestone becomes a step
 | The order of Phase 6 | **In stages** (§4): the UI and the player's basics first, then the role-playing core, then the living world, then building, then travel; the phase's exit comes last. |
 | How much to plan now | **This document now** (stages, milestones, exits); each milestone's steps when it starts. |
 | Midgard's default UI font | **An OFL font from your Master library**, bundled with its licence file: the one exception to "bundled assets are CC0 only". Games can use their own fonts. |
-| Playing on phones | **On-screen touch controls arrive in 6.0** (until then a phone needs a game controller). |
+| Playing on phones | **On-screen touch controls arrive in 6.0** (until then a phone needs a game controller). Android is parked: it keeps building in CI, but touch and phone work is optional and gates nothing. |
 | Data | Every new system keeps its data in the project's database (tables with migrations and upgrade tests), is checked when the game is cooked, and has a `midgard` script API with `.pyi` stubs. |
 
 ### New libraries (all permissive, all build for Windows, Linux and Android)
@@ -71,7 +71,7 @@ balance reports (the economy simulator, crafting chains, combat damage) that war
 ### Definition of done (every milestone)
 As in Phase 5: CI green on every platform; migrations with upgrade tests; cook checks; schema
 docs; script API with stubs; the Help guide updated in plain language; the progress list updated;
-a phone check where marked 📱.
+an optional phone check where marked 📱 (Android is parked).
 
 ---
 
@@ -106,10 +106,10 @@ controls; 6. the Menu editor; 7. the screen templates; 8. exit.
 
 **Exit:** a game opens at its title screen and starts from *New*. The player sees health and
 stamina bars, a score a script raises, a pick-up notification and a compass that stays true
-walking round a planet. They pause, change the volume and a key binding, die and respawn. 📱 All
-of this works on the phone, by touch.
+walking round a planet. They pause, change the volume and a key binding, die and respawn. (Optional 📱: all
+of this also works on a phone, by touch.)
 
-#### 6.0b Terrain textures · M ✅ (built Nov 2026; phone check owed)
+#### 6.0b Terrain textures · M ✅ (built Nov 2026; optional phone check)
 Added at the user's request (Nov 2026), before 6.1: picture textures on the terrain, which 5.9's
 procedural ground (colours by slope, height, biome and season) never had. Each ground layer
 (grass, dry grass, sand, rock, snow, and each biome's lush and dry ground) can take a **texture
@@ -131,14 +131,14 @@ far off; a cheaper path on phones. Steps:
 **Exit:** a world type's grass, rock and snow given texture sets shows them on a bounded area, a
 planet, a cylinder and a hollow world, blended by slope and height with no seams or stretching,
 snow lying over them in winter; a path painted across the grass shows its texture; picture tests
-on each shape; it runs smoothly on the phone.
+on each shape; it also runs smoothly on a phone (optional).
 
-#### 6.1 Input mapping · M ✅ (built Nov 2026; phone check owed)
+#### 6.1 Input mapping · M ✅ (built Nov 2026; optional phone check)
 The Input editor (actions and their keys, buttons and touch controls), contexts (walking, flying,
 menus, vehicles), the touch layout editor, the player's rebinding screen, and prompts that show
 the right key or button for the device in use.
 **Exit:** you add an action in the Input editor, a script uses it, the player rebinds it in the
-game, and its prompt shows a key, a gamepad button or a touch control as the device changes. 📱
+game, and its prompt shows a key, a gamepad button or a touch control as the device changes. (Optional 📱.)
 Steps (planned Nov 2026, about 6 to 8 days): 1. the Input editor (actions, their names and ids,
 keys pressed to bind, mouse, gamepad and touch; clashes and unbound actions said; mouse
 buttons fed; migration 22: names, rebindable); 2. contexts (on foot, flying, menus, vehicles;
@@ -160,7 +160,7 @@ the other with the same character, and comes back to find the first as they left
 The Save editor (autosave triggers, slots, quicksave), manual save slots with thumbnails in
 single-player, the save/load screen, and save migrations carried in the package.
 **Exit:** autosave on a room change, a manual save with its thumbnail, load it; then a game
-update with a changed save format loads the old save (a copy kept). 📱
+update with a changed save format loads the old save (a copy kept). (Optional 📱.)
 
 #### 6.4 Localisation · L
 The English string table behind every piece of text; the Localisation editor; pseudo-localisation
@@ -309,7 +309,7 @@ one Ctrl+Z to undo.
 
 #### 6.24 Phase 6 sample and exit · L
 A sample game that plays the roadmap's whole loop, checked automatically where it can be, with a
-checklist for you and a phone check.
+checklist for you and an optional phone check.
 
 **Exit (the roadmap's):** a playable loop: take a quest, kill the wolves, earn gold, bank it (and
 earn interest at month end), buy an item from a shop open only by day, spend a skill point. Fly a
@@ -318,7 +318,7 @@ world in another system; take that character into a second universe on a harder 
 Along the way: a voiced dialogue whose answers change the outcome, a wolf pack that flanks and
 calls for help alongside a hired companion, all three camera views mid-fight, the attack key
 rebound, a community language pack, a manual save loaded again. Finally: mine ore, craft a
-turret, build a base with a teleport pad, and defend it against a raid with a companion. 📱
+turret, build a base with a teleport pad, and defend it against a raid with a companion. (Optional 📱.)
 
 ---
 
@@ -363,12 +363,12 @@ others depend on them.
 | Risk | Handling |
 |---|---|
 | The phase is very large | Stages, each ending playable; 6.21 and parts of 6.19 can move to a later phase (§5) |
-| RmlUi on Android (touch, fonts, Vulkan) | Built and checked on the phone in 6.0's first step, before anything depends on it |
+| RmlUi on Android (touch, fonts, Vulkan) | Built in 6.0's first step; the phone check is optional while Android is parked, and CI keeps the Android build compiling |
 | Systems inventing their own numbers | One Stats table from 6.0 that combat, survival, hunger, progression and scripts all share |
 | Saves breaking as systems are added | Save tests from 6.3 on (§2.3): every system round-trips, and old saves load |
 | Text that doesn't fit in other languages | Pseudo-localisation checks of every bundled screen from 6.4 on |
 | Balance (economy, combat, crafting) | Balance reports in the editor and in CI (§2.4), warnings rather than failures |
-| Phone performance with HUD, AI and combat | Budgets per milestone (as in Phase 5), the phone's quality tier, and the self-test gaining checks as systems arrive |
+| Phone performance with HUD, AI and combat | Budgets per milestone (as in Phase 5), the phone's quality tier, and the self-test gaining checks as systems arrive; checked on a phone only when one is to hand |
 
 ---
 

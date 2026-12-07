@@ -21,6 +21,7 @@ Midgard is an editor for video gaming. The editor runs on Linux and Windows. Gam
 ### Deployment
 
 * Windows, Linux and Android
+  (Status, 2026-12-06: Android is parked. The code and the CI build stay, but it is not a gate for milestones; see Phase5_Roadmap.md and Midgard_Log.md.)
 * Runtime templates are built on each OS in Midgard's CI. Game exports need no compiler.
 
 
