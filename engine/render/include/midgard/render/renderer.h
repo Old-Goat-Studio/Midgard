@@ -296,7 +296,7 @@ public:
     // The window's drawable size changed.
     void resize(uint32_t width, uint32_t height);
 
-    // The window has a new native surface (Android, on returning from the background).
+    // The window has a new native surface (on returning from the background).
     void recreate_surface();
     // The picture waits for the display's refresh (the default: no tearing), or is shown as soon
     // as it's drawn (off: faster, where the GPU allows; it may tear).

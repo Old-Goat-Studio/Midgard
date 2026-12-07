@@ -20,11 +20,7 @@ QualitySettings quality_settings(Quality tier) {
 }
 
 Quality default_quality() {
-#ifdef __ANDROID__
-    return Quality::Phone;
-#else
     return Quality::Desktop;
-#endif
 }
 
 const char* quality_name(Quality tier) {

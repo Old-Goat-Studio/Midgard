@@ -59,7 +59,7 @@ calendar's start date. Phase 6's world list makes and chooses worlds.
 The runtime keeps a player's own settings in `profile.json`
 (`engine/scene/include/midgard/player_profile.h`), in `profiles/default/` in the user's data
 folder for the game (`%APPDATA%\Midgard\<game>` on Windows, `~/.local/share/Midgard/<game>`
-on Linux, the app's internal storage on Android), or in the folder given with
+on Linux), or in the folder given with
 `midgard_runtime --player-profile <dir>`. Play in the editor and tests use none unless that is
 given. For now it holds the camera's last view and zoom:
 

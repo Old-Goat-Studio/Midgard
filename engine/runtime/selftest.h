@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The runtime's self-test: quick checks that the engine works on this device (jobs, identical
 // data, world shapes, physics, rendering and its frame time, the game's package, Python), with the
-// results shown on screen by the debug overlay. midgard_runtime --selftest runs it; on Android the
-// self-test APK (an APK with a selftest.txt asset) does.
+// results shown on screen by the debug overlay. midgard_runtime --selftest runs it.
 #pragma once
 
 #include <filesystem>
@@ -26,7 +25,7 @@ struct Check {
 
 struct Options {
     std::optional<std::filesystem::path> package;  // the game's package, if there is one
-    // Where the game's Python lives (beside the executable, or unpacked on Android).
+    // Where the game's Python lives (beside the executable).
     std::function<std::filesystem::path()> python_home;
     // A missing Vulkan driver counts as a skip on PCs (CI machines have no GPU) but as a
     // failure on phones, which always have one.

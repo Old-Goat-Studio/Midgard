@@ -45,8 +45,7 @@
 //   midgard_runtime --selftest [--show]  checks this device can run games (jobs, identical data,
 //                                       rendering and its frame time, the package, Python);
 //                                       --show puts the results
-//                                       on screen. On Android, an APK with a selftest.txt asset
-//                                       starts this way (the self-test APK built in CI).
+//                                       on screen.
 //   any of these with --profile trace.json   timed zones, for ui.perfetto.dev or chrome://tracing
 //   --player-profile <dir>              keep the player's profile (its last camera view) in
 //                                       <dir>/profile.json. An exported game in a window keeps
@@ -69,8 +68,6 @@
 //
 // With --package, the runtime shows that package's entry scene. Without it, an exported game
 // runs the package in the data/ folder next to the executable, and a bare runtime shows a demo.
-// On Android the runtime is libmain.so inside the game's APK, and the package is in the APK's
-// assets/data/ (copied to internal storage on first start, since SQLite needs real files).
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>  // WinMain for the windowed Windows build
 #include <SDL3/SDL_vulkan.h>
@@ -106,10 +103,6 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <nlohmann/json.hpp>
-
-#ifdef __ANDROID__
-#include <miniz.h>  // unpacking the game's Python
-#endif
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
@@ -221,15 +214,8 @@ void send_log(const char* level, std::string text) {
     g_link->send({{"type", "log"}, {"level", level}, {"text", text}});
 }
 
-// Messages go to the editor when the game runs under it, otherwise to standard output; on
-// Android also to the system log (logcat).
+// Messages go to the editor when the game runs under it, otherwise to standard output.
 void say_level(const char* level, const char* fmt, va_list args) {
-#ifdef __ANDROID__
-    va_list copy;
-    va_copy(copy, args);
-    SDL_LogMessageV(SDL_LOG_CATEGORY_APPLICATION, SDL_LOG_PRIORITY_INFO, fmt, copy);
-    va_end(copy);
-#endif
     if (g_link && g_link->connected()) {
         char line[2048];
         std::vsnprintf(line, sizeof(line), fmt, args);
@@ -254,14 +240,9 @@ void warn(const char* fmt, ...) {
     va_end(args);
 }
 
-// Errors also appear on screen on Android, where there is no terminal to read them in.
 void fail(const std::string& message) {
     std::fprintf(stderr, "error: %s\n", message.c_str());
     if (g_link && g_link->connected()) send_log("error", message);
-#ifdef __ANDROID__
-    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", message.c_str());
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Midgard", message.c_str(), nullptr);
-#endif
 }
 
 bool parse_size(std::string_view text, uint32_t& w, uint32_t& h) {
@@ -469,10 +450,6 @@ public:
 private:
     std::unique_ptr<midgard::test_scenes::TestScene> scene_;
 };
-
-#if defined(__ANDROID__) && defined(MIDGARD_HAS_SCRIPTING)
-std::filesystem::path android_python_home();  // below, with the other Android file handling
-#endif
 
 class GameSource : public Source {
 public:
@@ -1149,13 +1126,9 @@ private:
         scripts_tried_ = true;
 #ifdef MIDGARD_HAS_SCRIPTING
         try {
-#ifdef __ANDROID__
-            const std::filesystem::path home = android_python_home();
-#else
             const char* base = SDL_GetBasePath();
             const std::filesystem::path home =
                 midgard::script::python_home_beside(base ? base : ".");
-#endif
             python_ = std::make_unique<midgard::script::Interpreter>(
                 home, std::vector<std::filesystem::path>{game_.package().root / "scripts"});
             scripts_ = std::make_unique<midgard::script::ScriptSystem>(game_, report_script);
@@ -1300,114 +1273,6 @@ std::optional<std::string> package_beside_executable() {
     if (std::filesystem::is_regular_file(data / "manifest.json")) return data.string();
     return std::nullopt;
 }
-
-#ifdef __ANDROID__
-bool write_file(const std::filesystem::path& path, const void* data, size_t size) {
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    out.write(static_cast<const char*>(data), std::streamsize(size));
-    return bool(out);
-}
-
-// Copies the APK's assets/data/ package to internal storage, unless this exact package is already
-// there. Returns the folder, or nothing if the APK holds no package.
-std::optional<std::string> package_from_assets() {
-    size_t size = 0;
-    void* manifest_text = SDL_LoadFile("data/manifest.json", &size);  // read from the APK assets
-    if (!manifest_text) return std::nullopt;
-    const std::string manifest(static_cast<const char*>(manifest_text), size);
-    SDL_free(manifest_text);
-
-    const char* storage = SDL_GetAndroidInternalStoragePath();
-    if (!storage) throw std::runtime_error(std::string("No internal storage: ") + SDL_GetError());
-    const std::filesystem::path dir = std::filesystem::path(storage) / "data";
-    {
-        std::ifstream in(dir / "manifest.json", std::ios::binary);
-        const std::string installed((std::istreambuf_iterator<char>(in)), {});
-        if (in && installed == manifest) return dir.string();
-    }
-    std::filesystem::remove_all(dir);
-    std::filesystem::create_directories(dir);
-    // The exporter lists the package's files in data/files.txt (scripts/, icon.png and the rest).
-    std::vector<std::string> files;
-    if (void* list = SDL_LoadFile("data/files.txt", &size)) {
-        std::string line;
-        for (const char c : std::string(static_cast<const char*>(list), size)) {
-            if (c != '\n') {
-                line += c;
-            } else if (!line.empty()) {
-                files.push_back(line);
-                line.clear();
-            }
-        }
-        if (!line.empty()) files.push_back(line);
-        SDL_free(list);
-    } else {  // an APK from before the list existed
-        const midgard::Manifest m = midgard::parse_manifest(manifest);
-        files = {m.database, "game.pak", m.game_name + ".config"};
-    }
-    for (const std::string& name : files) {
-        if (name == "manifest.json" || name == "files.txt") continue;
-        void* bytes = SDL_LoadFile(("data/" + name).c_str(), &size);
-        if (!bytes) continue;  // optional parts of a package
-        std::filesystem::create_directories((dir / name).parent_path());
-        const bool ok = write_file(dir / name, bytes, size);
-        SDL_free(bytes);
-        if (!ok) throw std::runtime_error("Could not write " + (dir / name).string());
-    }
-    // The manifest goes last: it marks a complete copy.
-    if (!write_file(dir / "manifest.json", manifest.data(), manifest.size()))
-        throw std::runtime_error("Could not write " + (dir / "manifest.json").string());
-    say("Unpacked the game data to %s\n", dir.string().c_str());
-    return dir.string();
-}
-
-#ifdef MIDGARD_HAS_SCRIPTING
-// The game's Python on Android: the APK's python.zip asset (the standard library and its
-// compiled modules) unpacked into the app's storage, again only after an update changes it.
-std::filesystem::path android_python_home() {
-    const char* storage = SDL_GetAndroidInternalStoragePath();
-    if (!storage) throw std::runtime_error(std::string("No internal storage: ") + SDL_GetError());
-    const std::filesystem::path home = std::filesystem::path(storage) / "python";
-    size_t size = 0;
-    void* archive = SDL_LoadFile("python.zip", &size);
-    if (!archive) throw std::runtime_error("python.zip is missing from the game's APK");
-    mz_zip_archive zip{};
-    if (!mz_zip_reader_init_mem(&zip, archive, size, 0)) {
-        SDL_free(archive);
-        throw std::runtime_error("python.zip in the game's APK is damaged");
-    }
-    std::string version;
-    size_t version_size = 0;
-    if (void* v = mz_zip_reader_extract_file_to_heap(&zip, "VERSION", &version_size, 0)) {
-        version.assign(static_cast<const char*>(v), version_size);
-        mz_free(v);
-    }
-    std::ifstream installed_file(home / "VERSION", std::ios::binary);
-    const std::string installed((std::istreambuf_iterator<char>(installed_file)), {});
-    if (version.empty() || installed != version) {
-        std::filesystem::remove_all(home);
-        for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&zip); ++i) {
-            char name[512];
-            mz_zip_reader_get_filename(&zip, i, name, sizeof(name));
-            if (mz_zip_reader_is_file_a_directory(&zip, i) || std::string(name) == "VERSION")
-                continue;
-            const std::filesystem::path target = home / name;
-            std::filesystem::create_directories(target.parent_path());
-            if (!mz_zip_reader_extract_to_file(&zip, i, target.string().c_str(), 0)) {
-                mz_zip_reader_end(&zip);
-                SDL_free(archive);
-                throw std::runtime_error("Could not unpack Python: " + target.string());
-            }
-        }
-        write_file(home / "VERSION", version.data(), version.size());  // last: a complete copy
-        say("Unpacked Python %s\n", version.c_str());
-    }
-    mz_zip_reader_end(&zip);
-    SDL_free(archive);
-    return home;
-}
-#endif
-#endif
 
 bool want_validation() {
     return std::getenv("MIDGARD_VULKAN_VALIDATION") != nullptr;
@@ -1970,12 +1835,8 @@ bool toggles_full_screen(const SDL_Event& e) {
 }
 
 void toggle_full_screen(SDL_Window* window) {
-#ifndef __ANDROID__
     const bool full = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
     SDL_SetWindowFullscreen(window, !full);
-#else
-    (void)window;
-#endif
 }
 
 std::optional<std::filesystem::path> player_profile_dir(const Options& opt, bool windowed,
@@ -2080,9 +1941,6 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
     }
     SDL_WindowFlags flags =
         SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-#ifdef __ANDROID__
-    flags |= SDL_WINDOW_FULLSCREEN;
-#else
     // Windowed or full screen: as the player last left it (kept in their profile), else the
     // game's own setting (the Project Page's Starts).
     if (opt.package_dir) {
@@ -2107,7 +1965,6 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
         }
         if (mode == "fullscreen") flags |= SDL_WINDOW_FULLSCREEN;
     }
-#endif
     SDL_Window* window = SDL_CreateWindow(title.c_str(), int(opt.width), int(opt.height), flags);
     if (!window) {
         fail(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
@@ -2204,9 +2061,6 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
         source.set_input_device(last_device);
         bool touch_menu_held = false;  // (the Menu button opens the pause menu as it goes down)
         std::string shown_crosshair, shown_pointer;  // (the game settings' pictures, as loaded)
-#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
-        touch_wanted = touch_wanted || !SDL_HasGamepad();
-#endif
         try {
             midgard::ui::Options uo;
             {  // (as the window is now: it may have gone full screen while the splash showed)
@@ -2276,7 +2130,7 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
         const auto start = std::chrono::steady_clock::now();
         auto last = start;
         bool running = true;
-        bool background = false;  // Android: the app is not visible and has no surface
+        bool background = false;  // the window is not visible and has no surface
         bool paused = false;      // the editor's Pause: drawn, but no gameplay
         bool show_stats = opt.debug_overlay && opt.fixed_overlay.empty();
         bool show_physics = opt.debug_physics;
@@ -2325,8 +2179,7 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
                     }
                 }
                 bool consumed = false;  // handled here; the game's actions don't see it
-                // The UI first: a menu takes everything, the HUD what is aimed at it. (Android's
-                // Back button is a menu's Escape.)
+                // The UI first: a menu takes everything, the HUD what is aimed at it.
                 // A settings screen's key button waits for a key: this one (Esc gives up).
                 const std::string waiting = source.rebinding_device();
                 if (toggles_full_screen(e) && waiting.empty()) {
@@ -2445,8 +2298,6 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
                         last = std::chrono::steady_clock::now();
                         break;
                     case SDL_EVENT_KEY_DOWN:
-                        // Android's Back button quits until in-game menus exist (Phase 6).
-                        if (e.key.scancode == SDL_SCANCODE_AC_BACK) running = false;
                         if (e.key.scancode == SDL_SCANCODE_ESCAPE && !link &&
                             !opt.fixed_overlay.empty())
                             running = false;  // closes the self-test's results
@@ -2736,7 +2587,7 @@ std::filesystem::path executable_dir() {
 }
 
 // The game's folder in the user's data folder (SDL_GetPrefPath): %APPDATA%\Midgard\<game> on
-// Windows, ~/.local/share/Midgard/<game> on Linux, the app's internal storage on Android.
+// Windows, ~/.local/share/Midgard/<game> on Linux.
 std::optional<std::filesystem::path> user_data_dir(const std::string& game);
 
 // Where the player's profile lives: --player-profile, or for an exported game in a window,
@@ -2903,15 +2754,8 @@ int run_selftest(Options& opt) {
     midgard::selftest::Options options;
     if (opt.package_dir) options.package = std::filesystem::path(*opt.package_dir);
     options.quality = opt.quality;
-#ifdef __ANDROID__
-    options.vulkan_required = true;
-#ifdef MIDGARD_HAS_SCRIPTING
-    options.python_home = [] { return android_python_home(); };
-#endif
-#else
 #ifdef MIDGARD_HAS_SCRIPTING
     options.python_home = [] { return midgard::script::python_home_beside(executable_dir()); };
-#endif
 #endif
     const auto checks = midgard::selftest::run(options);
     say("%s", midgard::selftest::report(checks).c_str());
@@ -2921,11 +2765,7 @@ int run_selftest(Options& opt) {
                 std::printf("::error title=Self-test %s::%s\n", c.name.c_str(), c.detail.c_str());
     const int result = midgard::selftest::passed(checks) ? 0 : 1;
     if (!opt.show) return result;
-#ifdef __ANDROID__
-    opt.fixed_overlay = midgard::selftest::overlay(checks, true);
-#else
     opt.fixed_overlay = midgard::selftest::overlay(checks, false);
-#endif
     // (the results over a spinning cube, which shows rendering keeps going)
     std::unique_ptr<Source> demo = std::make_unique<DemoSource>();
     const int shown = run_window(opt, demo, {});
@@ -3050,7 +2890,7 @@ int main(int argc, char** argv) {
             return usage();
         }
     }
-    // SDL starts first: on Android it also reads the package from the APK.
+    // SDL starts first.
     const bool windowed =
         !opt.screenshot && opt.simulate < 0 && !opt.headless && (!opt.selftest || opt.show);
     if (windowed && !SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
@@ -3060,15 +2900,6 @@ int main(int argc, char** argv) {
     int result = 0;
     if (opt.profile) midgard::profile::set_enabled(true);
     try {
-#ifdef __ANDROID__
-        // The self-test APK is a game APK with this marker among its assets.
-        size_t marker_size = 0;
-        if (void* marker = SDL_LoadFile("selftest.txt", &marker_size)) {
-            SDL_free(marker);
-            opt.selftest = opt.show = true;
-        }
-        if (!opt.package_dir) opt.package_dir = package_from_assets();
-#endif
         if (!opt.package_dir) opt.package_dir = package_beside_executable();
         if (opt.selftest) return finish(opt, windowed, run_selftest(opt));
         std::unique_ptr<Source> source;

@@ -58,8 +58,7 @@ target_link_libraries(midgard_core
 )
 
 # ---- shaders: GLSL compiled to SPIR-V at build time and embedded as C arrays ----------------
-# glslangValidator is a host tool (vcpkg "host" dependency), so this also works when
-# cross-compiling for Android.
+# glslangValidator is a host tool (vcpkg "host" dependency).
 file(GLOB GLSLANG_TOOL_DIRS LIST_DIRECTORIES true "${VCPKG_INSTALLED_DIR}/*/tools/glslang")
 find_program(GLSLANG_VALIDATOR glslangValidator HINTS ${GLSLANG_TOOL_DIRS} REQUIRED)
 set(SHADER_OUT "${CMAKE_CURRENT_BINARY_DIR}/generated/shaders")
@@ -182,29 +181,27 @@ target_include_directories(midgard_ui PUBLIC ui/include PRIVATE "${UI_GEN}" ${St
 target_link_libraries(midgard_ui PUBLIC midgard_core midgard_render RmlUi::RmlUi PRIVATE glm::glm midgard_options)
 
 # ---- shader: GLSL to SPIR-V inside Midgard (milestone 5.17), for the editor ------------------
-# Games carry compiled shaders, so only where the editor runs (not Android) is glslang linked.
-if(NOT ANDROID)
-    find_package(glslang CONFIG REQUIRED)
-    # Surface shaders are wrapped in Midgard's own surface code (frame, atmosphere, surface):
-    # built into the compiler as text, so the editor compiles them as the engine draws them.
-    set(SURFACE_TEMPLATE "${CMAKE_CURRENT_BINARY_DIR}/generated/shader/surface_template.h")
-    set(SURFACE_PARTS "${CMAKE_CURRENT_SOURCE_DIR}/render/shaders/frame.glsl"
-                      "${CMAKE_CURRENT_SOURCE_DIR}/render/shaders/atmosphere.glsl"
-                      "${CMAKE_CURRENT_SOURCE_DIR}/render/shaders/surface.glsl")
-    add_custom_command(
-        OUTPUT "${SURFACE_TEMPLATE}"
-        COMMAND "${CMAKE_COMMAND}" -DOUTPUT=${SURFACE_TEMPLATE} -DNAME=kSurfaceTemplate
-                "-DINPUTS=${SURFACE_PARTS}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_text.cmake"
-        DEPENDS ${SURFACE_PARTS} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_text.cmake"
-        COMMENT "Embedding the surface shader template"
-        VERBATIM)  # (the list of parts is one argument: unquoted, a Unix shell splits it at ';')
-    add_library(midgard_shader STATIC shader/src/shader_compiler.cpp "${SURFACE_TEMPLATE}")
-    target_include_directories(midgard_shader PUBLIC shader/include
-                               PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/shader")
-    target_link_libraries(midgard_shader
-        PRIVATE glslang::glslang glslang::SPIRV glslang::glslang-default-resource-limits
-                midgard_options)
-endif()
+# Games carry compiled shaders; glslang is linked for the editor's live shader compiling.
+find_package(glslang CONFIG REQUIRED)
+# Surface shaders are wrapped in Midgard's own surface code (frame, atmosphere, surface):
+# built into the compiler as text, so the editor compiles them as the engine draws them.
+set(SURFACE_TEMPLATE "${CMAKE_CURRENT_BINARY_DIR}/generated/shader/surface_template.h")
+set(SURFACE_PARTS "${CMAKE_CURRENT_SOURCE_DIR}/render/shaders/frame.glsl"
+                  "${CMAKE_CURRENT_SOURCE_DIR}/render/shaders/atmosphere.glsl"
+                  "${CMAKE_CURRENT_SOURCE_DIR}/render/shaders/surface.glsl")
+add_custom_command(
+    OUTPUT "${SURFACE_TEMPLATE}"
+    COMMAND "${CMAKE_COMMAND}" -DOUTPUT=${SURFACE_TEMPLATE} -DNAME=kSurfaceTemplate
+            "-DINPUTS=${SURFACE_PARTS}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_text.cmake"
+    DEPENDS ${SURFACE_PARTS} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_text.cmake"
+    COMMENT "Embedding the surface shader template"
+    VERBATIM)  # (the list of parts is one argument: unquoted, a Unix shell splits it at ';')
+add_library(midgard_shader STATIC shader/src/shader_compiler.cpp "${SURFACE_TEMPLATE}")
+target_include_directories(midgard_shader PUBLIC shader/include
+                           PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/shader")
+target_link_libraries(midgard_shader
+    PRIVATE glslang::glslang glslang::SPIRV glslang::glslang-default-resource-limits
+            midgard_options)
 
 # ---- input: the actions layer (platform independent) ----------------------------------------
 add_library(midgard_input STATIC input/src/input.cpp)
@@ -347,34 +344,12 @@ if(NOT CMAKE_CROSSCOMPILING AND (MIDGARD_BUILD_PYTHON OR MIDGARD_SCRIPTING))
         set(PYBIND11_FINDPYTHON ON)
         find_package(pybind11 CONFIG REQUIRED PATHS "${MIDGARD_PYBIND11_DIR}" NO_DEFAULT_PATH)
     endif()
-elseif(CMAKE_CROSSCOMPILING AND MIDGARD_SCRIPTING)
-    # Cross-compiling (Android): the host's Python only runs tools and has pybind11's headers.
-    # Searched in PATH order (the .venv first): the toolchain's search roots would otherwise find
-    # the system's Python rather than the one pybind11 was installed into.
-    find_program(Python_EXECUTABLE NAMES python3 python NAMES_PER_DIR
-                 PATHS "${PROJECT_SOURCE_DIR}/.venv/bin" "${PROJECT_SOURCE_DIR}/.venv/Scripts"
-                       ENV PATH
-                 NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
-    if(Python_EXECUTABLE)
-        execute_process(COMMAND "${Python_EXECUTABLE}" -m pybind11 --cmakedir
-                        OUTPUT_VARIABLE MIDGARD_PYBIND11_DIR
-                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-    endif()
-    if(MIDGARD_PYBIND11_DIR)
-        file(TO_CMAKE_PATH "${MIDGARD_PYBIND11_DIR}" MIDGARD_PYBIND11_DIR)
-        set(PYBIND11_NOPYTHON ON)  # headers only: the game's Python is set up below
-        find_package(pybind11 CONFIG REQUIRED PATHS "${MIDGARD_PYBIND11_DIR}" NO_DEFAULT_PATH
-                     NO_CMAKE_FIND_ROOT_PATH)
-    endif()
 endif()
 
 # ---- script: the game's embedded CPython ----------------------------------------------------
 if(MIDGARD_SCRIPTING)
     set(MIDGARD_PY_FOLDER "python")  # python-build-standalone's layout
-    if(ANDROID)
-        set(MIDGARD_PY_TARGET "android-arm64")
-        set(MIDGARD_PY_FOLDER "prefix")  # python.org's Android build
-    elseif(WIN32)
+    if(WIN32)
         set(MIDGARD_PY_TARGET "windows-x86_64")
     elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64|ARM64")
         set(MIDGARD_PY_TARGET "linux-arm64")
@@ -389,11 +364,6 @@ if(MIDGARD_SCRIPTING)
         if(WIN32)
             file(GLOB MIDGARD_PY_LIB "${MIDGARD_GAME_PYTHON}/libs/python3[0-9]*.lib")
             target_include_directories(midgard_python INTERFACE "${MIDGARD_GAME_PYTHON}/include")
-        elseif(ANDROID)
-            file(GLOB MIDGARD_PY_LIB "${MIDGARD_GAME_PYTHON}/lib/libpython3.*.so")
-            file(GLOB MIDGARD_PY_INCLUDE LIST_DIRECTORIES true
-                 "${MIDGARD_GAME_PYTHON}/include/python3.*")
-            target_include_directories(midgard_python INTERFACE ${MIDGARD_PY_INCLUDE})
         else()
             file(GLOB MIDGARD_PY_LIB "${MIDGARD_GAME_PYTHON}/lib/libpython3.*.so")
             file(GLOB MIDGARD_PY_INCLUDE LIST_DIRECTORIES true
@@ -421,15 +391,8 @@ endif()
 
 if(MIDGARD_BUILD_PROGRAMS)
     find_package(SDL3 CONFIG REQUIRED)
-    if(ANDROID)
-        # SDL's Java activity loads the game as libmain.so (SDL is linked in statically).
-        add_library(midgard_runtime SHARED runtime/main.cpp)
-        set_target_properties(midgard_runtime PROPERTIES OUTPUT_NAME main)
-        target_link_options(midgard_runtime PRIVATE $<$<CONFIG:Release>:-s>)
-    else()
-        add_executable(midgard_runtime runtime/main.cpp
-                       $<$<PLATFORM_ID:Windows>:runtime/runtime.rc>)
-    endif()
+    add_executable(midgard_runtime runtime/main.cpp
+                   $<$<PLATFORM_ID:Windows>:runtime/runtime.rc>)
     target_sources(midgard_runtime PRIVATE runtime/selftest.cpp runtime/test_scenes.cpp)
     target_link_libraries(midgard_runtime PRIVATE
         midgard_core midgard_render midgard_ui midgard_scene midgard_link midgard_audio SDL3::SDL3
@@ -437,9 +400,6 @@ if(MIDGARD_BUILD_PROGRAMS)
     target_include_directories(midgard_runtime PRIVATE ${Stb_INCLUDE_DIR})  # the window icon
     target_include_directories(midgard_runtime PRIVATE "${SHADER_OUT}")  # (test shaders)
     add_dependencies(midgard_runtime midgard_shaders)
-    if(ANDROID)
-        target_link_libraries(midgard_runtime PRIVATE miniz::miniz)  # unpacking Python
-    endif()
     if(WIN32)
         # A windowed program (no console behind the game). It attaches to the terminal it was
         # started from, so --version still prints there.
@@ -449,9 +409,8 @@ if(MIDGARD_BUILD_PROGRAMS)
         target_link_libraries(midgard_runtime PRIVATE midgard_script)
         target_compile_definitions(midgard_runtime PRIVATE MIDGARD_HAS_SCRIPTING=1)
         # The game's Python goes beside the runtime: python314.dll next to it on Windows (where
-        # it can't be delay-loaded), python/lib/libpython3.14.so through the rpath on Linux, and
-        # on Android libpython3.14.so beside libmain.so (in the APK) plus a python.zip asset.
-        if(NOT WIN32 AND NOT ANDROID)
+        # it can't be delay-loaded), python/lib/libpython3.14.so through the rpath on Linux.
+        if(NOT WIN32)
             set_target_properties(midgard_runtime PROPERTIES
                 BUILD_RPATH "\$ORIGIN/python/lib" INSTALL_RPATH "\$ORIGIN/python/lib")
         endif()
@@ -462,11 +421,9 @@ if(MIDGARD_BUILD_PROGRAMS)
             VERBATIM)
     endif()
 
-    # The dedicated server is headless: no renderer, no SDL. Android never hosts.
-    if(NOT ANDROID)
-        add_executable(midgard_server server/main.cpp)
-        target_link_libraries(midgard_server PRIVATE midgard_core midgard_options)
-    endif()
+    # The dedicated server is headless: no renderer, no SDL.
+    add_executable(midgard_server server/main.cpp)
+    target_link_libraries(midgard_server PRIVATE midgard_core midgard_options)
 endif()
 
 # ---- _midgard: the engine as a Python module for the editor (roadmap §2, channel 3) ---------
@@ -556,12 +513,10 @@ if(MIDGARD_BUILD_TESTS)
         add_test(NAME midgard_tests COMMAND midgard_tests)
     endif()
     # midgard_bench: timings checked against schema/budgets.json (tools/budgets.py).
-    if(NOT ANDROID)
-        add_executable(midgard_bench bench/main.cpp)
-        target_link_libraries(midgard_bench PRIVATE midgard_core midgard_render midgard_physics
-                              midgard_scene midgard_audio midgard_options
-                              nlohmann_json::nlohmann_json)
-    endif()
+    add_executable(midgard_bench bench/main.cpp)
+    target_link_libraries(midgard_bench PRIVATE midgard_core midgard_render midgard_physics
+                          midgard_scene midgard_audio midgard_options
+                          nlohmann_json::nlohmann_json)
     if(TARGET _midgard)
         add_test(NAME python_module
                  COMMAND "${Python_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_bindings.py"

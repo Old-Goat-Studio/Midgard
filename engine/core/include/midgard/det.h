@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Deterministic maths: functions that give bit-identical results on every target (x86_64,
-// arm64, Android), so a world generated from a seed is the same everywhere (roadmap §7,
+// arm64), so a world generated from a seed is the same everywhere (roadmap §7,
 // "Procedural generation").
 //
 // How: integers wherever possible (hashing, random streams, fixed-point noise), and otherwise

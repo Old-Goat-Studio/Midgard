@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Vulkan 1.1 renderer with classic render passes (Android 10 devices support 1.1).
+// Vulkan 1.1 renderer with classic render passes (its minimum).
 //
 // A frame: the shadow pass draws the sun's cascaded shadow maps (one layer each), the scene pass
 // draws the opaque objects and then the sky (where none was drawn) into a floating-point HDR
@@ -899,7 +899,7 @@ struct Renderer::Impl {
         create_target();
     }
 
-    // The window system replaced the window's surface (Android, after returning from the
+    // The window system replaced the window's surface (after returning from the
     // background).
     void recreate_surface() {
         vkDeviceWaitIdle(device);

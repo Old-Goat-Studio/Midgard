@@ -102,7 +102,7 @@ struct Problem {
     std::string message;  // in words
 };
 
-// The smallest a control may be for a finger, in dp (Android's guideline is 48; 44 is Apple's).
+// The smallest a control may be for a finger, in dp (44 is a common guideline).
 inline constexpr float kMinTouchTarget = 44.0f;
 
 class Ui {

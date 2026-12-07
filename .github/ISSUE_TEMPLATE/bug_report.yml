@@ -22,7 +22,7 @@ body:
     id: platform
     attributes:
       label: Platform
-      options: [Windows x86_64, Linux x86_64, Linux arm64, Android]
+      options: [Windows x86_64, Linux x86_64, Linux arm64]
     validations:
       required: true
   - type: textarea

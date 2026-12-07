@@ -36,7 +36,7 @@
       "additionalProperties": false,
       "required": ["os", "arch", "role"],
       "properties": {
-        "os": { "enum": ["windows", "linux", "android"] },
+        "os": { "enum": ["windows", "linux"] },
         "arch": { "enum": ["x86_64", "arm64"] },
         "role": { "enum": ["game", "server"], "description": "server = dedicated-server cook (no textures, audio or UI)" }
       }

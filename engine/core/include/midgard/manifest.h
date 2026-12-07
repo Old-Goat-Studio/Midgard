@@ -29,7 +29,7 @@ struct Manifest {
     std::string game_version;
     std::string editor_build;
     int engine_abi = 0;
-    std::string os;    // windows | linux | android
+    std::string os;    // windows | linux
     std::string arch;  // x86_64 | arm64
     std::string role;  // game | server
     std::string world_mode;

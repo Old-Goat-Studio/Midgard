@@ -33,9 +33,5 @@ TEST_CASE("the phone tier spends less than the desktop tier") {
 TEST_CASE("quality tiers by name") {
     for (Quality q : {Quality::Desktop, Quality::Phone}) CHECK(parse_quality(quality_name(q)) == q);
     CHECK_FALSE(parse_quality("ultra").has_value());
-#ifdef __ANDROID__
-    CHECK(default_quality() == Quality::Phone);
-#else
     CHECK(default_quality() == Quality::Desktop);
-#endif
 }

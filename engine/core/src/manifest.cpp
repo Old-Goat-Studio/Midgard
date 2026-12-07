@@ -83,7 +83,7 @@ Manifest parse_manifest(std::string_view json_text) {
 
     const json& target = object(doc, "target", root);
     m.os = text(target, "os", "manifest/target");
-    one_of(m.os, {"windows", "linux", "android"}, "manifest/target/os");
+    one_of(m.os, {"windows", "linux"}, "manifest/target/os");
     m.arch = text(target, "arch", "manifest/target");
     one_of(m.arch, {"x86_64", "arm64"}, "manifest/target/arch");
     m.role = text(target, "role", "manifest/target");

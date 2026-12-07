@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Game scripts: the CPython that every game embeds (roadmap §1 "Python in games"). The
 // interpreter is the one tools/setup_python.py puts beside the runtime (python314.dll and the
-// python/ folder; on Android, libpython3.14.so and a python.zip asset unpacked on first start),
+// python/ folder),
 // so a game never depends on a Python the player may or may not have installed.
 #pragma once
 

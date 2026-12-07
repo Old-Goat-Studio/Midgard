@@ -26,7 +26,7 @@ struct QualitySettings {
 };
 
 QualitySettings quality_settings(Quality tier);
-Quality default_quality();               // Phone on Android, Desktop elsewhere
+Quality default_quality();               // Desktop (Phone is for choosing)
 const char* quality_name(Quality tier);  // "desktop" or "phone"
 std::optional<Quality> parse_quality(const std::string& name);
 

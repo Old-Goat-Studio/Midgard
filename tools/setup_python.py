@@ -7,10 +7,9 @@
 Games run their scripts on a CPython of their own, separate from the editor's Python, so every
 exported game carries the same interpreter whatever the player has installed. Every platform uses
 the same version, pinned here with each download's SHA-256: python-build-standalone's relocatable
-builds for Windows and Linux, and python.org's official Android build (Android is an official
-platform from Python 3.14).
+builds for Windows and Linux.
 
-A runtime folder (the one holding midgard_runtime, or libmain.so on Android) gets the interpreter
+A runtime folder (the one holding midgard_runtime) gets the interpreter
 library, the compiled standard-library modules and the pure-Python standard library zipped into
 one file, without tests, tkinter, IDLE, pip and the like:
 
@@ -18,13 +17,9 @@ one file, without tests, tkinter, IDLE, pip and the like:
              python/python314.zip, python/DLLs/*.pyd            them, and Windows looks there)
     Linux:   python/lib/libpython3.14.so.1.0                    (found through the runtime's rpath)
              python/python314.zip, python/lib/python3.14/lib-dynload/*.so
-    Android: libpython3.14.so                                   (goes beside libmain.so in the APK)
-             python.zip: python314.zip and lib/python3.14/lib-dynload/*.so (an APK asset that the
-             runtime unpacks into the app's storage on first start)
 """
 import argparse
 import hashlib
-import io
 import os
 import platform
 import shutil
@@ -52,9 +47,6 @@ BUILDS = {
                      "b373a4a4e4e70fc05f368c9b53d7738bf37637682b650d96c742805d2da26c32"),
     "linux-arm64": (_PBS.format(triple="aarch64-unknown-linux-gnu"),
                     "4395ae16388f9d3409cba7e20161753ed3359b13d959345415029f874f675162"),
-    "android-arm64": (f"https://www.python.org/ftp/python/{VERSION}/"
-                      f"python-{VERSION}-aarch64-linux-android.tar.gz",
-                      "11324313957da3736f44e90257304d288864321a4dd376ed0cc35a54eacf9a33"),
 }
 
 # Not shipped in games: tests, GUI toolkits, packaging and development tools.
@@ -70,8 +62,6 @@ SKIP_MODULES = {"_tkinter", "_ssl", "_hashlib", "_sqlite3", "winsound", "_wmi", 
 SKIP_PREFIXES = ("_test", "_ctypes_test", "_xxtestfuzz", "tcl", "tk", "_tk", "libssl",
                  "libcrypto", "sqlite3")
 WINDOWS_DLLS = (f"python{SHORT}.dll", "python3.dll", "vcruntime140.dll", "vcruntime140_1.dll")
-ANDROID_LIBRARY = f"libpython{MINOR}.so"
-ANDROID_ASSET = "python.zip"
 
 
 def _wanted(name: str) -> bool:
@@ -91,16 +81,16 @@ def host_target() -> str:
 
 def runtime_files(runtime_dir: Path) -> list[str]:
     """What make_runtime added to a runtime folder, relative to it (for templates)."""
-    names = [n for n in (*WINDOWS_DLLS, ANDROID_LIBRARY, ANDROID_ASSET)
+    names = [n for n in WINDOWS_DLLS
              if (runtime_dir / n).is_file()]
     return names + (["python"] if (runtime_dir / "python").is_dir() else [])
 
 
 def install_dir(target: str) -> Path:
     """Where a fetched CPython lives: .tools/python/<version>+<release>-<target>/, holding
-    python/ (python-build-standalone) or prefix/ (python.org's Android build)."""
+    python/ (python-build-standalone)."""
     folder = TOOLS / f"{VERSION}+{RELEASE}-{target}"
-    return folder / ("prefix" if target.startswith("android") else "python")
+    return folder / "python"
 
 
 def fetch(target: str) -> Path:
@@ -122,11 +112,7 @@ def fetch(target: str) -> Path:
     shutil.rmtree(dest.parent, ignore_errors=True)
     dest.parent.mkdir(parents=True)
     with tarfile.open(archive) as tar:
-        if target.startswith("android"):  # only the prefix: not the test app or its tools
-            members = [m for m in tar.getmembers() if m.name.startswith("./prefix/")]
-            tar.extractall(dest.parent, members=members, filter="data")
-        else:
-            tar.extractall(dest.parent, filter="data")
+        tar.extractall(dest.parent, filter="data")
     (dest.parent / "ok").write_text(f"{VERSION}+{RELEASE} {url}\n", "utf-8")
     return dest
 
@@ -141,9 +127,7 @@ def _zip_stdlib(lib: Path, out, compression: int = zipfile.ZIP_DEFLATED) -> None
 
 def make_runtime(source: Path, runtime_dir: Path, target: str | None = None) -> Path:
     """Adds the game's Python to a runtime folder (see the module docstring). Returns what was
-    written: the python/ folder, or on Android the python.zip asset."""
-    if (target or "").startswith("android"):
-        return _make_android(source, runtime_dir)
+    written: the python/ folder."""
     out = runtime_dir / "python"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
@@ -172,27 +156,6 @@ def make_runtime(source: Path, runtime_dir: Path, target: str | None = None) -> 
         _zip_stdlib(lib / f"python{MINOR}", out / f"python{SHORT}.zip")
     (out / "LICENSE-python.txt").write_text(_licence(source), "utf-8")
     return out
-
-
-def _make_android(prefix: Path, runtime_dir: Path) -> Path:
-    """libpython beside libmain.so, and python.zip for the APK's assets."""
-    lib = prefix / "lib"
-    runtime_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(lib / ANDROID_LIBRARY, runtime_dir / ANDROID_LIBRARY)
-    # Android has zlib as a module of its own, which can't load until something is imported:
-    # the standard library zip is therefore stored, not deflated (the APK compresses it).
-    stdlib = io.BytesIO()
-    _zip_stdlib(lib / f"python{MINOR}", stdlib, zipfile.ZIP_STORED)
-    asset = runtime_dir / ANDROID_ASSET
-    with zipfile.ZipFile(asset, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("VERSION", f"{VERSION}+{hashlib.sha256(stdlib.getvalue()).hexdigest()[:12]}\n")
-        z.writestr(f"python{SHORT}.zip", stdlib.getvalue())
-        dynload = lib / f"python{MINOR}" / "lib-dynload"
-        for path in sorted(dynload.iterdir()):
-            if path.suffix == ".so" and _wanted(path.name):
-                z.write(path, f"lib/python{MINOR}/lib-dynload/{path.name}")
-        z.writestr("LICENSE-python.txt", _licence(prefix))
-    return asset
 
 
 def elf_soname(path: Path) -> str | None:
