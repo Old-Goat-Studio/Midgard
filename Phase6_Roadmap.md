@@ -205,7 +205,7 @@ the world. Every write is whole-then-rename, as `world.json` is now, so a crash 
    signals. A load reloads the world (as switching worlds does now).
 3. ✅ (built 2026-12-07) **Thumbnails:** the last frame of the world (taken before a menu opens over it), scaled
    to 320 x 180 and saved as `thumb.png`; none when the game runs without a window.
-4. **The Save editor** (a Saves section on the Project Page, like Difficulty): which autosave
+4. ✅ (built 2026-12-07) **The Save editor** (a Saves section on the Project Page, like Difficulty): which autosave
    triggers are on, the timer, how many autosaves to keep, quicksave on or off, how many
    manual slots, thumbnails on or off. Kept in the game settings, one undo step each; the cook
    says what doesn't make sense (a timer under a minute, no slot of any kind).

@@ -35,6 +35,7 @@ from ..project import (
 from ..undo import SetConfigCommand, SetStringCommand
 from .difficulty_editor import DifficultyEditor, NewWorldOptions
 from .fresh_combo import FreshComboBox, decorate_fonts, decorate_pictures
+from .saves_editor import SavesOptions
 
 PREVIEW = {"logo": 160, "icon": 96}
 
@@ -231,6 +232,10 @@ class ProjectPage(QScrollArea):
         layout.addWidget(self.new_world)
         layout.addWidget(QLabel("<h3>Difficulty</h3>"))
         layout.addWidget(self.difficulty)
+        # Saves (6.3): when the game saves by itself, and how many saves it keeps.
+        self.saves = SavesOptions()
+        layout.addWidget(QLabel("<h3>Saves</h3>"))
+        layout.addWidget(self.saves)
         layout.addStretch()
 
         self.title.editingFinished.connect(lambda: self._text_edited(
@@ -255,6 +260,7 @@ class ProjectPage(QScrollArea):
         self.project = project
         self.new_world.set_project(project)
         self.difficulty.set_project(project)
+        self.saves.set_project(project)
         if project is not None:
             project.config_changed.connect(self.refresh)
             project.string_changed.connect(self.refresh)
@@ -347,6 +353,7 @@ class ProjectPage(QScrollArea):
             settings.get("window", "windowed"))))
         self.new_world.refresh()
         self.difficulty.refresh()
+        self.saves.refresh()
 
     def _set_font(self, key: str, font: str) -> None:
         """One of the default fonts: one undo step ("": Midgard's own)."""
