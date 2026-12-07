@@ -1418,13 +1418,13 @@ and border, unless you give it a Fill or Border of its own.
 
 **An interface design.** A look made in ImageTransmorgrifier's Menu Designer can dress every
 screen at once. **Assets ▸ Import Interface Design...** brings a design (a `.itdesign` folder) into
-the project; set the project's `ui_design` setting to its id and the cook bakes its pictures into
+the project; choose it as the **Interface design** on the Project Page (the `ui_design` setting) and the cook bakes its pictures into
 the game, at the UI scales in `ui_design_scales` (1 and 2 unless you say otherwise), with the
 artist's notice added to the credits. Then buttons, panels, text boxes, lists, check boxes and
 option buttons are drawn from the design's pictures, each in the design's own colours for
 hovered, pressed, ticked, focused and disabled. Each element uses the design's default of its
 kind; an element's `look` setting picks another element of the design (a panel can be given a
-canvas, a text box a text area), or `"none"` for Midgard's own look. An element given pictures of
+canvas, a text box a text area), or `"none"` for Midgard's own look: in the Menu editor, the element's **Look** list. The canvas shows the design (the first time it is made takes a few seconds), and a game playing under the editor follows a change at once. An element given pictures of
 its own keeps them. Text, pictures and sliders keep Midgard's look (a slider's picture shows its
 value, so it waits for the designer to give it in layers). The Menu editor's list of problems
 says when an element asks for a `look` the design doesn't have.

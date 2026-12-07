@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from midgard_editor import live_link
+from midgard_editor import contract, live_link
 from midgard_editor.about import runtime_candidates
 from midgard_editor.cook import cook
 from midgard_editor.live_link import FrameReader, LinkError, PlaySession, State, encode
@@ -301,3 +301,20 @@ void surface(SurfaceInput i, inout Surface s) {
     qtbot.waitUntil(lambda: count("applied asset.changed shd:glow") == 2, timeout=10000)
     assert not [m for m in received if m.get("level") in ("warn", "error")], received
 
+
+
+def test_screens_put_carries_the_interface_design_and_its_pictures(project, session):
+    sent: list[dict] = []
+    session.socket = object()  # (a game is connected)
+    session.send = sent.append
+    session.design_source = lambda: ('{"format": 1}', {"design:x/a.png": "C:/cache/a.png"})
+    session._screens_changed("")
+    assert sent[0]["type"] == "screens.put" and sent[0]["design"] == '{"format": 1}'
+    assert sent[0]["images"]["design:x/a.png"] == "C:/cache/a.png"
+    assert contract.live_link_errors(sent[0]) == []
+    session.design_changed()  # (baked again: the screens go again)
+    assert len(sent) == 2
+    session.design_source = None  # (no window to say: the game keeps its own)
+    session._screens_changed("")
+    assert "design" not in sent[2]
+    session.socket = None

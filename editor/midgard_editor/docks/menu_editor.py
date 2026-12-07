@@ -14,10 +14,11 @@ step) and reaches a game playing under the editor at once; Show in Game shows th
 """
 import copy
 import json
+import threading
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPen
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -43,7 +44,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import engine, menus
+from .. import engine, menus, ui_baker, ui_designs
 from ..project import Project
 from .fresh_combo import FreshComboBox, decorate_fonts, decorate_pictures
 
@@ -61,6 +62,31 @@ def screen_preview():
             raise ImportError("the engine isn't here to draw it")
         _preview = module.ScreenPreview()
     return _preview
+
+
+class _DesignBake(QObject):
+    """Bakes the project's interface design off the main thread: the first time takes seconds,
+    after that it is cached. `done(job, bake.json, {content id: file}, warnings)`."""
+    done = Signal(int, str, object, list)
+
+    def __init__(self, parent: QObject | None = None):
+        super().__init__(parent)
+        self.job = 0
+
+    def start(self, project: Project) -> int:
+        self.job += 1
+        job = self.job
+
+        def work() -> None:
+            warnings: list[str] = []
+            try:
+                text, files = ui_baker.preview_files(project, warnings)
+            except Exception as e:  # noqa: BLE001 (a design's script can fail any way)
+                text, files = "", {}
+                warnings.append(f"Interface design: {e}")
+            self.done.emit(job, text, files, warnings)
+        threading.Thread(target=work, daemon=True).start()
+        return job
 
 
 def _spin(low: float, high: float, decimals: int = 0, suffix: str = "") -> QDoubleSpinBox:
@@ -222,6 +248,15 @@ class MenuEditor(QWidget):
         self.show_in_game: Callable[[str], None] | None = None  # set while a game plays
         self._dragging: tuple[str | None, dict | None] = (None, None)
         self._gui_images: dict[str, str] = {}
+        # The project's interface design, baked for the canvas (and the live link): its bake.json,
+        # its pictures by content id, what the bake said, and whether it is still being made.
+        self._bake = _DesignBake(self)
+        self._bake.done.connect(self._design_baked)
+        self._design_text = ""
+        self._design_files: dict[str, str] = {}
+        self._design_notes: list[str] = []
+        self._design_baking = False
+        self.design_changed: Callable[[], None] | None = None  # set by the window: the live link
 
         # ---- left: screens and elements ----
         self.screen_list = QListWidget()
@@ -465,6 +500,11 @@ class MenuEditor(QWidget):
             box.activated.connect(lambda _i, s=slot: self._set_picture(s))
             self.pictures[slot] = box
         self.image = self.pictures["image"]
+        self.look = QComboBox()
+        self.look.setToolTip("Which of the project's interface design this is drawn as: the "
+                             "design's usual one for its kind, another of its elements, or "
+                             "Midgard's own look (the Project Page chooses the design)")
+        self.look.activated.connect(lambda _i: self._set("look", self.look.currentData() or None))
         self.enabled = QCheckBox("Can be used")
         self.enabled.setToolTip("Untick for a control the player can't use until a script "
                                 "enables it (midgard.ui.set_enabled): it shows its disabled "
@@ -501,7 +541,7 @@ class MenuEditor(QWidget):
                 ("Background", self.background, "background"),
                 ("Background picture", self.pictures["screen_image"], "screen_image"),
                 ("Name", self.element_id, "id"), ("Kind", self.kind_label, "kind"),
-                ("Image", self.image, "image"),
+                ("Look", self.look, "look"), ("Image", self.image, "image"),
                 ("Hover picture", self.pictures["hover"], "hover"),
                 ("Pressed picture", self.pictures["pressed"], "pressed"),
                 ("Disabled picture", self.pictures["disabled"], "disabled"),
@@ -532,11 +572,70 @@ class MenuEditor(QWidget):
     def set_project(self, project: Project | None) -> None:
         if self.project is not None:
             self.project.screens_changed.disconnect(self._changed)
+            self.project.designs_changed.disconnect(self._design_asked)
+            self.project.config_changed.disconnect(self._config_changed)
         self.project = project
         if project is not None:
             project.screens_changed.connect(self._changed)
+            project.designs_changed.connect(self._design_asked)
+            project.config_changed.connect(self._config_changed)
         self.setEnabled(project is not None and menus.has_table(project))
+        self._design_asked()
         self.refresh()
+
+    # ---- the interface design ------------------------------------------------------------------
+    def _config_changed(self, key: str) -> None:
+        if key in (ui_baker.CONFIG_KEY, ui_baker.CONFIG_SCALES):
+            self._design_asked()
+
+    def _design_asked(self, *_args) -> None:
+        """The design, its choice or its scales changed: bake it again (cached, so quick when
+        nothing really did) and draw the canvas again when it's done."""
+        self._design_notes = []
+        if self.project is None or not ui_baker.configured_design(self.project):
+            self._bake.job += 1  # (any bake still going is for nothing now)
+            self._design_text, self._design_files, self._design_baking = "", {}, False
+            self._design_changed()
+            return
+        self._design_baking = True
+        self._bake.start(self.project)
+        self._show()  # (the form's Look too)
+
+    def _design_baked(self, job: int, text: str, files: dict, warnings: list) -> None:
+        if job != self._bake.job:
+            return  # (an older bake: the design has changed since)
+        self._design_text, self._design_files = text, files
+        self._design_notes, self._design_baking = list(warnings), False
+        self._design_changed()
+
+    def _design_changed(self) -> None:
+        self._show()
+        if self.design_changed is not None:
+            self.design_changed()
+
+    def design_message(self) -> tuple[str, dict[str, str]]:
+        """What the live link tells a running game about the design: (bake.json, pictures)."""
+        return self._design_text, dict(self._design_files)
+
+    def _fill_look(self, kind: str, chosen: str) -> None:
+        """The design's elements this kind of element can be drawn as."""
+        self.look.clear()
+        self.look.addItem("The design's usual", "")
+        self.look.addItem("Midgard's own look", "none")
+        info = None
+        design_id = ui_baker.configured_design(self.project)
+        if design_id:
+            try:
+                info = ui_designs.design_info(self.project, design_id)
+            except ui_designs.DesignError:
+                info = None
+        if info is not None:
+            for element_id, el in sorted(info.elements.items()):
+                if el.get("type") in menus.DESIGN_TYPES.get(kind, ()):
+                    self.look.addItem(f"{el.get('name', element_id)} ({el['type']})", element_id)
+        if chosen and self.look.findData(chosen) < 0:
+            self.look.addItem(f"(missing) {chosen}", chosen)
+        self.look.setCurrentIndex(max(0, self.look.findData(chosen)))
 
     def _changed(self, *_args) -> None:
         if self._drag_start is None:
@@ -648,6 +747,8 @@ class MenuEditor(QWidget):
             screen_role = s["screen"].get("role", "") if s is not None else ""
             slots = [slot for slot, _label in menus.PICTURES.get(kind, [("image", "Image")])]
             element_rows = {"id", "kind", "parent", "anchor", "x", "y", "w", "h", *slots}
+            if kind in menus.DESIGN_TYPES and ui_baker.configured_design(self.project):
+                element_rows |= {"look"}
             if kind in ("button", "slider", "check", "option"):
                 element_rows |= {"enabled"}
             if kind in ("button", "slider", "field", "list", "check") or (
@@ -723,6 +824,8 @@ class MenuEditor(QWidget):
                     self.form.labelForField(self.pictures[slot]).setText(labels[slot])
                     self._fill_picture(slot, e.get("image", "") if slot == "image"
                                        else e.get("images", {}).get(slot, ""))
+                if "look" in shown:
+                    self._fill_look(kind, e.get("look", ""))
                 self.enabled.setChecked(e.get("enabled", True) is not False)
                 self.binds.clear()
                 self.binds.addItem("None", "")
@@ -809,9 +912,11 @@ class MenuEditor(QWidget):
         w, h, scale, safe = self.preview_size()
         try:
             images = menus.image_files(self.project, [{"screen": screen}])
+            images.update(self._design_files)
             fonts = menus.font_folders(self.project, [{"screen": screen}])
-            pixels, boxes, checks = screen_preview().render(json.dumps(screen), w, h, scale,
-                                                         list(safe), scale > 1.0, images, fonts)
+            pixels, boxes, checks = screen_preview().render(
+                json.dumps(screen), w, h, scale, list(safe), scale > 1.0, images, fonts,
+                self._design_text)
             self.canvas.image = QImage(pixels, w, h, QImage.Format.Format_RGBA8888).copy()
             self.canvas.boxes = {k: tuple(v) for k, v in boxes.items()}
             self.canvas.order = [e.get("id") for e in screen.get("elements", [])]
@@ -820,6 +925,11 @@ class MenuEditor(QWidget):
         except (ValueError, RuntimeError, ImportError) as e:
             self.canvas.image = None
             self.canvas.message = f"The screen can't be drawn: {e}"
+        if self._design_baking:
+            found.append("The interface design is being made; the screen shows it shortly.")
+        found += self._design_notes
+        if s is not None and screen is s["screen"]:
+            found += menus.look_problems(self.project, s)
         self.problems.setText("\n".join(found))
         self.canvas.update()
 

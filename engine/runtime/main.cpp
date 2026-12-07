@@ -1031,6 +1031,8 @@ public:
                 for (const auto& [font, folder] :
                      message.value("fonts", nlohmann::json::object()).items())
                     if (folder.is_string()) ui_font_folders_[font] = folder.get<std::string>();
+                if (message.contains("design") && message["design"].is_string())
+                    game_.set_design_data(message["design"].get<std::string>());
                 game_.set_screen_data(message.at("screens"));
             } catch (const std::exception& ex) {
                 warn("live link: %s\n", ex.what());

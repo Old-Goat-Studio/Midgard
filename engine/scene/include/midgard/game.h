@@ -298,6 +298,9 @@ public:
     // ({id, name, screen} rows, in order). Shown screens stay shown (and go if deleted).
     // Throws SceneError for one that can't be read.
     void set_screen_data(const nlohmann::json& rows);
+    // The interface design the screens are drawn from (the live link's screens.put "design": its
+    // baked bake.json; "" for none). Throws SceneError for one that can't be read.
+    void set_design_data(const std::string& json);
     // The player clicked a button on a shown screen: it does what it says (closes its screen,
     // opens another), and scripts hear it (midgard.ui.on_click). True if the button quits the
     // game.

@@ -25,6 +25,7 @@ import json
 import logging
 import sqlite3
 import struct
+from collections.abc import Callable
 from enum import Enum
 from pathlib import Path
 
@@ -117,6 +118,9 @@ class PlaySession(QObject):
         self.reader = FrameReader()
         self.process: QProcess | None = None
         self.package: Path | None = None
+        # The interface design the Menu editor has baked: () -> (bake.json, {content id: file}).
+        # Set by the window; without it the game keeps the design it was cooked with.
+        self.design_source: Callable[[], tuple[str, dict[str, str]]] | None = None
         self._known: set[str] = set()   # entity ids the running game has
         self._cooked_assets: set[str] = set()  # content ids in the package's game.pak
         self._game_objects: dict[str, str] = {}  # object id -> the parts JSON the game has
@@ -444,9 +448,19 @@ class PlaySession(QObject):
         if self.socket is None:
             return
         screens = menus.live_message(self.project)
-        self.send({"type": "screens.put", "screens": screens,
+        message = {"type": "screens.put", "screens": screens,
                    "images": menus.image_files(self.project, screens),
-                   "fonts": menus.font_folders(self.project, screens)})
+                   "fonts": menus.font_folders(self.project, screens)}
+        if self.design_source is not None:  # (the design, with its pictures as files)
+            design, pictures = self.design_source()
+            message["design"] = design
+            message["images"].update(pictures)
+        self.send(message)
+
+    def design_changed(self) -> None:
+        """The interface design was baked again (or the project chose another): the running game's
+        screens are drawn from it at once."""
+        self._screens_changed("")
 
     def _game_settings_changed(self) -> None:
         """The Project Page's crosshair, pointer and menu music: the running game follows."""

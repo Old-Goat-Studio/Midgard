@@ -60,6 +60,7 @@ STRETCH_SIZE = (256, 128)
 # Elements whose picture shows a value, and so can't be baked as one picture yet.
 NEEDS_LAYERS = ("slider", "progress")
 CACHE_KIND = "designs"
+PREVIEW_CACHE = "designs-preview"   # (the Menu editor's copy of the pictures, as files)
 
 Progress = Callable[[int, int, str], None]   # (done, total, what); may raise to stop
 
@@ -281,6 +282,35 @@ def pak_files(project, warnings: list[str],
     files[f"{CONTENT_PREFIX}{info.id}/{BAKE_FILE}"] = (f"{PAK_FOLDER}/{info.id}/{BAKE_FILE}",
                                                        sidecar)
     return files
+
+
+def preview_files(project, warnings: list[str],
+                  progress: Progress | None = None) -> tuple[str, dict[str, str]]:
+    """The design as the Menu editor's canvas (and the live link) shows it: (its bake.json text,
+    {content id: picture file}), the pictures written under the project's cache; ("", {}) when
+    the project uses no design. The bake is cached, so a design that hasn't changed is quick."""
+    files = pak_files(project, warnings, progress)
+    if not files:
+        return "", {}
+    root = content_cache.cache_dir(project.root, PREVIEW_CACHE)
+    text = ""
+    pictures: dict[str, str] = {}
+    for content, (path, data) in files.items():
+        if path.endswith("/" + BAKE_FILE):
+            text = data.decode("utf-8")
+            continue
+        target = root / path[len(PAK_FOLDER) + 1:]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.is_file() or target.stat().st_size != len(data) or \
+                target.read_bytes() != data:
+            target.write_bytes(data)
+        pictures[content] = str(target)
+    return text, pictures
+
+
+def design_choices(project) -> list[tuple[str, str]]:
+    """[(id, name)] of the designs imported into the project, by name."""
+    return [(i.id, i.name) for i in ui_designs.list_designs(project)]
 
 
 def credit_lines(project) -> list[str]:

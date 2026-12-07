@@ -803,7 +803,7 @@ DESIGN_TYPES = {"button": ("button",), "panel": ("panel", "canvas"),
                 "option": ("radio",)}
 
 
-def _look_problems(project: Project, screen: dict[str, Any]) -> list[str]:
+def look_problems(project: Project, screen: dict[str, Any]) -> list[str]:
     """Elements that name an interface design's element ("look") the project's design doesn't
     have, or that name one when the project uses no design. They are drawn in Midgard's own
     look."""
@@ -847,7 +847,7 @@ def problems(project: Project) -> list[str]:
                 found.append(f"Screen '{s['name']}': '{e.get('id')}' shows {{{name}}}, which "
                              "isn't one of the game's actions (the Input editor's); it shows as "
                              "written.")
-        found += _look_problems(project, s)
+        found += look_problems(project, s)
         for font in fonts_of(s["screen"]):
             if not font_files(project, font):
                 found.append(f"Screen '{s['name']}' uses the font '{font[3:]}', which isn't in "

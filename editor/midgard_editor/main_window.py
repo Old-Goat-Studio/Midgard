@@ -999,6 +999,8 @@ class MainWindow(QMainWindow):
         self.apply_error_log()
         if project is not None:
             self.session = PlaySession(project, self)
+            self.session.design_source = self.menu_editor.design_message
+            self.menu_editor.design_changed = self.session.design_changed
             self.session.state_changed.connect(self._play_state_changed)
             self.session.stats_received.connect(self._play_stats)
             self.session.script_error.connect(self._script_error)

@@ -1346,6 +1346,18 @@ void Game::update_screens() {
     }
 }
 
+void Game::set_design_data(const std::string& json) {
+    design_.reset();
+    if (!json.empty()) {
+        try {
+            design_ = std::make_shared<const Design>(design_from_json(json));
+        } catch (const std::exception& e) {
+            throw SceneError(std::string("interface design: ") + e.what());
+        }
+    }
+    attach_design();
+}
+
 void Game::attach_design() {
     for (ScreenDef& s : scene_.screens) s.design = design_;
 }

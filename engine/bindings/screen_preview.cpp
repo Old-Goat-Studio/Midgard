@@ -23,6 +23,7 @@
 #include "midgard/screen.h"
 #include "midgard/ui/screens.h"
 #include "midgard/ui/ui.h"
+#include "midgard/ui_design.h"
 
 namespace py = pybind11;
 
@@ -35,15 +36,21 @@ public:
     // The screen (its JSON, as the screen table holds it) at a size in pixels, `scale` pixels a
     // dp, kept clear of `safe` (left, top, right, bottom, pixels). Returns the picture (RGBA8,
     // top row first), each element's box in pixels by id ([x, y, w, h]) and the screen checks'
-    // problems (with touch: a finger's too). Throws ValueError for a screen that can't be read.
+    // problems (with touch: a finger's too). `design` is the interface design's bake.json (""
+    // for none; its pictures are in `images` by content id). Throws ValueError for a screen or
+    // design that can't be read.
     std::tuple<py::bytes, py::dict, std::vector<std::string>> render(
         const std::string& json, uint32_t width, uint32_t height, float scale,
         std::array<float, 4> safe, bool touch, const std::map<std::string, std::string>& images,
-        const std::map<std::string, std::string>& fonts) {
+        const std::map<std::string, std::string>& fonts, const std::string& design) {
         ScreenDef def;
         try {
             def = screen_from_json("preview", "Preview", json);
+            if (!design.empty())
+                def.design = std::make_shared<const Design>(design_from_json(design));
         } catch (const ScreenError& e) {
+            throw py::value_error(e.what());
+        } catch (const DesignError& e) {
             throw py::value_error(e.what());
         }
         width = std::max(width, 16u);
@@ -151,7 +158,7 @@ void bind_screen_preview(py::module_& m) {
              py::arg("height"), py::arg("scale") = 1.0f,
              py::arg("safe") = std::array<float, 4>{0.0f, 0.0f, 0.0f, 0.0f},
              py::arg("touch") = false, py::arg("images") = std::map<std::string, std::string>{},
-             py::arg("fonts") = std::map<std::string, std::string>{},
+             py::arg("fonts") = std::map<std::string, std::string>{}, py::arg("design") = "",
              "Draws a screen (its JSON) at width x height pixels, scale pixels a dp, clear of a "
              "safe area (left, top, right, bottom): (RGBA8 bytes, {element id: (x, y, w, h)}, "
              "[the screen checks' problems]). ValueError for a screen that can't be read.");

@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import branding, menus, music
+from .. import branding, menus, music, ui_baker
 from ..project import (
     GAME_DESCRIPTION_KEY,
     GAME_TAGLINE_KEY,
@@ -176,6 +176,13 @@ class ProjectPage(QScrollArea):
                                     "screen). Players switch with F11 or Alt+Enter")
         self.window_mode.activated.connect(
             lambda _i: self._set_game("window", self.window_mode.currentData()))
+        self.ui_design = QComboBox()
+        self.ui_design.setToolTip(
+            "The look of the game's buttons, panels, text boxes, lists and ticks: an interface "
+            "design from ImageTransmorgrifier's Menu Designer (Assets ▸ Import Interface "
+            "Design...). Its pictures are baked into the finished game. A screen's element can "
+            "ask for another of the design's, or for Midgard's own look")
+        self.ui_design.activated.connect(lambda _i: self._set_design(self.ui_design.currentData()))
         self.menu_music = FreshComboBox(self.show_game_settings)
         self.menu_music.setToolTip("A playlist (the Audio panel's) that plays while a menu shows, "
                                    "over the scene's music; a screen can keep it off")
@@ -191,6 +198,7 @@ class ProjectPage(QScrollArea):
         screens.addRow("Crosshair size", self.crosshair_size)
         screens.addRow("Menu pointer", self.pointer)
         screens.addRow("Menu music", self.menu_music)
+        screens.addRow("Interface design", self.ui_design)
         screens.addRow("Starts", self.window_mode)
         layout = QVBoxLayout(body)
         layout.addWidget(self.heading)
@@ -224,6 +232,7 @@ class ProjectPage(QScrollArea):
             self.project.config_changed.disconnect(self.refresh)
             self.project.string_changed.disconnect(self.refresh)
             self.project.game_settings_changed.disconnect(self.refresh)
+            self.project.designs_changed.disconnect(self.show_game_settings)
         self.project = project
         self.new_world.set_project(project)
         self.difficulty.set_project(project)
@@ -231,12 +240,16 @@ class ProjectPage(QScrollArea):
             project.config_changed.connect(self.refresh)
             project.string_changed.connect(self.refresh)
             project.game_settings_changed.connect(self.refresh)
+            project.designs_changed.connect(self.show_game_settings)
             self.refresh()
 
     def refresh(self, *_args) -> None:
         p = self.project
         if p is None:
             return
+        shown = self.ui_design.findData(ui_baker.configured_design(p))
+        if shown >= 0 and shown != self.ui_design.currentIndex():  # (an undo, say)
+            self.ui_design.setCurrentIndex(shown)
         self.heading.setText(f"<h2>{p.game_title}</h2>" +
                              (f"<p><i>{p.game_tagline}</i></p>" if p.game_tagline else ""))
         for field, value in ((self.title, p.game_title), (self.tagline, p.game_tagline)):
@@ -283,6 +296,14 @@ class ProjectPage(QScrollArea):
             self.menu_music.addItem(playlist.get("name", playlist["id"]), playlist["id"])
         self.menu_music.setCurrentIndex(max(0, self.menu_music.findData(
             settings.get("menu_music", ""))))
+        chosen_design = ui_baker.configured_design(p)
+        self.ui_design.clear()
+        self.ui_design.addItem("None (Midgard's own look)", "")
+        for design_id, name in ui_baker.design_choices(p):
+            self.ui_design.addItem(name, design_id)
+        if chosen_design and self.ui_design.findData(chosen_design) < 0:
+            self.ui_design.addItem(f"(missing) {chosen_design}", chosen_design)
+        self.ui_design.setCurrentIndex(max(0, self.ui_design.findData(chosen_design)))
         self.crosshair_views.setCurrentIndex(max(0, self.crosshair_views.findData(
             settings.get("crosshair_views", "first"))))
         self.crosshair_size.setValue(int(settings.get("crosshair_size", 32)))
@@ -310,6 +331,11 @@ class ProjectPage(QScrollArea):
                  "crosshair_size": "crosshair size", "window": "window"}
         self.project.undo_stack.push(menus.SetGameSettingsCommand(
             self.project, settings, f"Set the {names[key]}"))
+
+    def _set_design(self, design_id: str) -> None:
+        if self.project is not None and ui_baker.configured_design(self.project) != design_id:
+            self.project.undo_stack.push(SetConfigCommand(
+                self.project, ui_baker.CONFIG_KEY, design_id, "interface design"))
 
     def _error_log_toggled(self, on: bool) -> None:
         if self.project is not None and bool(self.project.config.get("error_log", True)) != on:

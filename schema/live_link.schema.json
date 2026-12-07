@@ -124,7 +124,8 @@
       "description": "Editor → runtime: the Menu editor's edits (milestone 6.0): every screen ({id, name, screen} rows, in order, as the screen table has them); shown screens are drawn again as they now are, and a deleted one goes.",
       "properties": {
         "type": { "const": "screens.put" },
-        "screens": { "type": "array", "items": { "type": "object" } }
+        "screens": { "type": "array", "items": { "type": "object" } },
+        "design": { "type": "string", "description": "The interface design's baked bake.json (\"\" for none); its pictures are in images by content id (design:<id>/<file>)." }
       },
       "required": ["type", "screens"]
     },
