@@ -47,13 +47,13 @@ std::string colour(const Rgba& c) {
 // scrollbar is part of its picture. A slider is drawn from the design's layers: track, fill and
 // thumb.)
 std::vector<std::string> design_types(const std::string& kind) {
-    if (kind == "button") return {"button"};
+    if (kind == "button") return {"button", "tab"};
     if (kind == "panel") return {"panel", "canvas"};
     if (kind == "field") return {"textentry", "textarea"};
     if (kind == "list") return {"list"};
     if (kind == "slider") return {"slider"};
     if (kind == "check") return {"checkbox"};
-    if (kind == "option") return {"radio"};
+    if (kind == "option") return {"radio", "tab"};  // (an option drawn as a tab: a strip of them)
     return {};
 }
 
@@ -82,6 +82,13 @@ std::string css_name(const std::string& text) {
 
 std::string design_class(const std::string& element) {
     return "dz-" + css_name(element);
+}
+
+// The type of a design's element ("tab", "button"...): of its first picture.
+std::string design_type(const Design& d, const std::string& element) {
+    for (const DesignPicture& p : d.pictures)
+        if (p.element == element) return p.type;
+    return "";
 }
 
 // The design's pictures (content ids) an element is drawn from: its states at every scale.
@@ -617,6 +624,18 @@ void write(const ScreenDef& screen, const std::string& parent, std::string& out,
             // and the skin)
             const std::string from = design_look(screen, e);
             const std::string side = dp(e.h > 0.0 ? e.h : 28.0);
+            if (e.kind == "option" && !from.empty() && design_type(*screen.design, from) == "tab") {
+                // (drawn as a tab: the whole element is the tab, its radio button invisible over
+                // all of it, the skin and the text after it; chosen, it is the selected tab)
+                out += indent + "<div id=\"" + id + "\" class=\"option " + design_class(from) +
+                       "\" style=\"" + style +
+                       " display: flex; align-items: center; justify-content: center;\">" +
+                       "<input type=\"" + box + " id=\"" + id + "-box\"" +
+                       (e.value != 0.0 ? " checked=\"\"" : "") +
+                       (e.enabled ? "" : " disabled=\"\"") + "/>" + kSkin + "<span>" +
+                       rml_escape(e.text) + "</span></div>\n";
+                continue;
+            }
             out += indent + "<div id=\"" + id + "\" class=\"" + e.kind +
                    (from.empty() ? "" : " " + design_class(from)) + "\" style=\"" + style +
                    " display: flex; align-items: center;\">" +
@@ -715,6 +734,36 @@ void design_slider_rules(const Design& d, const std::string& id, std::string& ou
     }
 }
 
+// The rules for a tab drawn by an option (see write): the control over all of it, the skin
+// following its state (chosen is the selected tab), the text in the picture's colour for it.
+// (A button drawn as a tab takes the button rules.)
+void design_tab_option_rules(const Design& d, const std::string& id, std::string& out) {
+    const std::string cls = "." + design_class(id);
+    const std::string input = cls + " > input";
+    out += "        " + input +
+           " { position: absolute; left: 0dp; top: 0dp; width: 100%; height: 100%; margin: 0dp;"
+           " z-index: 1; min-height: 0dp; opacity: 0; }\n";
+    out += "        " + input + ":disabled { opacity: 0; }\n";
+    out += "        " + input + " ~ span { position: relative; z-index: 1; pointer-events: none; }\n";
+    const char* states[] = {"normal", "hover", "selected", "disabled"};
+    const char* pseudo[] = {"", ":hover", ":checked", ":disabled"};
+    for (size_t k = 0; k < d.scales.size(); ++k) {
+        const double scale = d.scales[k];
+        if (!d.find(id, "normal", scale)) continue;
+        if (k > 0) out += "        @media (min-resolution: " + num(scale) + "x) {\n";
+        const std::string at = k > 0 ? "            " : "        ";
+        for (int s = 1; s < 4; ++s) {  // (normal's are the button rules': the same selectors)
+            const DesignPicture* p = d.find(id, states[s], scale);
+            if (!p) continue;  // (no such state: the one before shows)
+            const std::string sprite = design_sprite(d, *p);
+            out += at + input + pseudo[s] + " ~ .skin { decorator: ninepatch(" + sprite + "_o, " +
+                   sprite + "_i); }\n";
+            out += at + input + pseudo[s] + " ~ span { color: " + colour(p->text_colour) + "; }\n";
+        }
+        if (k > 0) out += "        }\n";
+    }
+}
+
 // Style rules for the elements drawn from the design. A picture is baked at each UI scale; the
 // one baked for the display's scale (RmlUi's "resolution") is drawn one to one, the least for any
 // scale below it. Lengths are in dp: a picture's pixels at its baked scale divided by that scale.
@@ -740,7 +789,7 @@ std::string design_rules(const ScreenDef& screen) {
                 type = p.type;
                 break;
             }
-        const bool button = type == "button", box = type == "panel" || type == "canvas",
+        const bool button = type == "button" || type == "tab", box = type == "panel" || type == "canvas",
                    entry = type == "textentry" || type == "textarea", list = type == "list",
                    tick = type == "checkbox" || type == "radio";
         for (const DesignPicture& p : d.pictures) {
@@ -761,6 +810,7 @@ std::string design_rules(const ScreenDef& screen) {
             design_slider_rules(d, id, out);
             continue;
         }
+        if (type == "tab") design_tab_option_rules(d, id, out);
         // The skin's selector in each state (normal, hover, selected, disabled; none where the
         // element has no such state), and the part that takes the colours.
         std::string skin[4], fore[4], pad;

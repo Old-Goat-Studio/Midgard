@@ -576,6 +576,44 @@ TEST_CASE("a panel that scrolls holds its contents in a box as tall as the lowes
     CHECK(midgard::screen_rml(d).find("dz-") == std::string::npos);
 }
 
+TEST_CASE("an interface design: a tab is a button's look, or an option's (a strip of tabs)") {
+    const auto picture = [](const char* state, const char* colour) {
+        return std::string(R"({"element": "t", "type": "tab", "state": ")") + state +
+               R"(", "scale": 1.0, "file": "t_)" + state + R"(.png", "picture": [60, 40],
+               "element_rect": [6, 6, 48, 28], "text_rect": [8, 8, 44, 24],
+               "text_colour": )" + colour + R"(, "slice": [10, 10, 10, 10]})";
+    };
+    const auto design = std::make_shared<const midgard::Design>(midgard::design_from_json(
+        R"({"format": 1, "design": "walnut", "name": "Walnut", "scales": [1.0],
+            "defaults": {"tab": "t"}, "pictures": [)" +
+        picture("normal", "[1, 1, 1, 1]") + "," + picture("selected", "[0, 0, 0, 1]") + "," +
+        picture("disabled", "[0.5, 0.5, 0.5, 1]") + "]}"));
+    auto s = midgard::screen_from_json("s", "S", R"({"elements": [
+        {"id": "video", "kind": "option", "group": "tabs", "text": "Video", "look": "t"},
+        {"id": "audio", "kind": "option", "group": "tabs", "text": "Audio", "look": "t",
+         "value": true},
+        {"id": "go", "kind": "button", "text": "Go", "look": "t"},
+        {"id": "plain", "kind": "option", "group": "x", "text": "Plain"}]})");
+    s.design = design;
+    const std::string rml = midgard::screen_rml(s);
+    const auto has = [&](const std::string& text) { return rml.find(text) != std::string::npos; };
+    // an option drawn as a tab: the radio button over all of it, then the skin and the text
+    CHECK(has("<div id=\"el-video\" class=\"option dz-t\""));
+    CHECK(has("<input type=\"radio\" name=\"tabs\" value=\"video\" id=\"el-video-box\"/>"
+              "<div class=\"skin\"></div><span>Video</span></div>"));
+    CHECK(has("id=\"el-audio-box\" checked=\"\"/>"));
+    CHECK(has(".dz-t > input:checked ~ .skin { decorator: ninepatch(dz_walnut_t_selected_png_o, "
+              "dz_walnut_t_selected_png_i); }"));
+    CHECK(has(".dz-t > input:checked ~ span { color: #000000ff; }"));
+    CHECK(has(".dz-t > input:disabled ~ span { color: #808080ff; }"));
+    // a button asking for it takes the button's rules, with the same pictures
+    CHECK(has("<button id=\"el-go\" class=\"dz-t\""));
+    CHECK(has(".dz-t:active > .skin { decorator: ninepatch(dz_walnut_t_selected_png_o"));
+    // an option with no look keeps its tick box (the design has no radio button here)
+    CHECK(has("<div id=\"el-plain\" class=\"option\""));
+    CHECK(has("<span class=\"tickbox\"") == false);
+}
+
 TEST_CASE("an interface design: a slider is its track, fill and thumb, the last two following the value") {
     // (as the cook bakes them: each layer cropped to its box, with that box in the whole picture)
     const auto layer = [](const char* name, const char* state, const char* box, const char* size,

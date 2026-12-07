@@ -220,3 +220,9 @@ def test_a_look_must_suit_the_kind_of_element(project, tmp_path):
         {"id": "ok", "kind": "button", "look": "buttons_1"}]}}])
     said = [p for p in menus.problems(project) if "asks for" in p]
     assert len(said) == 1 and "'box' asks for 'buttons_1'" in said[0]
+
+
+def test_a_tab_may_dress_a_button_or_an_option_but_not_a_panel():
+    from midgard_editor import menus
+    assert "tab" in menus.DESIGN_TYPES["button"] and "tab" in menus.DESIGN_TYPES["option"]
+    assert "tab" not in menus.DESIGN_TYPES["panel"] and "tab" not in menus.DESIGN_TYPES["check"]

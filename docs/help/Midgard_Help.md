@@ -1424,7 +1424,7 @@ artist's notice added to the credits. Then buttons, panels, text boxes, lists, c
 option buttons are drawn from the design's pictures, each in the design's own colours for
 hovered, pressed, ticked, focused and disabled. Each element uses the design's default of its
 kind; an element's `look` setting picks another element of the design (a panel can be given a
-canvas, a text box a text area), or `"none"` for Midgard's own look: in the Menu editor, the element's **Look** list. The canvas shows the design (the first time it is made takes a few seconds), and a game playing under the editor follows a change at once. An element given pictures of
+canvas, a text box a text area, a button or an option a design's tab: a row of options in one group makes a strip of tabs, the chosen one drawn as the selected tab), or `"none"` for Midgard's own look: in the Menu editor, the element's **Look** list. The canvas shows the design (the first time it is made takes a few seconds), and a game playing under the editor follows a change at once. An element given pictures of
 its own keeps them. Pictures keep Midgard's look, and a text on a design's panel
 takes the colour that suits the panel's body (a title at the top is fitted into its header band). A slider is drawn from the design's
 track, fill and thumb: the track and fill stretch to the slider's width, and the thumb and fill

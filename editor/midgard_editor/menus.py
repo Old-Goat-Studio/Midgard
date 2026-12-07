@@ -793,9 +793,9 @@ def problems_of(screen: Any, screen_ids: set[str] | None = None) -> list[str]:
 
 
 # The kinds of the design's elements each kind of screen element can be drawn as.
-DESIGN_TYPES = {"button": ("button",), "panel": ("panel", "canvas"),
+DESIGN_TYPES = {"button": ("button", "tab"), "panel": ("panel", "canvas"),
                 "field": ("textentry", "textarea"), "list": ("list",), "check": ("checkbox",),
-                "option": ("radio",), "slider": ("slider",)}
+                "option": ("radio", "tab"), "slider": ("slider",)}
 
 
 def look_problems(project: Project, screen: dict[str, Any]) -> list[str]:
