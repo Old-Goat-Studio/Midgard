@@ -64,6 +64,8 @@
 //    "min": 0, "max": 1, "step": 0.1, "value": 0.5}    a slider; a check's "value" is true/false
 //    "editable": true,             a field the player can type in (else read-only, until the
 //                                  game makes it editable)
+//    "scroll": true,               a panel: what it holds scrolls when it doesn't fit (a plain panel:
+//                                  it is never drawn from an interface design)
 //    "lines": 4,                   a field's lines: more than 1 is a text box for a few
 //                                  sentences (a world's description)
 //
@@ -144,6 +146,7 @@ struct ScreenElement {
     double min = 0.0, max = 1.0, step = 0.0, value = 0.0;  // sliders; checks: value 0 or 1
     bool editable = false;  // a field the player can type in
     int lines = 1;          // a field's lines (more than 1: a text box)
+    bool scroll = false;    // a panel: its contents scroll up and down
 };
 
 struct ScreenDef {

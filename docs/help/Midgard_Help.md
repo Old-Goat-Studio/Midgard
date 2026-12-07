@@ -1494,7 +1494,7 @@ are, with no scripting:
 - **Sounds**: **Effects**, **Dialogue** (voices) and **Ambience** sliders. Any slider can be
   tied to a volume, and any check box to VSync, with its **Setting**: add them to a screen of
   your own the same way.
-- **Controls**: a row for every control the player may change, made from your game's actions
+- **Controls**: (340 by 330, so it fits a phone held either way; its rows scroll) a row for every control the player may change, made from your game's actions
   (the Input editor's, those whose **Players can change its keys and buttons** is ticked): its
   name, its **Key** and, for a button, its gamepad button (**Pad**); an axis has a row for each
   way (Move forward, Move back…). The buttons show the control now ("Key: Space", "Pad: A").
@@ -1532,6 +1532,10 @@ character**, **Rename the chosen character** or **Delete the chosen character**.
 **Fields** (text boxes) have two more settings: **The player can type in it** (unticked, it only
 shows text), and **Lines**: more than 1 makes a box for a few sentences, as a world's
 description has.
+
+**Panels** have **What it holds scrolls**: when the things inside don't fit, the player scrolls
+them up and down. Such a panel is plain (it is never drawn from an interface design), so put it
+inside a panel that is, as the Controls screen does for its rows.
 
 **What the game uses a screen for** (**Used as**, with no element chosen): only when shown (by a
 script or a button), the **title screen**, the **pause menu**, **settings**, **game over**

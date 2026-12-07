@@ -109,14 +109,20 @@ Live logging starts here. Work done with the Menu Designer in ImageTransmorgrifi
 - Not checked: any of this in a running game window or on a real phone (only screenshots and the screen checks); the portal menu and controls screens; the game-written "said" lines keep the template's yellow, which is hard to read on cream (not seen filled in); the editor's full test suite again.
 
 - Ran the two screens left out of the exit run, drawn from FirstDefault at desktop and on a phone held both ways: the portal menu (the engine's own default, from the engine module) and the controls screen (made from a throwaway project's 30 rebind buttons and labels). Both draw properly from the design; the pictures were looked at.
-- Found, not caused by the design: on phones the portal menu (470 dp tall) does not fit sideways or upright, and the controls screen does not fit upright (two columns of rows, 700 dp wide); the same screen checks fail with Midgard's own look (portal 1 and 2 problems, controls 15 upright). Phone sizes for these two screens are an existing gap.
+- (Fixed in the next run, below.) Found, not caused by the design: on phones the portal menu (470 dp tall) does not fit sideways or upright, and the controls screen does not fit upright (two columns of rows, 700 dp wide); the same screen checks fail with Midgard's own look (portal 1 and 2 problems, controls 15 upright). Phone sizes for these two screens are an existing gap.
 - Found, left alone: the portal's labels ("Name", "Travel to") and title have colours of their own (light, yellow, violet) that are hard to read on the cream panel, and its list keeps a thin outline from its own style. An explicit colour wins over the design's, so they need new colours on the portal screen in the Menu editor.
 - No code changed in this run. Not checked: a running game window or a real phone.
+
+- Made the portal menu and the controls screen phone-sized, as the other ready-made screens are (340 by 330 dp, buttons and fields 44 dp high). The portal: the engine's default screen and the editor's fallback are rebuilt smaller, with the "Name" label dropped so the name field and Rename sit side by side, and the list at 120 dp (engine/core/src/screen.cpp, editor/midgard_editor/menus.py).
+- Added a panel setting `scroll`: its contents scroll when they don't fit (engine/core/include/midgard/screen.h, engine/core/src/screen.cpp; a tick box in the Menu editor, editor/midgard_editor/docks/menu_editor.py; checked in menus.py). Such a panel is plain, never drawn from a design. The Controls screen's rows now sit in one (editor/midgard_editor/menus.py).
+- Problem found and fixed: absolutely placed things were not clipped by a scrolling panel, so the rows spilled over the buttons. What a scrolling panel holds now sits in a box in the flow as tall as the lowest of it, which does clip and scroll.
+- Checked: both screens, desktop and a phone held either way, pass the screen checks with FirstDefault; screenshots looked at (the controls rows clip and show a scrollbar; scrolling itself was not tried with a finger or wheel). Wrote tests (engine/tests/test_screens.cpp, editor/tests/test_input_editor.py); engine tests 456 of 456 pass; the editor suite passes (run in two parts for its length).
+- Not checked: scrolling by touch or wheel in a running game; a game that has made its own Controls or Portal screen keeps its old layout (only new ones are made this size); the editor's compiled engine module still holds the old portal screen until it is rebuilt.
 
 
 ## Open items
 
 - Interface designs: no UI for `ui_design_scales`; the splash screen can't use a design (it loads before the game); tabs map to no element kind; disabled button text needs the designer's `background` parameter; list row selection tint is Midgard's own.
-- Interface designs: the "said" lines (yellow on cream), the portal screen's own colours, and phone sizes for the portal and controls screens.
+- Interface designs: the "said" lines (yellow on cream) and the portal screen's own colours.
 - Pre-existing: `difficulty_editor.py` lacks the SPDX header; ruff errors in skogr_import.py and others.
 - Phase 5: the phone checks.

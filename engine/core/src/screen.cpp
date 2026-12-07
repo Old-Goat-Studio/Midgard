@@ -58,7 +58,7 @@ std::vector<std::string> design_types(const std::string& kind) {
 }
 
 std::string design_look(const ScreenDef& screen, const ScreenElement& e) {
-    if (!screen.design || !e.image.empty() || !e.images.empty()) return "";
+    if (!screen.design || !e.image.empty() || !e.images.empty() || e.scroll) return "";
     const Design& d = *screen.design;
     std::string id;
     for (const std::string& type : design_types(e.kind)) {
@@ -332,6 +332,7 @@ ScreenDef screen_from_json(const std::string& id, const std::string& name,
         if (el.kind == "slider" && el.max <= el.min)
             throw ScreenError(in + ": its most isn't above its least");
         el.editable = flag(e, "editable", false, in);
+        el.scroll = flag(e, "scroll", false, in);
         el.lines = std::clamp(static_cast<int>(number(e, "lines", 1.0, in)), 1, 20);
         if (el.kind == "field" && el.binds.find(':') != std::string::npos &&
             !el.binds.starts_with("portal:"))
@@ -506,9 +507,21 @@ void write(const ScreenDef& screen, const std::string& parent, std::string& out,
             const std::string from = design_look(screen, e);
             out += indent + "<div id=\"" + id + "\" class=\"panel" +
                    (from.empty() ? "" : " " + design_class(from)) + "\" style=\"" + style +
-                   "\">\n";
+                   (e.scroll ? " overflow-x: hidden; overflow-y: auto;" : "") + "\">\n";
             if (!from.empty()) out += indent + "    <div class=\"skin\"></div>\n";
-            write(screen, e.id, out, indent + "    ");
+            if (e.scroll) {
+                // (what it holds sits in a box in the flow, as tall as the lowest of it: that is
+                // what scrolls; boxes placed absolutely aren't clipped by their container)
+                double bottom = 0.0;
+                for (const ScreenElement& c : screen.elements)
+                    if (c.parent == e.id) bottom = std::max(bottom, c.y + c.h);
+                out += indent + "    <div style=\"position: relative; width: 100%; height: " +
+                       dp(bottom) + ";\">\n";
+                write(screen, e.id, out, indent + "        ");
+                out += indent + "    </div>\n";
+            } else {
+                write(screen, e.id, out, indent + "    ");
+            }
             out += indent + "</div>\n";
         } else if (e.kind == "image") {
             out +=
@@ -958,31 +971,28 @@ const char* default_portal_screen_json() {
     return R"({"role": "portal", "modal": true, "pauses": true, "music": false,
   "background": [0.04, 0.05, 0.08, 0.7],
   "elements": [
-    {"id": "panel", "kind": "panel", "anchor": "center", "x": 0, "y": 0, "w": 460, "h": 470,
+    {"id": "panel", "kind": "panel", "anchor": "center", "x": 0, "y": 0, "w": 340, "h": 330,
      "style": {"background": [0.086, 0.106, 0.157, 0.95], "border": [0.69, 0.48, 1.0, 1.0],
                "border_width": 2, "radius": 8}},
-    {"id": "title", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16, "y": 12,
-     "w": 428, "h": 34, "text": "Portal",
+    {"id": "title", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16, "y": 6,
+     "w": 308, "h": 38, "text": "Portal",
      "style": {"font_size": 24, "color": [0.85, 0.76, 1.0, 1.0]}},
-    {"id": "name_label", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16,
-     "y": 64, "w": 70, "h": 30, "text": "Name",
-     "style": {"font_size": 16, "color": [0.72, 0.77, 0.85, 1.0]}},
-    {"id": "name", "kind": "field", "parent": "panel", "anchor": "top_left", "x": 86, "y": 54,
-     "w": 248, "h": 40, "binds": "portal:name", "style": {"font_size": 16}},
-    {"id": "rename", "kind": "button", "parent": "panel", "anchor": "top_left", "x": 344,
-     "y": 54, "w": 100, "h": 40, "text": "Rename", "action": {"do": "rename"},
+    {"id": "name", "kind": "field", "parent": "panel", "anchor": "top_left", "x": 16, "y": 48,
+     "w": 200, "h": 44, "binds": "portal:name", "style": {"font_size": 16}},
+    {"id": "rename", "kind": "button", "parent": "panel", "anchor": "top_left", "x": 224,
+     "y": 48, "w": 100, "h": 44, "text": "Rename", "action": {"do": "rename"},
      "style": {"font_size": 16}},
-    {"id": "said", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16, "y": 100,
-     "w": 428, "h": 22, "text": "", "binds": "portal:said",
+    {"id": "said", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16, "y": 96,
+     "w": 308, "h": 20, "text": "", "binds": "portal:said",
      "style": {"font_size": 14, "color": [0.62, 0.83, 0.62, 1.0]}},
-    {"id": "travel", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16, "y": 124,
-     "w": 428, "h": 26, "text": "Travel to",
-     "style": {"font_size": 17, "color": [1.0, 0.82, 0.48, 1.0]}},
-    {"id": "places", "kind": "list", "parent": "panel", "anchor": "top_left", "x": 16, "y": 154,
-     "w": 428, "h": 238, "binds": "portal:destinations",
+    {"id": "travel", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16, "y": 118,
+     "w": 308, "h": 22, "text": "Travel to",
+     "style": {"font_size": 16, "color": [1.0, 0.82, 0.48, 1.0]}},
+    {"id": "places", "kind": "list", "parent": "panel", "anchor": "top_left", "x": 16, "y": 142,
+     "w": 308, "h": 120, "binds": "portal:destinations",
      "style": {"font_size": 16, "border": [0.23, 0.27, 0.38, 1.0], "border_width": 1}},
-    {"id": "close", "kind": "button", "parent": "panel", "anchor": "bottom", "x": 0, "y": -14,
-     "w": 428, "h": 48, "text": "Close", "action": {"do": "close"},
+    {"id": "close", "kind": "button", "parent": "panel", "anchor": "bottom", "x": 0, "y": -12,
+     "w": 308, "h": 44, "text": "Close", "action": {"do": "close"},
      "style": {"font_size": 18}}]})";
 }
 

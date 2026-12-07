@@ -558,6 +558,24 @@ TEST_CASE("an interface design: panels and canvases, one picture each behind wha
     CHECK(std::count(images.begin(), images.end(), "design:walnut/c_normal.png") == 1);
 }
 
+TEST_CASE("a panel that scrolls holds its contents in a box as tall as the lowest of them") {
+    auto s = midgard::screen_from_json("s", "S", R"({"elements": [
+        {"id": "rows", "kind": "panel", "w": 200, "h": 100, "scroll": true},
+        {"id": "a", "kind": "button", "parent": "rows", "y": 0, "h": 44, "text": "A"},
+        {"id": "z", "kind": "button", "parent": "rows", "y": 180, "h": 44, "text": "Z"},
+        {"id": "still", "kind": "panel", "w": 50, "h": 50}]})");
+    const std::string rml = midgard::screen_rml(s);
+    CHECK(rml.find("overflow-x: hidden; overflow-y: auto;\">") != std::string::npos);
+    CHECK(rml.find("<div style=\"position: relative; width: 100%; height: 224dp;\">") !=
+          std::string::npos);
+    CHECK(rml.find("overflow-y: auto", rml.find("el-still")) == std::string::npos);  // (a plain panel)
+    // (never drawn from a design, whatever its look: the skin would scroll away)
+    auto d = midgard::screen_from_json("s", "S", R"({"elements": [
+        {"id": "rows", "kind": "panel", "scroll": true}]})");
+    d.design = std::make_shared<const midgard::Design>(midgard::design_from_json(kDesign));
+    CHECK(midgard::screen_rml(d).find("dz-") == std::string::npos);
+}
+
 TEST_CASE("an interface design: a slider is its track, fill and thumb, the last two following the value") {
     // (as the cook bakes them: each layer cropped to its box, with that box in the whole picture)
     const auto layer = [](const char* name, const char* state, const char* box, const char* size,

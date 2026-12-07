@@ -312,6 +312,13 @@ def test_the_controls_screen_lists_what_players_may_rebind(project, panel):
     assert elements["honk_key"]["binds"] == "key:honk"
     assert elements["reset"]["action"] == {"do": "reset_controls"}
     assert elements["back"]["action"] == {"do": "close"}
+    # (phone-sized, as the other screens are: 340 by 330 dp, its rows a finger high and in a
+    # panel that scrolls, which holds the rows and not the buttons)
+    panel_el, rows = elements["panel"], elements["rows"]
+    assert (panel_el["w"], panel_el["h"]) == (340, 330) and rows["scroll"] is True
+    assert elements["jump_key"]["parent"] == "rows" and elements["jump_key"]["h"] == 44
+    assert elements["reset"]["parent"] == "panel" and elements["reset"]["y"] + 44 <= 330
+    assert all(e["x"] + e["w"] <= rows["w"] for e in elements.values() if e.get("parent") == "rows")
     menus.save_all(project, screens)
     assert menus.problems(project) == []
 

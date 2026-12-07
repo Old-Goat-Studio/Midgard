@@ -286,13 +286,12 @@ def _portal_template() -> dict[str, Any]:
         return json.loads(m.default_portal_screen())
     return {"role": "portal", "modal": True, "pauses": True, "music": False,
             "background": [0.04, 0.05, 0.08, 0.7], "elements": [
-                _panel(470), _title("Portal"),
-                {"id": "name", "kind": "field", "parent": "panel", "anchor": "top", "x": 0,
-                 "y": 80, "w": 260, "h": 40, "binds": "portal:name"},
-                {**_button("rename", "Rename", 80, {"do": "rename"}), "x": 150, "w": 100},
-                {"id": "places", "kind": "list", "parent": "panel", "anchor": "top", "x": 0,
-                 "y": 140, "w": 420, "h": 240, "binds": "portal:destinations"},
-                {**_button("close", "Close", -14, {"do": "close"}), "anchor": "bottom"}]}
+                _panel(330), {**_title("Portal"), "y": 6, "h": 38, "w": 308},
+                _field("name", "portal:name", 16, 48, 200, 44),
+                _at(_button("rename", "Rename", 0, {"do": "rename"}), 224, 48, 100, 44),
+                _list("places", "portal:destinations", 16, 142, 308, 120),
+                {**_button("close", "Close", -12, {"do": "close"}), "anchor": "bottom",
+                 "w": 308, "h": 44}]}
 
 
 def from_template(project: Project, kind: str) -> list[dict[str, Any]]:
@@ -369,48 +368,42 @@ def is_controls(screen: dict[str, Any]) -> bool:
 
 def controls_elements(project: Project) -> list[dict[str, Any]]:
     """A Controls screen's elements: a row for each control the player may rebind (its name,
-    its key, its gamepad button), in two columns when there are many (so it fits a phone held
-    sideways), then Reset and Back."""
+    its key, its gamepad button) in a scrolling list, then Reset and Back. It is 340 by 330 dp,
+    as the other screens are, so it fits a phone held either way; the rows are a finger high
+    (44 dp) and scroll when there are more than fit."""
     from . import input_actions
     rows: dict[str, dict[str, str]] = {}  # name: {"Key": binds, "Gamepad button": binds}
     for binds, name, device in input_actions.rebind_slots(project):
         rows.setdefault(name, {})[device] = binds
-    names = list(rows)
-    columns = 2 if len(names) > 5 else 1
-    per = -(-len(names) // columns) if names else 0
-    row_h, gap = 36, 4
-    col_w = 340
-    width = col_w * columns + 20 * (columns - 1) + 20
-    height = 64 + per * (row_h + gap) + 70
-    out = [{"id": "panel", "kind": "panel", "anchor": "center", "x": 0, "y": 0, "w": width,
-            "h": height},
-           {**_title("Controls"), "y": 10, "h": 44, "w": width - 40}]
+    row_h, gap = 44, 4
+    out = [_panel(330),
+           {**_title("Controls"), "y": 6, "h": 38, "w": 308},
+           # (a plain panel that scrolls: it holds the rows, and is never drawn from a design)
+           {"id": "rows", "kind": "panel", "parent": "panel", "anchor": "top_left", "x": 8,
+            "y": 48, "w": 324, "h": 216, "scroll": True,
+            "style": {"background": [0.0, 0.0, 0.0, 0.0], "border": [0.0, 0.0, 0.0, 0.0],
+                      "border_width": 0, "radius": 0}}]
     used: set[str] = set()
-    for i, name in enumerate(names):
-        col, row = divmod(i, per)
-        left = 10 + col * (col_w + 20)
-        y = 64 + row * (row_h + gap)
+    for i, name in enumerate(rows):
+        y = i * (row_h + gap)
         base = "".join(c if c.isalnum() else "_" for c in name.lower()).strip("_") or "row"
         rid, n = base, 2
         while rid in used:
             rid, n = f"{base}_{n}", n + 1
         used.add(rid)
-        out.append({"id": f"{rid}_label", "kind": "text", "parent": "panel",
-                    "anchor": "top_left", "x": left, "y": y, "w": 110, "h": row_h,
+        out.append({"id": f"{rid}_label", "kind": "text", "parent": "rows",
+                    "anchor": "top_left", "x": 8, "y": y, "w": 92, "h": row_h,
                     "text": name, "style": {"font_size": 15}})
-        for device, x, suffix in (("Key", left + 112, "key"), ("Gamepad button", left + 228,
-                                                                "pad")):
+        for device, x, suffix in (("Key", 104, "key"), ("Gamepad button", 206, "pad")):
             binds = rows[name].get(device)
             if binds:
-                out.append({"id": f"{rid}_{suffix}", "kind": "button", "parent": "panel",
-                            "anchor": "top_left", "x": x, "y": y, "w": 112, "h": row_h,
+                out.append({"id": f"{rid}_{suffix}", "kind": "button", "parent": "rows",
+                            "anchor": "top_left", "x": x, "y": y, "w": 98, "h": row_h,
                             "text": "Key" if suffix == "key" else "Pad",
                             "action": {"do": "none"}, "binds": binds,
                             "style": {"font_size": 14}})
-    out.append({**_button("reset", "Reset", -12, {"do": "reset_controls"}),
-                "anchor": "bottom", "x": -90, "w": 160, "h": 48})
-    out.append({**_button("back", "Back", -12, {"do": "close"}),
-                "anchor": "bottom", "x": 90, "w": 160, "h": 48})
+    out.append(_at(_button("reset", "Reset", 0, {"do": "reset_controls"}), 16, 276, 148, 44))
+    out.append(_at(_button("back", "Back", 0, {"do": "close"}), 176, 276, 148, 44))
     return out
 
 
@@ -777,6 +770,8 @@ def problems_of(screen: Any, screen_ids: set[str] | None = None) -> list[str]:
             found.append(f"{name}'s 'enabled' isn't true or false")
         if "look" in e and not isinstance(e["look"], str):
             found.append(f"{name}'s 'look' isn't an interface design's element (or \"none\")")
+        if "scroll" in e and not isinstance(e["scroll"], bool):
+            found.append(f"{name}'s 'scroll' isn't true or false")
         if "editable" in e and not isinstance(e["editable"], bool):
             found.append(f"{name}'s 'editable' isn't true or false")
         lines = e.get("lines", 1)

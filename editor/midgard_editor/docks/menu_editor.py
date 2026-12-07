@@ -525,6 +525,10 @@ class MenuEditor(QWidget):
         self.editable.setToolTip("Untick for a field that only shows text (a world's or a "
                                  "character's fields are always typed in)")
         self.editable.toggled.connect(lambda on: self._set("editable", True if on else None))
+        self.scroll = QCheckBox("What it holds scrolls")
+        self.scroll.setToolTip("When the contents don't fit, the player scrolls them. Such a "
+                               "panel is plain: it isn't drawn from an interface design")
+        self.scroll.toggled.connect(lambda on: self._set("scroll", True if on else None))
         self.lines = QSpinBox(minimum=1, maximum=20)
         self.lines.setToolTip("More than one: a text box for a few sentences (a world's "
                               "description)")
@@ -552,6 +556,7 @@ class MenuEditor(QWidget):
                 ("", self.enabled, "enabled"), ("Group", self.group, "group"),
                 ("Setting", self.binds, "binds"),
                 ("", self.editable, "editable"), ("Lines", self.lines, "lines"),
+                ("", self.scroll, "scroll"),
                 ("Inside", self.parent_box, "parent"), ("Anchor", self.anchor, "anchor"),
                 ("X", self.x, "x"), ("Y", self.y, "y"), ("Width", self.w, "w"),
                 ("Height", self.h, "h"), ("Text", self.text, "text"),
@@ -756,6 +761,8 @@ class MenuEditor(QWidget):
                 element_rows |= {"binds"}
             if kind == "field":
                 element_rows |= {"editable", "lines"}
+            if kind == "panel":
+                element_rows |= {"scroll"}
             if kind == "option":
                 element_rows |= {"group", "ticked"}
             if kind in ("text", "button", "check", "option", "field"):
@@ -852,6 +859,7 @@ class MenuEditor(QWidget):
                                          str(e.get("binds", "")).startswith(("world:",
                                                                              "character:")))
                 self.lines.setValue(int(e.get("lines", 1)))
+                self.scroll.setChecked(e.get("scroll") is True)
                 self.group.setText(e.get("group", ""))
                 self.text.setText(e.get("text", ""))
                 self.font_size.setValue(float(style.get("font_size") or 0))
