@@ -41,17 +41,33 @@ std::string colour(const Rgba& c) {
 // ---- the interface design (midgard/ui_design.h) -----------------------------------------------
 
 // The design's element an element is drawn as ("" for Midgard's own look): the design has a
-// picture for it that stretches, and the element has no pictures of its own. Buttons and panels
-// so far; a panel may name a canvas, a panel for a whole screen.
+// picture for it (one that stretches, but for a tick box's) and the element has no pictures of
+// its own. The kinds of the design's elements each can be: the first is what it is unless its
+// look names another. (A text box is a text entry, though a text area may be asked for: its
+// scrollbar is part of its picture. Sliders wait for the design to give them in layers.)
+std::vector<std::string> design_types(const std::string& kind) {
+    if (kind == "button") return {"button"};
+    if (kind == "panel") return {"panel", "canvas"};
+    if (kind == "field") return {"textentry", "textarea"};
+    if (kind == "list") return {"list"};
+    if (kind == "check") return {"checkbox"};
+    if (kind == "option") return {"radio"};
+    return {};
+}
+
 std::string design_look(const ScreenDef& screen, const ScreenElement& e) {
     if (!screen.design || !e.image.empty() || !e.images.empty()) return "";
-    if (e.kind != "button" && e.kind != "panel") return "";
     const Design& d = *screen.design;
-    std::string id = d.element_for(e.kind, e.look);
-    if (id.empty() && e.kind == "panel" && !e.look.empty()) id = d.element_for("canvas", e.look);
+    std::string id;
+    for (const std::string& type : design_types(e.kind)) {
+        id = d.element_for(type, e.look);
+        if (!id.empty() || e.look.empty()) break;
+    }
     if (id.empty() || d.scales.empty()) return "";
     const DesignPicture* normal = d.find(id, "normal", d.scales.front());
-    return normal && normal->slice ? id : "";
+    return normal && (normal->slice || normal->type == "checkbox" || normal->type == "radio")
+               ? id
+               : "";
 }
 
 // An RCSS name: letters, digits and underscores.
@@ -422,6 +438,22 @@ std::string look(const ScreenElement& e) {
     return out;
 }
 
+// An element drawn from the design that can't hold the skin itself (a text box, a list): a box in
+// its place holding it, which fills the box, and the skin after it (it shows through behind: the
+// design's rules give the control a higher layer, and its states move the skin by sibling).
+std::string design_open(const std::string& from, const ScreenElement& e) {
+    return "<div class=\"" + design_class(from) +
+           "\" style=\"position: absolute; box-sizing: border-box; " + placement(e) + "\">";
+}
+
+std::string design_fill(const ScreenElement& e) {
+    return "position: absolute; box-sizing: border-box; left: 0dp; top: 0dp; width: 100%;"
+           " height: 100%;" +
+           look(e);
+}
+
+const char* const kSkin = "<div class=\"skin\"></div>";
+
 void write(const ScreenDef& screen, const std::string& parent, std::string& out,
            const std::string& indent) {
     for (const ScreenElement& e : screen.elements) {
@@ -465,24 +497,32 @@ void write(const ScreenDef& screen, const std::string& parent, std::string& out,
                    num(std::clamp(e.value, e.min, e.max)) + "\" style=\"" + style + "\"/>\n";
         } else if (e.kind == "field" && e.lines > 1) {
             // (a text box of a few lines: a world's description)
-            out += indent + "<textarea class=\"field\" id=\"" + id + "\" rows=\"" +
+            const std::string from = design_look(screen, e);
+            out += indent + (from.empty() ? "" : design_open(from, e)) +
+                   "<textarea class=\"field\" id=\"" + id + "\" rows=\"" +
                    std::to_string(e.lines) + "\" maxlength=\"400\"" +
-                   (e.editable ? "" : " disabled=\"\"") + " style=\"" + style + "\">" +
-                   rml_escape(e.text) + "</textarea>\n";
+                   (e.editable ? "" : " disabled=\"\"") + " style=\"" +
+                   (from.empty() ? style : design_fill(e)) + "\">" + rml_escape(e.text) +
+                   "</textarea>" + (from.empty() ? "" : std::string(kSkin) + "</div>") + "\n";
         } else if (e.kind == "field") {
             // (a text box: read-only unless editable, or until something makes it so, such
             // as a portal menu's Rename)
-            out += indent + "<input type=\"text\" class=\"field\" id=\"" + id +
-                   "\" maxlength=\"40\"" + (e.editable ? "" : " disabled=\"\"") +
-                   " value=\"" + rml_escape(e.text) + "\" style=\"" + style + "\"/>\n";
+            const std::string from = design_look(screen, e);
+            out += indent + (from.empty() ? "" : design_open(from, e)) +
+                   "<input type=\"text\" class=\"field\" id=\"" + id + "\" maxlength=\"40\"" +
+                   (e.editable ? "" : " disabled=\"\"") + " value=\"" + rml_escape(e.text) +
+                   "\" style=\"" + (from.empty() ? style : design_fill(e)) + "\"/>" +
+                   (from.empty() ? "" : std::string(kSkin) + "</div>") + "\n";
         } else if (e.kind == "list") {
             // (rows the game fills, such as a portal menu's destinations: three to show its look
             // until then, in the Menu editor)
-            out += indent + "<div id=\"" + id + "\" class=\"list\" style=\"" + style +
+            const std::string from = design_look(screen, e);
+            out += indent + (from.empty() ? "" : design_open(from, e)) + "<div id=\"" + id +
+                   "\" class=\"list\" style=\"" + (from.empty() ? style : design_fill(e)) +
                    " overflow-y: auto;\">";
             for (const char* row : {"First place", "Second place", "Third place"})
                 out += "<button class=\"row\">" + std::string(row) + "</button>";
-            out += "</div>\n";
+            out += "</div>" + (from.empty() ? "" : std::string(kSkin) + "</div>") + "\n";
         } else if (e.kind == "check" || e.kind == "option") {
             // (the box is "el-<id>-box" inside it: the element's own id is the whole row's; an
             // option's box is a radio button, one of its group's)
@@ -491,13 +531,22 @@ void write(const ScreenDef& screen, const std::string& parent, std::string& out,
                                         : "radio\" name=\"" +
                                               rml_escape(e.group.empty() ? "options" : e.group) +
                                               "\" value=\"" + rml_escape(e.id) + "\"";
-            out += indent + "<div id=\"" + id + "\" class=\"" + e.kind + "\" style=\"" + style +
-                   " display: flex; align-items: center;\">"
-                   "<input type=\"" +
-                   box + " id=\"" + id + "-box\"" + (e.value != 0.0 ? " checked=\"\"" : "") +
-                   (e.enabled ? "" : " disabled=\"\"") +
-                   " style=\"flex: 0 0 auto;\"/><span style=\"margin-left: 10dp;\">" +
-                   rml_escape(e.text) + "</span></div>\n";
+            // (drawn from the design: the box is a square as tall as the row, holding the input
+            // and the skin)
+            const std::string from = design_look(screen, e);
+            const std::string side = dp(e.h > 0.0 ? e.h : 28.0);
+            out += indent + "<div id=\"" + id + "\" class=\"" + e.kind +
+                   (from.empty() ? "" : " " + design_class(from)) + "\" style=\"" + style +
+                   " display: flex; align-items: center;\">" +
+                   (from.empty() ? ""
+                                 : "<span class=\"tickbox\" style=\"position: relative; flex: 0 0"
+                                   " auto; width: " +
+                                       side + "; height: " + side + ";\">") +
+                   "<input type=\"" + box + " id=\"" + id + "-box\"" +
+                   (e.value != 0.0 ? " checked=\"\"" : "") + (e.enabled ? "" : " disabled=\"\"") +
+                   " style=\"" + (from.empty() ? "flex: 0 0 auto;" : "") + "\"/>" +
+                   (from.empty() ? "" : std::string(kSkin) + "</span>") +
+                   "<span style=\"margin-left: 10dp;\">" + rml_escape(e.text) + "</span></div>\n";
         }
     }
 }
@@ -512,7 +561,9 @@ std::string design_sprite(const Design& d, const DesignPicture& p) {
 // scale below it. Lengths are in dp: a picture's pixels at its baked scale divided by that scale.
 // The picture is wider than its element (shadows, raised edges): a "skin" inside the element
 // reaches out to it by the amounts the design says and takes its pictures, so the element keeps
-// its own size and place; the text's padding is where the design wants it.
+// its own size and place; the text's padding is where the design wants it. What the skin shows
+// follows the element's state: a button's own, a text box's by its control (the skin follows
+// it), a list's by the pointer, a tick box's by its input.
 std::string design_rules(const ScreenDef& screen) {
     if (!screen.design) return "";
     const Design& d = *screen.design;
@@ -524,10 +575,15 @@ std::string design_rules(const ScreenDef& screen) {
     std::string out;
     for (const std::string& id : looks) {
         const std::string cls = "." + design_class(id);
-        // (a panel or canvas is a box that holds others: one picture, no text of its own)
-        bool box = false;
+        std::string type;
         for (const DesignPicture& p : d.pictures)
-            if (p.element == id) box = p.type == "panel" || p.type == "canvas";
+            if (p.element == id) {
+                type = p.type;
+                break;
+            }
+        const bool button = type == "button", box = type == "panel" || type == "canvas",
+                   entry = type == "textentry" || type == "textarea", list = type == "list",
+                   tick = type == "checkbox" || type == "radio";
         for (const DesignPicture& p : d.pictures) {
             if (p.element != id) continue;
             const std::string sprite = design_sprite(d, p);
@@ -542,14 +598,68 @@ std::string design_rules(const ScreenDef& screen) {
                        std::to_string(p.height - (*p.slice)[1] - (*p.slice)[3]) + "px;";
             out += " }\n";
         }
-        // (clear what the base style gives a button in each state: it outranks a class)
-        const std::string bare = " background-color: #00000000; border-width: 0dp;" +
-                                 std::string(box ? " border-radius: 0dp;" : "");
-        out += "        " + cls + " {" + bare + " }\n";
-        out += "        " + cls + " > .skin { position: absolute; pointer-events: none; }\n";
-        out += "        " + cls + " > span { position: relative; z-index: 1; }\n";
+        // The skin's selector in each state (normal, hover, selected, disabled; none where the
+        // element has no such state), and the part that takes the colours.
+        std::string skin[4], fore[4], pad;
+        const std::string input = cls + " > .tickbox > input";
+        if (button) {
+            const char* s[] = {"", ":hover", ":active", ".disabled"};
+            for (int i = 0; i < 4; ++i) skin[i] = cls + s[i] + " > .skin", fore[i] = cls + s[i];
+            pad = cls;
+        } else if (box) {
+            skin[0] = cls + " > .skin";
+        } else if (entry) {
+            const char* s[] = {"", ":hover", ":focus", ":disabled"};
+            skin[0] = cls + " > .skin";
+            for (int i = 0; i < 4; ++i) {
+                if (i > 0) skin[i] = cls + " > .field" + s[i] + " ~ .skin";
+                fore[i] = cls + " > .field" + s[i];
+            }
+            pad = cls + " > .field";
+        } else if (list) {
+            skin[0] = cls + " > .skin";
+            skin[1] = cls + ":hover > .skin";
+            fore[0] = cls + " .row";
+            pad = cls + " > .list";
+        } else if (tick) {
+            const char* s[] = {"", ":hover", ":checked", ":disabled"};
+            skin[0] = cls + " > .tickbox > .skin";
+            for (int i = 0; i < 4; ++i) {
+                if (i > 0) skin[i] = input + s[i] + " ~ .skin";
+                fore[i] = input + s[i];
+            }
+        }
+        // (clear what the base style gives each control in each state: it outranks a class)
+        const std::string bare =
+            " background-color: #00000000; border-width: 0dp; border-radius: 0dp;";
+        out += "        " + skin[0] + " { position: absolute; pointer-events: none; }\n";
+        if (button) {
+            out += "        " + cls + " {" + bare + " }\n";
+            out += "        " + cls + " > span { position: relative; z-index: 1; }\n";
+        } else if (box) {
+            out += "        " + cls + " {" + bare + " }\n";
+        } else if (entry) {
+            out += "        " + cls + " > .field { z-index: 1; min-height: 0dp; }\n";
+        } else if (list) {
+            out += "        " + cls + " > .list { z-index: 1; min-height: 0dp; }\n";
+            out += "        " + cls + " .row { min-height: 0dp; }\n";
+            out += "        " + cls + " .row:hover, " + cls +
+                   " .row:active { background-color: #ffffff26; }\n";
+        } else if (tick) {
+            out += "        " + input +
+                   " { position: absolute; left: 0dp; top: 0dp; width: 100%; height: 100%;"
+                   " margin: 0dp; z-index: 1; min-height: 0dp; }\n";
+        }
+        if (entry || list) {  // (their scrollbars: no track, a thumb in the text's colour)
+            const DesignPicture* first = d.find(id, "normal", d.scales.front());
+            Rgba thumb = first ? first->text_colour : Rgba{1.0, 1.0, 1.0, 1.0};
+            thumb[3] = 0.45;
+            const std::string bars = (entry ? cls + " > .field" : cls + " > .list") +
+                                     " scrollbarvertical";
+            out += "        " + bars + " slidertrack { background-color: #00000000; }\n";
+            out += "        " + bars + " sliderbar { background-color: " + colour(thumb) + "; }\n";
+        }
         const char* states[] = {"normal", "hover", "selected", "disabled"};
-        const char* selectors[] = {"", ":hover", ":active", ".disabled"};
         for (size_t k = 0; k < d.scales.size(); ++k) {
             const double scale = d.scales[k];
             const auto pick = [&](int state) {  // (a state the design lacks looks like the next)
@@ -566,29 +676,41 @@ std::string design_rules(const ScreenDef& screen) {
             const std::string at = k > 0 ? "            " : "        ";
             const auto length = [&](int px) { return dp(px / scale); };
             const IntRect& er = normal->element_rect;
-            out += at + cls + " > .skin { left: " + length(-er[0]) + "; top: " + length(-er[1]) +
-                   "; right: " + length(-(normal->width - er[0] - er[2])) +
-                   "; bottom: " + length(-(normal->height - er[1] - er[3])) + "; }\n";
+            const int right = normal->width - er[0] - er[2], below = normal->height - er[1] - er[3];
+            if (tick) {  // (a box of any size: the skin reaches out in parts of it)
+                const auto share = [&](int px, int of) {
+                    return num(-100.0 * px / std::max(1, of)) + "%";
+                };
+                out += at + skin[0] + " { left: " + share(er[0], er[2]) +
+                       "; top: " + share(er[1], er[3]) + "; right: " + share(right, er[2]) +
+                       "; bottom: " + share(below, er[3]) + "; }\n";
+            } else {
+                out += at + skin[0] + " { left: " + length(-er[0]) + "; top: " + length(-er[1]) +
+                       "; right: " + length(-right) + "; bottom: " + length(-below) + "; }\n";
+            }
             // (the text: where the design puts it inside the element)
-            if (normal->text_rect && !box) {
+            if (normal->text_rect && !pad.empty()) {
                 const IntRect& t = *normal->text_rect;
-                out += at + cls + " { padding: " + length(std::max(0, t[1] - er[1])) + " " +
+                out += at + pad + " { padding: " + length(std::max(0, t[1] - er[1])) + " " +
                        length(std::max(0, er[0] + er[2] - t[0] - t[2])) + " " +
                        length(std::max(0, er[1] + er[3] - t[1] - t[3])) + " " +
                        length(std::max(0, t[0] - er[0])) + "; }\n";
             }
-            for (int s = 0; s < (box ? 1 : 4); ++s) {
+            for (int s = 0; s < 4; ++s) {
                 const DesignPicture* p = pick(s);
-                if (!p) continue;
+                if (!p || skin[s].empty()) continue;
                 const std::string sprite = design_sprite(d, *p);
                 const std::string decorator =
-                    " decorator: ninepatch(" + sprite + "_o, " + sprite + "_i);";
-                out += at + cls + selectors[s] + " > .skin {" + decorator + " }\n";
-                if (!box)
-                    out += at + cls + selectors[s] + " { color: " + colour(p->text_colour) + ";" +
+                    tick ? " decorator: image(" + sprite + "_o fill);"
+                         : " decorator: ninepatch(" + sprite + "_o, " + sprite + "_i);";
+                out += at + skin[s] + " {" + decorator + " }\n";
+                if (!fore[s].empty() && !box)
+                    out += at + fore[s] + " {" + (tick ? "" : " color: " + colour(p->text_colour) + ";") +
                            bare + (s == 3 ? " opacity: 1;" : "") + " }\n";
-                if (s == 1)  // (a key or the gamepad on it: shown as the pointer on it)
+                if (s == 1 && button)  // (a key or the gamepad on it: shown as the pointer on it)
                     out += at + cls + ":focus-visible > .skin {" + decorator + " }\n";
+                if (s == 1 && tick)
+                    out += at + input + ":focus-visible ~ .skin {" + decorator + " }\n";
             }
             if (k > 0) out += "        }\n";
         }

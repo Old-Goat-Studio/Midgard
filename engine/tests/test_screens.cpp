@@ -557,3 +557,77 @@ TEST_CASE("an interface design: panels and canvases, one picture each behind wha
     CHECK(std::count(images.begin(), images.end(), "design:walnut/p_normal.png") == 1);
     CHECK(std::count(images.begin(), images.end(), "design:walnut/c_normal.png") == 1);
 }
+
+TEST_CASE("an interface design: text boxes, lists and tick boxes, each with a skin that follows it") {
+    const auto design = std::make_shared<const midgard::Design>(midgard::design_from_json(R"({
+      "format": 1, "design": "walnut", "name": "Walnut", "scales": [1.0],
+      "defaults": {"textentry": "entry_1", "list": "list_1", "checkbox": "check_1",
+                   "radio": "radio_1"},
+      "pictures": [
+        {"element": "entry_1", "type": "textentry", "state": "normal", "scale": 1.0,
+         "file": "e_n.png", "picture": [120, 60], "element_rect": [8, 8, 104, 44],
+         "text_rect": [16, 14, 88, 32], "text_colour": [0.2, 0.1, 0.1, 1], "slice": [16, 16, 16, 16]},
+        {"element": "entry_1", "type": "textentry", "state": "selected", "scale": 1.0,
+         "file": "e_s.png", "picture": [120, 60], "element_rect": [8, 8, 104, 44],
+         "text_rect": [16, 14, 88, 32], "text_colour": [0, 0, 0, 1], "slice": [16, 16, 16, 16]},
+        {"element": "entry_2", "type": "textarea", "state": "normal", "scale": 1.0,
+         "file": "a_n.png", "picture": [120, 60], "element_rect": [8, 8, 104, 44],
+         "text_rect": [16, 14, 80, 32], "text_colour": [0.2, 0.1, 0.1, 1], "slice": [16, 16, 16, 16]},
+        {"element": "list_1", "type": "list", "state": "normal", "scale": 1.0,
+         "file": "l_n.png", "picture": [120, 60], "element_rect": [8, 8, 104, 44],
+         "text_rect": [16, 14, 80, 32], "text_colour": [0.2, 0.1, 0.1, 1], "slice": [16, 16, 16, 16]},
+        {"element": "check_1", "type": "checkbox", "state": "normal", "scale": 1.0,
+         "file": "c_n.png", "picture": [48, 48], "element_rect": [4, 4, 40, 40],
+         "text_rect": null, "text_colour": [1, 1, 1, 1], "slice": null},
+        {"element": "check_1", "type": "checkbox", "state": "selected", "scale": 1.0,
+         "file": "c_s.png", "picture": [48, 48], "element_rect": [4, 4, 40, 40],
+         "text_rect": null, "text_colour": [1, 1, 1, 1], "slice": null},
+        {"element": "radio_1", "type": "radio", "state": "normal", "scale": 1.0,
+         "file": "r_n.png", "picture": [48, 48], "element_rect": [4, 4, 40, 40],
+         "text_rect": null, "text_colour": [1, 1, 1, 1], "slice": null}]})"));
+    midgard::ScreenDef s = screen_from_json("s", "S", R"({"elements": [
+        {"id": "name", "kind": "field", "w": 200, "h": 40, "text": "Ragnar", "editable": true},
+        {"id": "about", "kind": "field", "w": 200, "h": 80, "lines": 3, "look": "entry_2"},
+        {"id": "places", "kind": "list", "w": 200, "h": 100},
+        {"id": "hints", "kind": "check", "w": 120, "h": 30, "text": "Hints", "value": true},
+        {"id": "easy", "kind": "option", "w": 120, "h": 30, "text": "Easy", "group": "g"},
+        {"id": "own", "kind": "field", "w": 200, "h": 40, "look": "none"},
+        {"id": "slide", "kind": "slider", "w": 200, "h": 30}]})");
+    s.design = design;
+    const std::string rml = midgard::screen_rml(s);
+    const auto has = [&](const std::string& text) { return rml.find(text) != std::string::npos; };
+    // a text box sits in a box at its place, filling it, with the skin after it
+    CHECK(has("<div class=\"dz-entry_1\" style=\"position: absolute; box-sizing: border-box; "));
+    CHECK(has("<input type=\"text\" class=\"field\" id=\"el-name\" maxlength=\"40\" "
+              "value=\"Ragnar\" style=\"position: absolute; box-sizing: border-box; left: 0dp; "
+              "top: 0dp; width: 100%; height: 100%;\"/><div class=\"skin\"></div></div>"));
+    CHECK(has("<div class=\"dz-entry_2\""));  // (a text area, asked for)
+    CHECK(has("<textarea class=\"field\" id=\"el-about\""));
+    CHECK(has("<div id=\"el-places\" class=\"list\" style=\"position: absolute;"));
+    CHECK(has("<div class=\"dz-list_1\""));
+    // its states are the control's: the skin follows it
+    CHECK(has(".dz-entry_1 > .field:focus ~ .skin { decorator: ninepatch(dz_walnut_e_s_png_o, "
+              "dz_walnut_e_s_png_i); }"));
+    CHECK(has(".dz-entry_1 > .field:disabled ~ .skin { decorator: ninepatch(dz_walnut_e_n_png_o"));
+    CHECK(has(".dz-entry_1 > .field:focus { color: #000000ff;"));
+    CHECK(has(".dz-entry_1 > .field { padding: 6dp 8dp 6dp 8dp; }"));
+    CHECK(has(".dz-list_1:hover > .skin { decorator: ninepatch(dz_walnut_l_n_png_o"));
+    CHECK(has(".dz-list_1 .row { color: #331a1aff;"));
+    CHECK(has(".dz-list_1 > .list scrollbarvertical slidertrack { background-color: #00000000; }"));
+    // a tick box is a square as tall as the row, its picture in whole, reaching out in parts of it
+    CHECK(has("<span class=\"tickbox\" style=\"position: relative; flex: 0 0 auto; width: 30dp; "
+              "height: 30dp;\"><input type=\"checkbox\" id=\"el-hints-box\" checked=\"\" "
+              "style=\"\"/><div class=\"skin\"></div></span>"));
+    CHECK(has("<span class=\"tickbox\""));
+    CHECK(has(".dz-check_1 > .tickbox > .skin { left: -10%; top: -10%; right: -10%; bottom: "
+              "-10%; }"));
+    CHECK(has(".dz-check_1 > .tickbox > input:checked ~ .skin { decorator: image(dz_walnut_c_s_"
+              "png_o fill); }"));
+    CHECK(has(".dz-radio_1 > .tickbox > input:disabled ~ .skin { decorator: image(dz_walnut_r_n_"));
+    // not drawn from the design: its own look, and a slider
+    CHECK(has("<input type=\"text\" class=\"field\" id=\"el-own\" maxlength=\"40\" "
+              "disabled=\"\" value=\"\" style=\"position: absolute; box-sizing: border-box; "));
+    CHECK(rml.find("el-own\" maxlength=\"40\" disabled=\"\" value=\"\" style=\"position: absolute; "
+                   "box-sizing: border-box; left: 0dp;") == std::string::npos);  // (not filling)
+    CHECK(has("<input type=\"range\" id=\"el-slide\""));
+}
