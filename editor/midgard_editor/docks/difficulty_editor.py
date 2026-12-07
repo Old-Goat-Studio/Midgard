@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The Project Page's New World options and Difficulty levels (milestone 6.2).
 
 Both live in the game settings (menus.game_settings, the meta table's "game.settings"):

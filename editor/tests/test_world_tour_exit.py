@@ -48,7 +48,7 @@ def route(start):
 
 
 def on_start(entity):
-    if "scr_title" in midgard.ui.screens:  # (Play, then Worlds' Play: the title pauses the game till then)
+    if "scr_title" in midgard.ui.screens:  # (Play, then Worlds' Play: the title pauses till then)
         midgard.ui.click("scr_title", "play")
         midgard.ui.click("scr_worlds", "play")
     state.update(waited=0.0, started=False, done=False, samples=0, grounded=0, low=1e12,
@@ -102,7 +102,7 @@ said = {"up": False, "down": False}
 
 
 def on_start(entity):
-    if "scr_title" in midgard.ui.screens:  # (Play, then Worlds' Play: the title pauses the game till then)
+    if "scr_title" in midgard.ui.screens:  # (Play, then Worlds' Play: the title pauses till then)
         midgard.ui.click("scr_title", "play")
         midgard.ui.click("scr_worlds", "play")
 

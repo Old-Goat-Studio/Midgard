@@ -143,8 +143,9 @@ Live logging starts here. Work done with the Menu Designer in ImageTransmorgrifi
 - Wrote tests (engine/tests/test_screens.cpp, editor/tests/test_ui_baker.py); engine tests 458 of 458 pass; the baker and design editor tests pass (16). For FirstDefault the colour comes out copper (0.74, 0.40, 0.28) with light text; the nine ready-made screens still pass their checks.
 - Not checked: a chosen row by eye (the screen test can't choose one, so only the colours and the generated rules were checked); a design whose buttons are very light or patterned, where the average face may not suit.
 
+- Cleared the old lint debt: added the SPDX header to editor/midgard_editor/docks/difficulty_editor.py and fixed the 28 ruff errors (long lines, a nested `if`, an ambiguous name) in the Menu, stat look, world type, objects and Skogr import files and their tests, by wrapping or splitting lines only. The licence check and ruff both pass; 112 related editor tests pass. Not run: the whole editor suite and the engine tests (no engine files changed).
+
 
 ## Open items
 
-- Pre-existing: `difficulty_editor.py` lacks the SPDX header; ruff errors in skogr_import.py and others.
 - Phase 5: the phone checks.

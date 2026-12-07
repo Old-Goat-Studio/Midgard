@@ -215,7 +215,8 @@ def fitted_collider(shape: dict[str, Any], scale: float = 1.0) -> dict[str, Any]
         d = [q - p for p, q in zip(a, b, strict=True)]
         length = math.sqrt(sum(c * c for c in d))
         # R = Ry(yaw) Rx(pitch) takes +Y to (sin p sin y, cos p, sin p cos y)
-        pitch = math.degrees(math.acos(max(-1.0, min(1.0, d[1] / length)))) if length > 1e-9 else 0.0
+        cos_pitch = max(-1.0, min(1.0, d[1] / length)) if length > 1e-9 else 1.0
+        pitch = math.degrees(math.acos(cos_pitch)) if length > 1e-9 else 0.0
         yaw = math.degrees(math.atan2(d[0], d[2])) if length > 1e-9 else 0.0
         return {"transform": {"position": [(p + q) / 2 for p, q in zip(a, b, strict=True)],
                               "rotation": [round(pitch, 4), round(yaw, 4), 0.0]},

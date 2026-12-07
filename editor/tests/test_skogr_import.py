@@ -21,10 +21,13 @@ def glb(mask: bool = False) -> bytes:
     nrm = [(0, 0, 1)] * 4
     uv = [(0, 1), (1, 1), (1, 0), (0, 0)]
     idx = [0, 1, 2, 0, 2, 3]
-    data = (b"".join(struct.pack("<3f", *p) for p in pos) + b"".join(struct.pack("<3f", *n) for n in nrm)
+    data = (b"".join(struct.pack("<3f", *p) for p in pos)
+            + b"".join(struct.pack("<3f", *n) for n in nrm)
             + b"".join(struct.pack("<2f", *t) for t in uv) + struct.pack("<6I", *idx))
-    views = [{"buffer": 0, "byteOffset": 0, "byteLength": 48}, {"buffer": 0, "byteOffset": 48, "byteLength": 48},
-             {"buffer": 0, "byteOffset": 96, "byteLength": 32}, {"buffer": 0, "byteOffset": 128, "byteLength": 24}]
+    views = [{"buffer": 0, "byteOffset": 0, "byteLength": 48},
+             {"buffer": 0, "byteOffset": 48, "byteLength": 48},
+             {"buffer": 0, "byteOffset": 96, "byteLength": 32},
+             {"buffer": 0, "byteOffset": 128, "byteLength": 24}]
     acc = [{"bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.5, 0, 0],
             "max": [0.5, 1, 0]},
            {"bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3"},
@@ -42,7 +45,8 @@ def glb(mask: bool = False) -> bytes:
     js = json.dumps(doc).encode()
     js += b" " * (-len(js) % 4)
     return (struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(data))
-            + struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(data), 0x004E4942) + data)
+            + struct.pack("<II", len(js), 0x4E4F534A) + js
+            + struct.pack("<II", len(data), 0x004E4942) + data)
 
 
 def package(folder, name="Forest", oak_variants=2):
@@ -62,14 +66,15 @@ def package(folder, name="Forest", oak_variants=2):
                              for k in range(oak_variants)]},
                {"id": "ivy", "name": "Ivy", "trunk_type": "Vine", "height": 5,
                 "rules": {"density": 2.5, "near_support": 2.0, "depth_max": 0},
-                "variants": [{"mesh": "meshes/ivy_0.glb", "collision": [{"shape": "soft", "radius": 2,
-                                                                         "height": 5}]}]}],
-           "rocks": [{"id": "boulder", "name": "Boulder", "rules": {"density": 0.8, "depth_min": -20,
-                                                                    "depth_max": 20},
+                "variants": [{"mesh": "meshes/ivy_0.glb",
+                              "collision": [{"shape": "soft", "radius": 2, "height": 5}]}]}],
+           "rocks": [{"id": "boulder", "name": "Boulder",
+                      "rules": {"density": 0.8, "depth_min": -20, "depth_max": 20},
                       "variants": [{"mesh": "meshes/boulder_0.glb",
                                     "collision": [{"shape": "convex", "points": [[0, 0, 0]],
                                                    "mesh": "meshes/boulder_0_hull0.glb"}]}]}],
-           "grass": [{"id": "grass", "name": "Undergrowth", "rules": {"density": 0.7, "height_max": 0.5},
+           "grass": [{"id": "grass", "name": "Undergrowth",
+                      "rules": {"density": 0.7, "height_max": 0.5},
                       "patch": {"mesh": "meshes/grass_patch.glb", "side": 2.0}, "clumps": []}]}
     (folder / "biome.json").write_text(json.dumps(doc))
     return folder

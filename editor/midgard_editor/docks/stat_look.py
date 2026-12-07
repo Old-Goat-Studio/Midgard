@@ -93,10 +93,10 @@ def preview_html(project: Project | None, stat: dict[str, Any], group: dict[str,
     else:
         value = f"{round(stats.number(body, 'start'))}"
     name = html.escape(stat["name"])
-    label = f'<span style="{css_of(project, body.get("label_style", {}), (where, "label_style"))}">' \
-            f"{name}</span>"
-    shown = f'<span style="{css_of(project, body.get("value_style", {}), (where, "value_style"))}">' \
-            f"{html.escape(value)}</span>"
+    label_css = css_of(project, body.get("label_style", {}), (where, "label_style"))
+    value_css = css_of(project, body.get("value_style", {}), (where, "value_style"))
+    label = f'<span style="{label_css}">{name}</span>'
+    shown = f'<span style="{value_css}">{html.escape(value)}</span>'
     row = f"{label}&nbsp;&nbsp;{shown}"
     if kind == "stat":
         row += ('<table width="220" cellspacing="0" cellpadding="0" style="margin-top: 3px">'

@@ -7,7 +7,8 @@ objects/skogr/<biome>/ folder, its simpler LOD drawn from a distance, and Skogr'
 the object's "shapes" collider: capsules round trunks, a convex hull per rock; small plants,
 vines and grass let the player through). Each item's population rule becomes a placement rule:
 
-    density (per 100 m^2)  -> spacing and chance (one candidate a cell; chance = density x cell / 100)
+    density (per 100 m^2)  -> spacing and chance (one candidate a cell;
+                              chance = density x cell / 100)
     variants               -> "variants": one picked per placement
     patch size and cover   -> "patch"
     near support (vines)   -> "near": within that distance of the biome's trees and rocks
@@ -69,7 +70,8 @@ def _spacing_chance(density_per_100m2: float, min_spacing: float) -> tuple[float
     return round(min(max(s, 0.5), 1000.0), 3), round(min(c, 1.0), 4)
 
 
-def _heights(rules: dict[str, Any], terrain: dict[str, Any], notes: list[str], who: str) -> list[float]:
+def _heights(rules: dict[str, Any], terrain: dict[str, Any], notes: list[str],
+             who: str) -> list[float]:
     """The height-above-sea window for Skogr's water-depth and height-share windows."""
     lo, hi = -1e6, 1e6
     dmin, dmax = float(rules.get("depth_min", -OPEN)), float(rules.get("depth_max", 0.0))
@@ -84,9 +86,9 @@ def _heights(rules: dict[str, Any], terrain: dict[str, Any], notes: list[str], w
         low, high = base - scale - sea, base + scale - sea
         lo = max(lo, low + hmin * (high - low))
         hi = min(hi, low + hmax * (high - low))
-        notes.append(f"{who}: its height window ({hmin:g} to {hmax:g} of the terrain's range) became "
-                     f"{lo:.0f} to {hi:.0f} m above the sea, from this world type's base and height "
-                     "scale; adjust it to suit the ground")
+        notes.append(f"{who}: its height window ({hmin:g} to {hmax:g} of the terrain's range) "
+                     f"became {lo:.0f} to {hi:.0f} m above the sea, from this world type's base "
+                     "and height scale; adjust it to suit the ground")
     if lo > hi:
         lo, hi = hi, lo
     return [round(lo, 3), round(hi, 3)]
@@ -104,13 +106,15 @@ def import_biome(project, folder, recipe: dict[str, Any]) -> ImportResult:
         raise SkogrError("biome.json isn't a Skogr biome package (Skogr: File > Export for game "
                          "engines)")
     if int(doc.get("version", 0)) > 1:
-        raise SkogrError(f"this package is version {doc['version']}, newer than this editor reads (1)")
+        raise SkogrError(f"this package is version {doc['version']}, newer than this editor "
+                         "reads (1)")
     name = str(doc.get("name") or folder.name)
     bslug = slug(name)
     prefix = f"skogr:{bslug}:"
     new_recipe = copy.deepcopy(recipe)
     terrain = new_recipe.setdefault("terrain", {})
-    kept = [r for r in terrain.get("placements", []) if not str(r.get("salt", "")).startswith(prefix)]
+    kept = [r for r in terrain.get("placements", [])
+            if not str(r.get("salt", "")).startswith(prefix)]
     notes: list[str] = []
     biome_names = [b.get("name") for b in terrain.get("biomes", [])]
     in_biome = [name] if name in biome_names else []
@@ -159,11 +163,13 @@ def import_biome(project, folder, recipe: dict[str, Any]) -> ImportResult:
             continue
         r = sp.get("rules", {})
         spacing, chance = _spacing_chance(r.get("density", 0.0), r.get("spacing", 0.0))
-        soft = all(s.get("shape") != "capsule" for v in sp["variants"] for s in v.get("collision", []))
+        soft = all(s.get("shape") != "capsule"
+                   for v in sp["variants"] for s in v.get("collision", []))
         tall = float(sp.get("height", 5.0))
         rule = {"variants": ids, "spacing": spacing, "chance": chance,
                 "slope": [float(r.get("slope_min", 0.0)), float(r.get("slope_max", 35.0))],
-                "height": _heights(r, terrain, notes, sp["name"]), "scale": [0.9, 1.1], "align": 0.0,
+                "height": _heights(r, terrain, notes, sp["name"]), "scale": [0.9, 1.1],
+                "align": 0.0,
                 "distance": 80.0 if soft else round(min(400.0, max(150.0, tall * 25.0)), 1),
                 "salt": prefix + sp["id"]}
         if float(r.get("patch_cover", 1.0)) < 1.0:
@@ -186,7 +192,8 @@ def import_biome(project, folder, recipe: dict[str, Any]) -> ImportResult:
         spacing, chance = _spacing_chance(r.get("density", 0.0), r.get("spacing", 0.0))
         rule = {"variants": ids, "spacing": spacing, "chance": chance,
                 "slope": [float(r.get("slope_min", 0.0)), float(r.get("slope_max", 90.0))],
-                "height": _heights(r, terrain, notes, rk["name"]), "scale": [0.8, 1.2], "align": 0.5,
+                "height": _heights(r, terrain, notes, rk["name"]), "scale": [0.8, 1.2],
+                "align": 0.5,
                 "distance": 150.0, "salt": prefix + rk["id"]}
         if float(r.get("patch_cover", 1.0)) < 1.0:
             rule["patch"] = {"size": max(float(r.get("patch_size", 12.0)), 1.0),
@@ -203,7 +210,8 @@ def import_biome(project, folder, recipe: dict[str, Any]) -> ImportResult:
         rule = {"object": oid, "spacing": float(patch.get("side", GRASS_SPACING)),
                 "chance": round(min(max(float(r.get("density", 0.85)), 0.0), 1.0), 4),
                 "slope": [float(r.get("slope_min", 0.0)), float(r.get("slope_max", 35.0))],
-                "height": _heights(r, terrain, notes, gr["name"]), "scale": [0.85, 1.15], "align": 1.0,
+                "height": _heights(r, terrain, notes, gr["name"]), "scale": [0.85, 1.15],
+                "align": 1.0,
                 "distance": 60.0, "salt": prefix + gr["id"]}
         if float(r.get("patch_cover", 1.0)) < 1.0:
             rule["patch"] = {"size": max(float(r.get("patch_size", 10.0)), 1.0),

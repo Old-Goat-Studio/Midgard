@@ -252,13 +252,14 @@ import midgard
 
 
 def on_start(entity):
-    midgard.ui.click("scr_title", "play")  # (Play, then Worlds' Play: the title pauses the game till then)
+    midgard.ui.click("scr_title", "play")  # (Play, then Worlds' Play: the title pauses till then)
     midgard.ui.click("scr_worlds", "play")
 """
 
 
 def press_new_game(tour) -> None:
-    """A script that presses the title's Play (and Worlds' Play) as the game starts (as a player would)."""
+    """A script that presses the title's Play (and Worlds' Play) as the game starts, as a player
+    would."""
     from midgard_editor.scene_model import Entity
     hub = next(e.id for e in tour.entities(MAIN_SCENE) if e.is_folder)
     tour.put_entity(Entity(tour.next_entity_id(), "Starter", hub, {
@@ -356,7 +357,7 @@ s = {"frame": 0}
 
 
 def on_start(entity):
-    if "scr_title" in midgard.ui.screens:  # (Play, then Worlds' Play: the title pauses the game till then)
+    if "scr_title" in midgard.ui.screens:  # (Play, then Worlds' Play: the title pauses till then)
         midgard.ui.click("scr_title", "play")
         midgard.ui.click("scr_worlds", "play")
 

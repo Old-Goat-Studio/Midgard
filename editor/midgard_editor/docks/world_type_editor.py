@@ -423,7 +423,8 @@ class WorldTypePanel(QWidget):
         row.addWidget(remove)
         skogr = QPushButton("Import Skogr Biome…")
         skogr.setToolTip("A biome exported from Skogr (File > Export for game engines): its trees, "
-                         "plants, rocks and grass become objects (each variant, with its collision), "
+                         "plants, rocks and grass become objects (each variant, with its "
+                         "collision), "
                          "and its rules placement rules here")
         skogr.clicked.connect(lambda _=False: self.import_skogr_biome())
         row.addWidget(skogr)

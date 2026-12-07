@@ -118,5 +118,5 @@ def on_start(entity):
     package = cook(project, tmp_path / "pkg").out_dir
     _scene, run = simulate(package, 2)
     assert run.returncode == 0, run.stderr
-    line = next(l for l in run.stdout.splitlines() if l.startswith("DIFF"))
+    line = next(x for x in run.stdout.splitlines() if x.startswith("DIFF"))
     assert line == "DIFF hard Hard 2.0 0.5 7.0 1 80.0 ['sphere_outside'] False"

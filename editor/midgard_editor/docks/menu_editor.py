@@ -846,10 +846,10 @@ class MenuEditor(QWidget):
                 elif kind == "check":
                     for binds, label in menus.CHECK_BINDS.items():
                         self.binds.addItem(label, binds)
-                if kind in menus.PORTAL_BINDS and kind != "text" or screen_role == "portal":
-                    if kind in menus.PORTAL_BINDS:  # (a portal menu's parts)
-                        binds, label = menus.PORTAL_BINDS[kind]
-                        self.binds.addItem(label, binds)
+                if (kind in menus.PORTAL_BINDS and kind != "text" or screen_role == "portal") \
+                        and kind in menus.PORTAL_BINDS:  # (a portal menu's parts)
+                    binds, label = menus.PORTAL_BINDS[kind]
+                    self.binds.addItem(label, binds)
                 for binds, label in menus.WORLD_BINDS.get(kind, []):  # (6.2's screens)
                     self.binds.addItem(label, binds)
                 if e.get("binds") and self.binds.findData(e["binds"]) < 0:
