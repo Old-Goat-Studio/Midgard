@@ -206,6 +206,7 @@ void Game::use_world(const std::filesystem::path& folder) {
         stats_.restore(nlohmann::json::parse(*s, nullptr, false));
     play_seconds_ = 0.0;
     autosave_clock_ = 0.0;
+    arrival_save_wait_ = -1.0;
     if (const auto p = world_->value("play_seconds")) {
         try {
             play_seconds_ = std::max(0.0, std::stod(*p));
@@ -578,6 +579,13 @@ std::string Game::write_slot(save_slots::Kind kind, const std::string& name,
     }
 }
 
+bool Game::world_in_view() const {
+    if (!world_ || change_ || !portal_open_.empty()) return false;
+    for (const std::string& id : hud_.screens())
+        if (const ScreenDef* s = screen(id); s && s->modal) return false;
+    return true;
+}
+
 std::string Game::save_game(const std::string& name, const std::string& replace) {
     return write_slot(save_slots::Kind::Manual, name, replace);
 }
@@ -728,6 +736,7 @@ void Game::update(const Actions& actions, float dt) {
         autosave_clock_ += real_dt;
         const int minutes = settings_.saves.autosave_minutes;
         if (minutes > 0 && autosave_clock_ >= minutes * 60.0) autosave();
+        if (arrival_save_wait_ >= 0.0 && (arrival_save_wait_ -= real_dt) < 0.0) autosave();
     }
     update_scene_change(dt);
     time_events_ = std::move(skipped_);
@@ -2979,7 +2988,8 @@ void Game::update_scene_change(float dt) {
     fade_ = 1.0f - part;
     if (part >= 1.0f) {
         change_.reset();
-        if (world_ && settings_.saves.autosave_room_change) autosave();  // (arrived)
+        if (world_ && settings_.saves.autosave_room_change)
+            arrival_save_wait_ = kArrivalSaveDelay;  // (arrived: saved once the view is of it)
         fade_ = 0.0f;
     }
 }

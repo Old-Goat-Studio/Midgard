@@ -6027,6 +6027,53 @@ TEST_CASE("saving: named, quick and autosaves; loading rolls the world and the c
     CHECK_FALSE(bare.load_slot("x"));
 }
 
+TEST_CASE("saving: a slot takes the picture the runtime has, when the settings ask for one") {
+    const auto pkg = two_rooms();
+    midgard::Game game(pkg->dir);
+    midgard::Actions actions(midgard::InputMap::defaults());
+    const auto frames = [&](int n) {
+        for (int i = 0; i < n; ++i) game.update(actions, 1.0f / 60.0f);
+    };
+    CHECK_FALSE(game.world_in_view());  // (no world kept)
+    game.use_world(pkg->dir / "world");
+    frames(2);
+    CHECK(game.world_in_view());
+    // No source set: no picture.
+    const std::string plain = game.save_game("Plain");
+    CHECK_FALSE(game.slots().front().info.has_thumbnail);
+    std::vector<std::uint8_t> picture = {0x89, 'P', 'N', 'G', 9, 9};
+    int asked = 0;
+    game.set_thumbnail_source([&] {
+        ++asked;
+        return picture;
+    });
+    const std::string with = game.save_game("With");
+    REQUIRE_FALSE(with.empty());
+    const auto slot = midgard::save_slots::find(game.world()->folder(), with);
+    REQUIRE(slot.has_value());
+    REQUIRE(slot->info.has_thumbnail);
+    std::ifstream in(midgard::save_slots::thumbnail(*slot), std::ios::binary);
+    const std::vector<char> back((std::istreambuf_iterator<char>(in)), {});
+    CHECK(back.size() == picture.size());
+    CHECK(asked == 1);
+    // Empty bytes: none. Turned off in the settings: not even asked.
+    picture.clear();
+    CHECK_FALSE(midgard::save_slots::find(game.world()->folder(), game.save_game("Empty"))
+                    ->info.has_thumbnail);
+    game.set_game_settings(nlohmann::json::parse(R"({"saves": {"thumbnails": false}})"));
+    picture = {1, 2, 3};
+    asked = 0;
+    CHECK_FALSE(midgard::save_slots::find(game.world()->folder(), game.save_game("Off"))
+                    ->info.has_thumbnail);
+    CHECK(asked == 0);
+    // Not in view during a change of scene.
+    game.change_scene("scn_cave", "e9_in", 0.5f);
+    frames(5);
+    CHECK_FALSE(game.world_in_view());
+    frames(120);
+    CHECK(game.world_in_view());
+}
+
 TEST_CASE(
     "saving: the settings decide the slots allowed; autosaves on a change of scene, the timer, "
     "and quitting") {
@@ -6060,6 +6107,8 @@ TEST_CASE(
     game.change_scene("scn_cave", "e9_in", 0.0f);
     frames(6);
     REQUIRE(game.scene().id == "scn_cave");
+    CHECK(autos() == 0);  // (it waits a moment, for the picture to be of the new scene)
+    frames(int(midgard::Game::kArrivalSaveDelay * 60.0) + 3);
     CHECK(autos() == 1);
     for (const auto& s : game.slots())
         if (s.info.kind == midgard::save_slots::Kind::Auto) CHECK(s.info.scene == "scn_cave");

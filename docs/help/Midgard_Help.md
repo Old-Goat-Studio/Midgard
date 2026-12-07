@@ -2198,6 +2198,12 @@ def on_trigger_enter(entity, other):   # a save point
     midgard.ui.notify("Game saved")
 ```
 
+Each slot keeps a small picture (320 x 180) of what the player was looking at, the HUD included.
+The game takes one every few seconds while the world is in view, and again soon after the player
+arrives in a new scene, so a slot saved from a menu shows the world as it was before the menu
+opened. (The Project Page's Save settings can turn the pictures off.) An autosave for a change of
+scene waits about a second after arriving, for its picture to be of the new scene.
+
 Slots are not yet on any screen: the Save and Load screens come next.
 
 ### Difficulty: `midgard.difficulty`

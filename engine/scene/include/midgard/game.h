@@ -225,6 +225,12 @@ public:
     const std::string& save_error() const { return save_error_; }
     // Seconds played in this world (counted while no pausing screen shows), kept in its save.
     double play_seconds() const { return play_seconds_; }
+    // Whether the player is looking at the world: no screen over it, no portal menu, no change of
+    // scene under way (the runtime takes slots' pictures only then).
+    bool world_in_view() const;
+    // A change of scene's autosave waits this long (of play) after the player arrives, so the
+    // slot's picture is of the new scene.
+    static constexpr double kArrivalSaveDelay = 0.75;
     // A small picture (PNG bytes) of what the player sees, for slots; the runtime sets it. None
     // set, or empty bytes: slots have no picture.
     void set_thumbnail_source(std::function<std::vector<std::uint8_t>()> source) {
@@ -753,7 +759,9 @@ private:
     std::vector<SaveEvent> save_events_;
     std::function<std::vector<std::uint8_t>()> thumbnail_source_;
     double play_seconds_ = 0.0;
-    double autosave_clock_ = 0.0;  // seconds of play since the last save of any kind
+    double autosave_clock_ = 0.0;
+    double arrival_save_wait_ = -1.0;  // seconds until the autosave for a change of scene (<0:
+                                       // none)  // seconds of play since the last save of any kind
     std::filesystem::path characters_folder_;
     std::optional<CharacterInfo> character_;
     bool character_chosen_ = false;                // (by choose_character, or use_world)

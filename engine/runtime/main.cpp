@@ -293,6 +293,15 @@ public:
     virtual bool flying() const { return false; }
     // The input context the actions are in this frame (midgard/input.h).
     virtual std::string input_context() const { return "on_foot"; }
+    // Pictures for save slots (milestone 6.3): whether the player is looking at the world (so a
+    // picture of the screen is of it), the scene they are in, and a small picture taken (PNG
+    // bytes), with the scene it was of. Without a game: never in view.
+    virtual bool world_in_view() const { return false; }
+    virtual std::string scene_id() const { return ""; }
+    virtual void set_thumbnail(std::vector<uint8_t> png, const std::string& scene) {
+        (void)png;
+        (void)scene;
+    }
     // The touch controls' buttons (the Input editor's Touch Layout).
     virtual midgard::TouchLayout touch_layout() const { return midgard::default_touch_layout(); }
     // The Menu editor's screens (6.0), and the game's state of them: which are shown, and the
@@ -459,6 +468,10 @@ public:
             m.game_version.c_str(), m.entry_scene.c_str(),
             game_.scene().registry.view<midgard::EntityInfo>().size(), m.editor_build.c_str());
         game_.set_show_navigation(true);  // (with the collider outlines: F4)
+        // Slots' pictures: the last one taken, if it was of the scene the player is in.
+        game_.set_thumbnail_source([this] {
+            return thumbnail_scene_ == game_.scene().id ? thumbnail_ : std::vector<uint8_t>{};
+        });
     }
     ~GameSource() override {
         try {
@@ -926,6 +939,12 @@ public:
                                     std::istreambuf_iterator<char>());
     }
     std::string input_context() const override { return game_.input_context(); }
+    bool world_in_view() const override { return game_.world_in_view(); }
+    std::string scene_id() const override { return game_.scene().id; }
+    void set_thumbnail(std::vector<uint8_t> png, const std::string& scene) override {
+        thumbnail_ = std::move(png);
+        thumbnail_scene_ = scene;
+    }
     midgard::TouchLayout touch_layout() const override { return game_.game_settings().touch; }
     bool flying() const override {
         const entt::entity p = game_.camera_rig().player();
@@ -1171,6 +1190,8 @@ private:
 public:
 private:
     midgard::Game game_;
+    std::vector<uint8_t> thumbnail_;  // the last picture taken for slots (PNG bytes)
+    std::string thumbnail_scene_;     // ... and the scene it is of
     // Pictures chosen in the Menu editor since the game was cooked: their files.
     std::map<std::string, std::string> ui_image_files_;
     std::map<std::string, std::string> ui_font_folders_;  // (and fonts: their folders)
@@ -2133,6 +2154,9 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
         bool running = true;
         bool background = false;  // the window is not visible and has no surface
         bool paused = false;      // the editor's Pause: drawn, but no gameplay
+        double in_view_seconds = 0.0, shot_age = 0.0;  // (the world in view; the last picture's)
+        bool shot_wanted = false;
+        std::string shot_scene;  // (the scene the last one was asked in)
         bool show_stats = opt.debug_overlay && opt.fixed_overlay.empty();
         bool show_physics = opt.debug_physics;
         if (!opt.fixed_overlay.empty()) renderer.set_overlay(opt.fixed_overlay);
@@ -2532,6 +2556,24 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
                 }
                 drawn =
                     renderer.render_frame(camera, source.light(camera.origin), draws, source.sky());
+            }
+            if (drawn) {  // a small picture of the world for save slots, taken now and then
+                if (const auto shot = renderer.take_capture()) {
+                    source.set_thumbnail(render::thumbnail_png(*shot, 320, 180), shot_scene);
+                    shot_wanted = false;
+                }
+                if (source.world_in_view())
+                    in_view_seconds += real_dt;
+                else
+                    in_view_seconds = 0.0;
+                shot_age += real_dt;
+                if (!shot_wanted && in_view_seconds > 0.3 &&
+                    (shot_age >= 3.0 || shot_scene != source.scene_id())) {
+                    renderer.request_capture();
+                    shot_wanted = true;
+                    shot_scene = source.scene_id();
+                    shot_age = 0.0;
+                }
             }
             if (drawn) {
                 ++frame;

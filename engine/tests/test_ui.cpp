@@ -36,6 +36,11 @@ std::unique_ptr<render::Renderer> offscreen(uint32_t w, uint32_t h) {
     }
 }
 
+uint32_t be32_of(const std::vector<uint8_t>& png, size_t at) {  // (a PNG's header numbers)
+    return (uint32_t(png[at]) << 24) | (uint32_t(png[at + 1]) << 16) |
+           (uint32_t(png[at + 2]) << 8) | png[at + 3];
+}
+
 ui::Options sized(uint32_t w, uint32_t h, float scale = 1.0f) {
     ui::Options o;
     o.width = w;
@@ -303,6 +308,47 @@ TEST_CASE("typing goes to a text field, and touch presses like a click") {
     u.update(0.2);
     CHECK(text_of(screen, "status") == "Pressed Two (1 time)");
     CHECK_FALSE(keyboard);
+}
+
+TEST_CASE("a frame is captured for a save slot's picture, and made small") {
+    auto renderer = offscreen(640, 360);
+    if (!renderer) return;
+    CHECK_FALSE(renderer->take_capture().has_value());  // (none asked for)
+    renderer->render_frame(render::Camera{}, render::Light{}, {}, {0.0f, 0.0f, 1.0f, 1.0f});
+    renderer->request_capture();
+    const auto shot = renderer->take_capture();
+    REQUIRE(shot.has_value());
+    CHECK(shot->width == 640);
+    CHECK(shot->height == 360);
+    REQUIRE(shot->rgba.size() == size_t(640) * 360 * 4);
+    CHECK(shot->rgba == renderer->read_pixels());
+    CHECK_FALSE(renderer->take_capture().has_value());  // (given once)
+    // Small: 320 x 180, a PNG with the shape kept, and the colour as drawn (blue).
+    const std::vector<uint8_t> png = render::thumbnail_png(*shot, 320, 180);
+    REQUIRE(png.size() > 33);
+    const uint8_t signature[8] = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
+    CHECK(std::equal(signature, signature + 8, png.begin()));
+    const auto be32 = [&](size_t at) {
+        return (uint32_t(png[at]) << 24) | (uint32_t(png[at + 1]) << 16) |
+               (uint32_t(png[at + 2]) << 8) | png[at + 3];
+    };
+    CHECK(be32(16) == 320);  // (IHDR's width and height)
+    CHECK(be32(20) == 180);
+    // The shape is kept, and a picture already small isn't made bigger.
+    render::Renderer::Capture wide;
+    wide.width = 400;
+    wide.height = 100;
+    wide.rgba.assign(size_t(400) * 100 * 4, 255);
+    const auto wide_png = render::thumbnail_png(wide, 320, 180);
+    REQUIRE(wide_png.size() > 33);
+    CHECK(be32_of(wide_png, 16) == 320);
+    CHECK(be32_of(wide_png, 20) == 80);
+    render::Renderer::Capture tiny;
+    tiny.width = 10;
+    tiny.height = 10;
+    tiny.rgba.assign(size_t(10) * 10 * 4, 255);
+    CHECK(be32_of(render::thumbnail_png(tiny, 320, 180), 16) == 10);
+    CHECK(render::thumbnail_png(render::Renderer::Capture{}, 320, 180).empty());
 }
 
 TEST_CASE("the UI is drawn over the scene, scaled, and gives its textures back") {

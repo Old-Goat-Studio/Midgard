@@ -259,6 +259,15 @@ struct Renderer::Impl {
     // Offscreen target
     Image offscreen_color;
     Buffer readback;
+    // A windowed frame copied for the game (Renderer::request_capture).
+    bool swap_can_copy = false;  // the swapchain was made with TRANSFER_SRC
+    Buffer capture;              // (made when first wanted, with the window's size)
+    VkExtent2D capture_extent{};
+    bool capture_wanted = false;             // the next frame is copied
+    bool capture_pending = false;            // copied by a frame that may not have finished
+    bool capture_done = false;               // ... and has
+    uint32_t capture_slot = 0;               // the frame slot that copied it
+    VkImage capture_image = VK_NULL_HANDLE;  // this frame's image to copy (record())
     // Shared: the HDR scene, its depth, and the output framebuffers (one per swapchain image)
     Image hdr;
     Image depth;
@@ -801,6 +810,8 @@ struct Renderer::Impl {
             info.imageExtent = extent;
             info.imageArrayLayers = 1;
             info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+            swap_can_copy = (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
+            if (swap_can_copy) info.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
             info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
             // Identity lets the compositor rotate the image on phones held in landscape
             // (pre-rotating in the renderer is an optimisation for later).
@@ -884,6 +895,8 @@ struct Renderer::Impl {
         destroy_image(depth);
         destroy_image(offscreen_color);
         destroy_buffer(readback);
+        destroy_buffer(capture);
+        capture_pending = capture_done = false;  // (the size changed: that picture goes)
         for (VkImageView v : swap_views) vkDestroyImageView(device, v, nullptr);
         swap_views.clear();
         for (VkSemaphore s : render_done) vkDestroySemaphore(device, s, nullptr);
@@ -3105,6 +3118,37 @@ struct Renderer::Impl {
             vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0,
                                  0, nullptr, 1, &barrier, 0, nullptr);
         }
+        if (!offscreen && capture_image != VK_NULL_HANDLE) {  // the window's frame, for the game
+            VkImageMemoryBarrier to{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+            to.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+            to.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            to.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+            to.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            to.srcQueueFamilyIndex = to.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            to.image = capture_image;
+            to.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                 VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &to);
+            VkBufferImageCopy copy{};
+            copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            copy.imageExtent = {extent.width, extent.height, 1};
+            vkCmdCopyImageToBuffer(cmd, capture_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                   capture.buffer, 1, &copy);
+            VkImageMemoryBarrier back = to;
+            back.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            back.dstAccessMask = 0;
+            back.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            back.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+            VkBufferMemoryBarrier host{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+            host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+            host.srcQueueFamilyIndex = host.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            host.buffer = capture.buffer;
+            host.size = VK_WHOLE_SIZE;
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT | VK_PIPELINE_STAGE_HOST_BIT,
+                                 0, 0, nullptr, 1, &host, 1, &back);
+        }
         check(vkEndCommandBuffer(cmd), "Ending a command buffer");
     }
 
@@ -3355,6 +3399,7 @@ bool Renderer::render_frame(const Camera& camera, const Light& light,
     Impl& r = *impl_;
     Impl::Frame& f = r.frames[r.frame_index];
     check(vkWaitForFences(r.device, 1, &f.fence, VK_TRUE, UINT64_MAX), "Waiting for a frame");
+    if (r.capture_pending && r.capture_slot == r.frame_index) r.capture_done = true;
 
     uint32_t image = 0;
     if (!r.offscreen) {
@@ -3525,6 +3570,18 @@ bool Renderer::render_frame(const Camera& camera, const Light& light,
     r.prepare_lines(f);
     r.prepare_palette(f, draws);
     check(vkResetCommandBuffer(f.cmd, 0), "Resetting a command buffer");
+    r.capture_image = VK_NULL_HANDLE;
+    if (!r.offscreen && r.capture_wanted && !r.capture_pending && r.swap_can_copy) {
+        if (!r.capture.buffer)
+            r.capture = r.create_buffer(VkDeviceSize(r.extent.width) * r.extent.height * 4,
+                                        VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
+        r.capture_image = r.swap_images[image];
+        r.capture_extent = r.extent;
+        r.capture_slot = r.frame_index;
+        r.capture_wanted = false;
+        r.capture_pending = true;
+        r.capture_done = false;
+    }
     r.record(f.cmd, r.framebuffers[r.offscreen ? 0 : image], draws, clear_color, f.set, f, cascades,
              data.view_proj);
 
@@ -3653,6 +3710,37 @@ std::vector<uint8_t> Renderer::read_pixels() {
     vmaInvalidateAllocation(r.allocator, r.readback.allocation, 0, VK_WHOLE_SIZE);
     const auto* src = static_cast<const uint8_t*>(r.readback.mapped);
     return {src, src + size_t(r.extent.width) * r.extent.height * 4};
+}
+
+void Renderer::request_capture() {
+    impl_->capture_wanted = true;
+}
+
+std::optional<Renderer::Capture> Renderer::take_capture() {
+    Impl& r = *impl_;
+    Capture out;
+    if (r.offscreen) {
+        if (!r.capture_wanted) return std::nullopt;
+        r.capture_wanted = false;
+        out.width = r.extent.width;
+        out.height = r.extent.height;
+        out.rgba = read_pixels();
+        return out;
+    }
+    if (!r.capture_pending) return std::nullopt;
+    if (!r.capture_done && vkGetFenceStatus(r.device, r.frames[r.capture_slot].fence) != VK_SUCCESS)
+        return std::nullopt;
+    r.capture_pending = false;
+    r.capture_done = false;
+    vmaInvalidateAllocation(r.allocator, r.capture.allocation, 0, VK_WHOLE_SIZE);
+    out.width = r.capture_extent.width;
+    out.height = r.capture_extent.height;
+    const auto* src = static_cast<const uint8_t*>(r.capture.mapped);
+    out.rgba.assign(src, src + size_t(out.width) * out.height * 4);
+    if (r.color_format == VK_FORMAT_B8G8R8A8_SRGB || r.color_format == VK_FORMAT_B8G8R8A8_UNORM)
+        for (size_t i = 0; i + 3 < out.rgba.size(); i += 4) std::swap(out.rgba[i], out.rgba[i + 2]);
+    for (size_t i = 3; i < out.rgba.size(); i += 4) out.rgba[i] = 255;
+    return out;
 }
 
 void Renderer::recreate_surface() {

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -306,6 +307,18 @@ public:
     // Offscreen only: the last frame as tightly packed RGBA8, top row first.
     std::vector<uint8_t> read_pixels();
 
+    // A copy of a frame for the game (save slots' pictures), from a window as well: the next
+    // frame drawn (an offscreen renderer: the last) is copied, and take_capture() gives it once
+    // the GPU has finished with it, normally a frame or two later, without making the game wait.
+    // Nothing comes if the swapchain can't be copied from. One at a time: a request made while
+    // one is on its way is the same one.
+    struct Capture {
+        uint32_t width = 0, height = 0;
+        std::vector<uint8_t> rgba;  // tightly packed RGBA8, top row first
+    };
+    void request_capture();
+    std::optional<Capture> take_capture();
+
     uint32_t width() const;
     uint32_t height() const;
     std::string device_name() const;
@@ -324,6 +337,11 @@ private:
 // A right-handed perspective projection for Vulkan (depth 0..1, y flipped).
 // (Reversed depth: the near plane maps to 1 and the far plane to 0.)
 glm::mat4 perspective(float fov_y_radians, float aspect, float near_plane, float far_plane);
+
+// A capture made small for a picture to keep: scaled down (never up) to fit in `max_width` by
+// `max_height`, the shape kept, as PNG bytes. Empty if the capture is empty.
+std::vector<uint8_t> thumbnail_png(const Renderer::Capture& capture, uint32_t max_width,
+                                   uint32_t max_height);
 
 // Writes RGBA8 pixels as a PNG. Returns false on failure.
 bool write_png(const std::string& path, uint32_t width, uint32_t height,
