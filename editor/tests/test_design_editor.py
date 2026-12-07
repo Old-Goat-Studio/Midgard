@@ -45,6 +45,31 @@ def test_the_project_page_chooses_the_design_and_undo_changes_it_back(qtbot, pro
     assert page.ui_design.currentData() == ""
 
 
+def test_the_project_page_sets_the_sizes_the_design_is_baked_at(qtbot, project, design):
+    page = ProjectPage()
+    qtbot.addWidget(page)
+    page.set_project(project)
+    page.show_game_settings()
+    assert page.ui_scales.text() == "1, 2" and not page.ui_scales.isEnabled()  # (no design yet)
+    page.ui_design.setCurrentIndex(1)
+    page._set_design(design.id)
+    assert page.ui_scales.isEnabled()
+    page.ui_scales.setText("1, 3x 2")
+    page._set_scales()
+    assert ui_baker.configured_scales(project) == (1.0, 2.0, 3.0)
+    assert page.ui_scales.text() == "1, 2, 3"
+    page.ui_scales.setText("two")           # (not a list: put back)
+    page._set_scales()
+    assert page.ui_scales.text() == "1, 2, 3"
+    page.ui_scales.setText("1, 9")          # (out of range: put back)
+    page._set_scales()
+    assert ui_baker.configured_scales(project) == (1.0, 2.0, 3.0)
+    project.undo_stack.undo()
+    assert ui_baker.configured_scales(project) == ui_baker.DEFAULT_SCALES
+    assert page.ui_scales.text() == "1, 2"
+    assert ui_baker.parse_scales("") is None and ui_baker.parse_scales("1 2 3 1.5 2.5") is None
+
+
 def test_an_element_picks_its_look_from_the_designs_elements(qtbot, project, design):
     editor = MenuEditor()
     qtbot.addWidget(editor)

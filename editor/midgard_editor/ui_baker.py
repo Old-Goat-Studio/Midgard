@@ -130,6 +130,24 @@ def clean_scales(scales) -> tuple[float, ...]:
     return tuple(values) or DEFAULT_SCALES
 
 
+def parse_scales(text: str) -> tuple[float, ...] | None:
+    """The scales typed as "1, 2" (commas or spaces; an "x" after a number is allowed): each
+    from 0.5 to 4, up to MAX_SCALES of them. None for text that isn't such a list."""
+    parts = [p.strip().lower().rstrip("x") for p in text.replace(",", " ").split()]
+    try:
+        values = sorted({round(float(p), 2) for p in parts})
+    except ValueError:
+        return None
+    if not values or len(values) > MAX_SCALES or not all(0.5 <= v <= 4.0 for v in values):
+        return None
+    return tuple(values)
+
+
+def scales_text(scales) -> str:
+    """The scales as the Project Page shows them: "1, 2" (or "1, 1.5, 3")."""
+    return ", ".join(f"{s:g}" for s in clean_scales(scales))
+
+
 def default_plan(info: DesignInfo, scales=DEFAULT_SCALES) -> tuple[list[Request], list[str]]:
     """Every element of the design in each of its states at each scale, at the size it is baked
     (see the module's docstring), and the elements that can't be baked yet and why."""

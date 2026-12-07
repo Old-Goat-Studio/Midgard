@@ -126,9 +126,12 @@ Live logging starts here. Work done with the Menu Designer in ImageTransmorgrifi
 - Fixed the status lines on the Worlds and Characters screens ("Renamed to ...", "Playing as ..."): they no longer carry a yellow colour of their own and are italic, so they read dark on a design's cream panel and light on Midgard's dark one (editor/midgard_editor/menus.py). Only screens made from now on get this; a game's existing screens keep their colours.
 - Checked: screenshots of both screens with text in the lines, with FirstDefault and with Midgard's own look; the menus and worlds screens tests pass (26). Not checked: in a running game.
 
+- Added the Project Page's **Design sizes** box for the sizes an interface design is baked at (it was only a setting in the project's config): type a list such as "1, 2" or "1, 2, 3" (0.5 to 4, up to four); a list that isn't one is put back; it is one undo step, greyed out when the project uses no design, and the Menu editor's preview rebakes when it changes (editor/midgard_editor/docks/project_page.py, ui_baker.py parse and show helpers). Added a test (editor/tests/test_design_editor.py) and a help sentence (docs/help/Midgard_Help.md).
+- Checked: the design editor and baker tests pass (15). Not checked: the box in the open editor by eye; a cook at three sizes.
+
 
 ## Open items
 
-- Interface designs: no UI for `ui_design_scales`; the splash screen can't use a design (it loads before the game); tabs map to no element kind; disabled button text needs the designer's `background` parameter; list row selection tint is Midgard's own.
+- Interface designs: the splash screen can't use a design (it loads before the game); tabs map to no element kind; disabled button text needs the designer's `background` parameter; list row selection tint is Midgard's own.
 - Pre-existing: `difficulty_editor.py` lacks the SPDX header; ruff errors in skogr_import.py and others.
 - Phase 5: the phone checks.

@@ -1419,7 +1419,7 @@ and border, unless you give it a Fill or Border of its own.
 **An interface design.** A look made in ImageTransmorgrifier's Menu Designer can dress every
 screen at once. **Assets ▸ Import Interface Design...** brings a design (a `.itdesign` folder) into
 the project; choose it as the **Interface design** on the Project Page (the `ui_design` setting) and the cook bakes its pictures into
-the game, at the UI scales in `ui_design_scales` (1 and 2 unless you say otherwise), with the
+the game, at the sizes in **Design sizes** on the Project Page (1 and 2 unless you say otherwise: 1 for an ordinary screen, 2 for a phone or high-density screen, 3 for the sharpest phones; each adds pictures to the game), with the
 artist's notice added to the credits. Then buttons, panels, text boxes, lists, check boxes and
 option buttons are drawn from the design's pictures, each in the design's own colours for
 hovered, pressed, ticked, focused and disabled. Each element uses the design's default of its

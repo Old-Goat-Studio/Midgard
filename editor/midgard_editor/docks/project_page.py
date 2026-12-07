@@ -183,6 +183,14 @@ class ProjectPage(QScrollArea):
             "Design...). Its pictures are baked into the finished game. A screen's element can "
             "ask for another of the design's, or for Midgard's own look")
         self.ui_design.activated.connect(lambda _i: self._set_design(self.ui_design.currentData()))
+        self.ui_scales = QLineEdit()
+        self.ui_scales.setPlaceholderText("1, 2")
+        self.ui_scales.setToolTip(
+            "The sizes the design's pictures are drawn at, so they stay sharp: 1 for an ordinary "
+            "screen, 2 for a high-density screen or a phone, 3 for the sharpest phones. Each "
+            "size adds pictures to the finished game (up to four sizes, 0.5 to 4). Leave it at "
+            "1, 2 unless a phone looks soft")
+        self.ui_scales.editingFinished.connect(self._set_scales)
         self.menu_music = FreshComboBox(self.show_game_settings)
         self.menu_music.setToolTip("A playlist (the Audio panel's) that plays while a menu shows, "
                                    "over the scene's music; a screen can keep it off")
@@ -199,6 +207,7 @@ class ProjectPage(QScrollArea):
         screens.addRow("Menu pointer", self.pointer)
         screens.addRow("Menu music", self.menu_music)
         screens.addRow("Interface design", self.ui_design)
+        screens.addRow("Design sizes", self.ui_scales)
         screens.addRow("Starts", self.window_mode)
         layout = QVBoxLayout(body)
         layout.addWidget(self.heading)
@@ -247,6 +256,9 @@ class ProjectPage(QScrollArea):
         p = self.project
         if p is None:
             return
+        if not self.ui_scales.hasFocus():
+            self.ui_scales.setText(ui_baker.scales_text(ui_baker.configured_scales(p)))
+        self.ui_scales.setEnabled(bool(ui_baker.configured_design(p)))
         shown = self.ui_design.findData(ui_baker.configured_design(p))
         if shown >= 0 and shown != self.ui_design.currentIndex():  # (an undo, say)
             self.ui_design.setCurrentIndex(shown)
@@ -336,6 +348,22 @@ class ProjectPage(QScrollArea):
         if self.project is not None and ui_baker.configured_design(self.project) != design_id:
             self.project.undo_stack.push(SetConfigCommand(
                 self.project, ui_baker.CONFIG_KEY, design_id, "interface design"))
+
+    def _set_scales(self) -> None:
+        """The sizes the design is baked at, typed in: a list that isn't one is put back."""
+        if self.project is None:
+            return
+        scales = ui_baker.parse_scales(self.ui_scales.text())
+        if scales is None:
+            self.ui_scales.setText(ui_baker.scales_text(ui_baker.configured_scales(self.project)))
+            return
+        if scales == ui_baker.configured_scales(self.project):
+            self.ui_scales.setText(ui_baker.scales_text(scales))
+            return
+        value = None if scales == ui_baker.DEFAULT_SCALES else list(scales)
+        self.project.undo_stack.push(SetConfigCommand(
+            self.project, ui_baker.CONFIG_SCALES, value, "interface design sizes"))
+        self.ui_scales.setText(ui_baker.scales_text(scales))
 
     def _error_log_toggled(self, on: bool) -> None:
         if self.project is not None and bool(self.project.config.get("error_log", True)) != on:
