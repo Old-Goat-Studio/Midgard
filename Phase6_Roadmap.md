@@ -158,7 +158,7 @@ the world list, New World and character select.
 **Exit:** a player makes two worlds of different shapes and difficulties, plays one, switches to
 the other with the same character, and comes back to find the first as they left it.
 
-#### 6.3 Save and load · M (under way: step 1 built; the three decisions below were agreed 2026-12-07)
+#### 6.3 Save and load · M ✅ (built 2026-12-07; the three decisions below were agreed that day; exit run by `test_the_exit_of_6_3_*`)
 The Save editor (autosave triggers, slots, quicksave), manual save slots with thumbnails in
 single-player, the save/load screen, and save migrations carried in the package.
 **Exit:** autosave on a room change, a manual save with its thumbnail, load it; then a game
@@ -217,7 +217,7 @@ the world. Every write is whole-then-rename, as `world.json` is now, so a crash 
    that every format between the oldest kept and the current one has a way forward, the game
    copying an old slot before changing it (`slots/<slot>/before-<format>/`), and a clear message
    when a save is newer than the game (never loaded, never changed).
-7. **Exit:** the World Tour autosaves on a room change, a manual save with its picture is
+7. ✅ (built 2026-12-07) **Exit:** the World Tour autosaves on a room change, a manual save with its picture is
    made and loaded; then a build with a changed save format loads the old save and keeps a copy.
 
 *Tests.* Engine: a slot round trip (clock, place, scenes, state, character); autosaves keep

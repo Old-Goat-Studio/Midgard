@@ -519,3 +519,115 @@ def test_portals_every_world_and_the_hub_have_one_and_e_opens_its_list(tmp_path)
     assert run.returncode == 0, run.stderr
     dump = json.loads(run.stdout[run.stdout.rindex("\n{") + 1:])
     assert dump["portals"]["open"] == hub
+
+
+SAVE_SCRIPT = """
+import json
+
+import midgard
+
+OTHER = "{other}"
+MODE = "{mode}"
+s = {{"f": 0}}
+
+
+def slots_text():
+    return json.dumps([[x["id"], x["kind"], x["name"], x["scene"], x["format"]]
+                       for x in midgard.save.slots()])
+
+
+def on_start(entity):
+    if "scr_title" in midgard.ui.screens:  # (Play, then Worlds' Play)
+        midgard.ui.click("scr_title", "play")
+        midgard.ui.click("scr_worlds", "play")
+    if MODE == "save":
+        midgard.save.on_saved(lambda x: print("SAVEDAT", s["f"], x["id"], x["kind"]))
+
+
+def on_update(entity, dt):
+    s["f"] += 1
+    f = s["f"]
+    if MODE == "save":
+        if f == 20:
+            midgard.rooms.change(OTHER)  # (an autosave follows the arrival)
+        elif f == 400:
+            print("AUTOS", slots_text())
+            made = midgard.save.save("Exit")
+            print("MADE", made["id"], made["scene"])
+    elif f == 10:  # (a later run of the game: load the one made)
+        wanted = [x["id"] for x in midgard.save.slots() if x["name"] == "Exit"]
+        print("LOADING", wanted)
+        midgard.save.load(wanted[0])
+    elif f == 60:
+        print("LOADED", midgard.rooms.current, slots_text())
+"""
+
+
+@needs_engine
+def test_the_exit_of_6_3_the_tour_saves_loads_and_brings_an_older_save_forward(tmp_path):
+    """6.3's exit: a room change autosaves; a manual save is made and loaded (the world comes
+    back in the scene it was saved in); then a build with a changed save format loads that old
+    save, keeps a copy of it, and brings it forward."""
+    import sqlite3
+    import subprocess
+
+    from midgard_editor import about, menus
+    from midgard_editor.scene_model import Entity
+    if not about.runtime_candidates():
+        pytest.skip("the runtime isn't built here")
+    tour = world_tour.make_world_tour(tmp_path / "exit")
+    other = next(x["id"] for x in scenes.load_all(tour) if x["name"] == "Archipelago")
+    world = tmp_path / "world"
+
+    def play(mode: str, name: str, frames: int):
+        script = tour.root / "scripts" / "exit_saves.py"
+        script.write_text(SAVE_SCRIPT.format(other=other, mode=mode), encoding="utf-8")
+        for scene in (MAIN_SCENE, other):  # (the script goes where the player does)
+            if not any(e.name == "Exit Saves" for e in tour.entities(scene)):
+                tour.put_entity(Entity(tour.next_entity_id(), "Exit Saves", None, {
+                    "transform": {}, "script": {"module": "exit_saves"}}), scene)
+        out = cook(tour, tmp_path / name).out_dir
+        run = subprocess.run([str(about.runtime_candidates()[0]), "--package", str(out),
+                              "--simulate", str(frames), "--dump-scene", "--world", str(world)],
+                             capture_output=True, text=True, timeout=300)
+        assert run.returncode == 0, run.stderr[-2000:]
+        dump = json.loads(run.stdout[run.stdout.rindex("\n{") + 1:])
+        return dump, run.stdout.splitlines()
+
+    # The first game: a change of scene autosaves, then a manual save.
+    dump, lines = play("save", "v1", 460)
+    autos = json.loads(next(x for x in lines if x.startswith("AUTOS "))[6:])
+    assert [a[1] for a in autos] == ["auto"], autos
+    assert autos[0][3] == other and autos[0][4] == 1  # (the scene arrived in; the format)
+    made = next(x for x in lines if x.startswith("MADE ")).split()
+    assert made[2] == other
+    assert dump["scene"] == other
+    slots = sorted(p.name for p in (world / "slots").iterdir())
+    assert slots[0].startswith("auto-") and made[1] in slots and "auto" in "".join(slots)
+
+    # Another game, later: the manual save loaded: the world comes back in that scene.
+    dump, lines = play("load", "v1b", 120)
+    assert any(x.startswith("LOADING ['manual-") for x in lines), lines[-8:]
+    loaded = next(x for x in lines if x.startswith("LOADED "))
+    assert loaded.split()[1] == other
+    assert '"before-load"' in loaded  # (the world as it was kept, to undo the load)
+    assert dump["scene"] == other
+
+    # A new build of the game: save format 2, a value the old saves lack. It loads the old save,
+    # keeps a copy of it, and brings it forward.
+    settings = menus.game_settings(tour)
+    settings["saves"] = {"format": 2, "migrations": [{"from": 1, "steps": [
+        {"do": "default", "name": "exit_probe", "value": 7}]}]}
+    menus.save_game_settings(tour, settings)
+    dump, lines = play("load", "v2", 120)
+    assert any(x.startswith("LOADING ['manual-") for x in lines), lines[-8:]
+    assert dump["scene"] == other
+    assert (world / "world-before-1.db").is_file()  # (the world as the old game left it)
+    old_slot = world / "slots" / made[1]
+    assert (old_slot / "before-1" / "world.db").is_file()  # (the slot, as it was)
+    assert json.loads((old_slot / "save.json").read_text("utf-8"))["format"] == 1
+    with sqlite3.connect(world / "world.db") as con:
+        assert con.execute("SELECT value FROM meta WHERE name = 'save_format'").fetchone() == ("2",)
+        assert con.execute("SELECT value FROM state WHERE name = 'exit_probe'").fetchone() == ("7",)
+    with sqlite3.connect(world / "world-before-1.db") as con:
+        assert con.execute("SELECT value FROM state WHERE name = 'exit_probe'").fetchone() is None
