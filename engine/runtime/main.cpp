@@ -746,6 +746,11 @@ public:
         lines.insert(lines.end(), {a, b, c});
         return lines;
     }
+    // A stat's value look, in the default font for values where it picks none.
+    midgard::ScreenStyle value_look(midgard::ScreenStyle style) const {
+        if (style.font.empty()) style.font = game_.game_settings().fonts.values;
+        return style;
+    }
     std::optional<midgard::ui::HudData> hud() const override {
         midgard::ui::HudData d;
         const midgard::hud::HudState& h = game_.hud();
@@ -767,7 +772,7 @@ public:
             d.stats.push_back({s.id, s.name, s.kind == midgard::stats::Kind::stat,
                                game_.stats().get(s.id).value_or(0.0), s.capped() ? s.max : 0.0,
                                std::move(text), s.group, midgard::text_style_css(s.label_style),
-                               midgard::text_style_css(s.value_style)});
+                               midgard::text_style_css(value_look(s.value_style))});
         }
         // The groups they stand in (the Stats panel's; the game settings' hud_groups).
         for (const midgard::HudGroup& g : gs.hud_groups)
@@ -824,6 +829,8 @@ public:
         for (const midgard::stats::StatDef& s : game_.stats().defs())
             for (const midgard::ScreenStyle* style : {&s.label_style, &s.value_style})
                 if (style->font.starts_with("ui:")) out.push_back(style->font);
+        if (game_.game_settings().fonts.values.starts_with("ui:"))
+            out.push_back(game_.game_settings().fonts.values);
         return out;
     }
     void open_portal_now(const std::string& id) override { game_.open_portal(id); }
@@ -1023,6 +1030,9 @@ public:
             for (const auto& [content, file] :
                  message.value("images", nlohmann::json::object()).items())
                 if (file.is_string()) ui_image_files_[content] = file.get<std::string>();
+            for (const auto& [font, folder] :  // (the default fonts)
+                 message.value("fonts", nlohmann::json::object()).items())
+                if (folder.is_string()) ui_font_folders_[font] = folder.get<std::string>();
             game_.set_game_settings(message.value("settings", nlohmann::json::object()));
             acknowledge("applied settings.put");
             return;
@@ -1986,6 +1996,7 @@ void show_splash(SDL_Window* window, render::Renderer& renderer, const Options& 
         if (screen) {
             least = screen->seconds;
             screen->design = midgard::load_package_design(package_dir);  // (the game's look)
+            screen->fonts = midgard::load_game_settings(package_dir / m.database).fonts;
         }
     } catch (const std::exception&) {
     }

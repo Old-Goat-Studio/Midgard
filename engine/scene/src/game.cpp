@@ -59,6 +59,7 @@ Game::Game(const std::filesystem::path& package_dir)
     camera_->follow(scene_, 0.0f, camera_sweep());
     note_exits_inside();
     settings_ = load_game_settings(package_dir / package_.manifest.database);
+    attach_design();  // (and the default fonts)
     use_difficulty();
     // The title screen, as the game starts.
     if (const ScreenDef* title = screen_for("title")) hud_.show_screen(title->id);
@@ -1065,6 +1066,7 @@ void Game::set_game_settings(const nlohmann::json& settings) {
     if (was && music_) music_->release();  // (whatever plays next is chosen again)
     menu_music_on_ = false;
     settings_ = game_settings_from_json(settings.dump());
+    attach_design();  // (the default fonts)
     if (music_) music_->reserve(settings_.menu_music);
     use_difficulty();
 }
@@ -1088,6 +1090,7 @@ ScreenDef Game::portal_screen() const {
     const ScreenDef* own = screen_for("portal");
     ScreenDef screen = own ? *own : default_portal_screen();
     screen.design = design_;  // (Midgard's own isn't one of the scene's screens: no design yet)
+    screen.fonts = settings_.fonts;
     return screen;
 }
 
@@ -1370,7 +1373,10 @@ void Game::set_design_data(const std::string& json) {
 }
 
 void Game::attach_design() {
-    for (ScreenDef& s : scene_.screens) s.design = design_;
+    for (ScreenDef& s : scene_.screens) {
+        s.design = design_;
+        s.fonts = settings_.fonts;
+    }
 }
 
 const ScreenDef* Game::screen(const std::string& id) const {

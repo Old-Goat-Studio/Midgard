@@ -346,6 +346,7 @@ def _cook_assets(project: Project, out: Path, warnings: list[str],
     root = Path(project.root).resolve()
     used = {f for screen in menus.load_all(project) for f in menus.fonts_of(screen["screen"])}
     used |= {f for s in stats.load_all(project) for f in stats.fonts_of(s["stat"])}  # (HUD looks)
+    used |= set(menus.default_fonts_used(project))  # (the Project Page's default fonts)
     for font in used:
         for file in menus.font_files(project, font):
             rel = file.resolve().relative_to(root).as_posix()

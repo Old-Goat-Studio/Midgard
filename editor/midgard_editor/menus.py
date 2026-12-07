@@ -526,12 +526,41 @@ def fonts_of(screen: dict[str, Any]) -> list[str]:
 
 
 def font_folders(project: Project, screens: list[dict[str, Any]]) -> dict[str, str]:
-    """The fonts some screens use, by "ui:" folder: the folders (those that are there)."""
+    """The fonts some screens use (and the project's default fonts, which any text may fall
+    back on), by "ui:" folder: the folders (those that are there)."""
     out = {}
-    for s in screens:
-        for font in fonts_of(s.get("screen", s)):
-            if (folder := font_folder(project, font)) is not None:
-                out[font] = str(folder)
+    fonts = [font for s in screens for font in fonts_of(s.get("screen", s))]
+    for font in [*fonts, *default_fonts_used(project)]:
+        if (folder := font_folder(project, font)) is not None:
+            out[font] = str(folder)
+    return out
+
+
+# The project-wide default fonts (the Project Page's), kept in the game settings as "fonts":
+# {"captions": ..., "text": ..., "entries": ..., "values": ...}, each "" (Inconsolata),
+# "OpenDyslexic" or an Asset Library font ("ui:<folder>").
+DEFAULT_FONTS = {
+    "captions": ("Menu captions", "The text on buttons, check boxes and option buttons"),
+    "text": ("Menu text", "Text on screens, and the rows of lists"),
+    "entries": ("Entry boxes", "Text boxes and text areas (where the player types)"),
+    "values": ("Status values", "The HUD's numbers: a stat's value, a score, a count"),
+}
+
+
+def default_fonts(project: Project) -> dict[str, str]:
+    """The default fonts that are set (a key left out is Midgard's own)."""
+    fonts = game_settings(project).get("fonts")
+    if not isinstance(fonts, dict):
+        return {}
+    return {k: v for k, v in fonts.items() if k in DEFAULT_FONTS and isinstance(v, str) and v}
+
+
+def default_fonts_used(project: Project) -> list[str]:
+    """The Asset Library fonts the default fonts name (each once)."""
+    out: list[str] = []
+    for font in default_fonts(project).values():
+        if font.startswith(IMAGE_PREFIX) and font not in out:
+            out.append(font)
     return out
 
 
@@ -609,6 +638,14 @@ def settings_problems(project: Project) -> list[str]:
         if image and image_file(project, image) is None:
             found.append(f"The {names[key]} picture '{str(image)[3:]}' isn't in the project; "
                          "the game goes without it.")
+    for key, font in default_fonts(project).items():
+        if font.startswith(IMAGE_PREFIX) and not font_files(project, font):
+            found.append(f"The default font for {DEFAULT_FONTS[key][0].lower()} "
+                         f"'{font[len(IMAGE_PREFIX):]}' isn't in the project (or holds no .ttf "
+                         "or .otf); the game uses Inconsolata there.")
+        elif font and not font.startswith(IMAGE_PREFIX) and font not in BUILT_IN_FONTS:
+            found.append(f"The default font for {DEFAULT_FONTS[key][0].lower()} is '{font}', "
+                         "which Midgard doesn't have; the game uses Inconsolata there.")
     playlist = settings.get("menu_music", "")
     if playlist and music.load(project, playlist) is None:
         found.append(f"The menu music playlist '{playlist}' isn't in the project; menus are "

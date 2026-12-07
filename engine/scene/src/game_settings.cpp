@@ -31,6 +31,17 @@ GameSettings game_settings_from_json(const std::string& text) {
         s.crosshair_size = std::clamp(j["crosshair_size"].get<double>(), 4.0, 256.0);
     if (j.contains("menu_music") && j["menu_music"].is_string())
         s.menu_music = j["menu_music"].get<std::string>();
+    if (j.contains("fonts") && j["fonts"].is_object()) {
+        const auto font = [&](const char* key, std::string& out) {
+            if (j["fonts"].contains(key) && j["fonts"][key].is_string() &&
+                is_font_name(j["fonts"][key].get<std::string>()))
+                out = j["fonts"][key].get<std::string>();
+        };
+        font("captions", s.fonts.captions);
+        font("text", s.fonts.text);
+        font("entries", s.fonts.entries);
+        font("values", s.fonts.values);
+    }
     if (j.contains("touch")) s.touch = touch_layout_from_json(j["touch"]);
     if (j.contains("window") && j["window"].is_string() &&
         (j["window"] == "windowed" || j["window"] == "fullscreen"))

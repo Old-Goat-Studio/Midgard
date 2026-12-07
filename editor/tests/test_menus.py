@@ -798,3 +798,56 @@ def test_the_elements_list_stays_where_it_was_scrolled_to(editor, project, qtbot
     other = editor.new_from_template("game_over")
     editor.choose_screen(other)
     assert bar.value() == 0
+
+
+def test_the_default_fonts_are_set_on_the_project_page_and_travel_with_the_game(
+        qtbot, project, tmp_path):
+    from midgard_editor import asset_library
+    from midgard_editor.docks.project_page import ProjectPage
+    page = ProjectPage()
+    qtbot.addWidget(page)
+    page.set_project(project)
+    page.show_game_settings()
+    assert set(page.default_fonts) == {"captions", "text", "entries", "values"}
+    box = page.default_fonts["captions"]
+    assert [box.itemData(i) for i in range(box.count())] == ["", "OpenDyslexic"]
+    assert menus.default_fonts(project) == {}
+    # (OpenDyslexic for captions: one undo step)
+    page._set_font("captions", "OpenDyslexic")
+    assert menus.default_fonts(project) == {"captions": "OpenDyslexic"}
+    assert menus.game_settings(project)["fonts"] == {"captions": "OpenDyslexic"}
+    project.undo_stack.undo()
+    assert "fonts" not in menus.game_settings(project)
+    project.undo_stack.redo()
+    # (a library font for the HUD's numbers: it goes in the game, with its folder known)
+    source = tmp_path / "Serif"
+    source.mkdir()
+    (source / "Serif-Regular.ttf").write_bytes(engine_font_bytes())
+    asset_library.import_asset(project, [source], "fonts", "Serif", licence="OFL-1.1",
+                               author="Ann Author", title="Serif")
+    page.show_game_settings()
+    ref = next(iter(menus.gui_fonts(project)))
+    page._set_font("values", ref)
+    assert menus.default_fonts_used(project) == [ref]
+    assert menus.font_folders(project, []) == {ref: str(menus.font_folder(project, ref))}
+    assert menus.settings_problems(project) == []
+    result = cook(project, tmp_path / "pkg")
+    with zipfile.ZipFile(result.out_dir / "game.pak") as pak:
+        assert any(n.startswith("ui/") and n.endswith("Serif-Regular.ttf") for n in pak.namelist())
+    # (the screens' preview carries them)
+    editor = MenuEditor()
+    qtbot.addWidget(editor)
+    editor.set_project(project)
+    editor.new_screen("Menu")
+    editor.render()
+    # (back to Midgard's own: nothing left in the settings)
+    page._set_font("captions", "")
+    page._set_font("values", "")
+    assert "fonts" not in menus.game_settings(project)
+    # A font that isn't there, or that Midgard hasn't, is said.
+    settings = menus.game_settings(project)
+    settings["fonts"] = {"text": "ui:library/fonts/gone", "entries": "Comic Sans"}
+    menus.save_game_settings(project, settings)
+    said = menus.settings_problems(project)
+    assert any("menu text" in p and "gone" in p for p in said)
+    assert any("entry boxes" in p and "Comic Sans" in p for p in said)

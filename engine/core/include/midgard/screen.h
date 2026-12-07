@@ -150,6 +150,21 @@ struct ScreenElement {
     bool scroll = false;  // a panel: its contents scroll up and down
 };
 
+// The project-wide default fonts (the Project Page's): used where an element doesn't pick its own.
+// Each is "" (Midgard's: Inconsolata), "Inconsolata", "OpenDyslexic" or an Asset Library font
+// ("ui:<its folder>").
+struct DefaultFonts {
+    std::string captions;  // the text on buttons, check boxes and option buttons
+    std::string text;      // text elements, and the rows of lists
+    std::string entries;   // text boxes and text areas
+    std::string values;    // the HUD's stat values (the numbers)
+    bool operator==(const DefaultFonts&) const = default;
+};
+// The default for an element of this kind (screen_kinds); "" for none.
+std::string default_font_for(const DefaultFonts& fonts, const std::string& kind);
+// Whether this is a font the format knows (see DefaultFonts).
+bool is_font_name(const std::string& font);
+
 struct ScreenDef {
     std::string id, name;
     std::string role;             // "", splash, title, pause, settings, game_over
@@ -162,6 +177,10 @@ struct ScreenDef {
     // The interface design the package carries (the game attaches it to every screen it loads);
     // elements are drawn from it where it has a picture for them.
     std::shared_ptr<const Design> design;
+    // The default fonts (the game attaches them to every screen it loads, from its settings); an
+    // element's own font comes first. A screen's JSON may carry them as "default_fonts" (the
+    // Menu editor's preview does).
+    DefaultFonts fonts;
 
     const ScreenElement* find(const std::string& element) const;
 };

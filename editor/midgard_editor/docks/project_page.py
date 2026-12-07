@@ -34,7 +34,7 @@ from ..project import (
 )
 from ..undo import SetConfigCommand, SetStringCommand
 from .difficulty_editor import DifficultyEditor, NewWorldOptions
-from .fresh_combo import FreshComboBox, decorate_pictures
+from .fresh_combo import FreshComboBox, decorate_fonts, decorate_pictures
 
 PREVIEW = {"logo": 160, "icon": 96}
 
@@ -200,6 +200,14 @@ class ProjectPage(QScrollArea):
             box.activated.connect(lambda _i, k=key, b=box: self._set_game(k, b.currentData()))
         self.crosshair_size.editingFinished.connect(
             lambda: self._set_game("crosshair_size", self.crosshair_size.value()))
+        # The default fonts (text that picks no font of its own): one for each kind of text.
+        self.default_fonts: dict[str, FreshComboBox] = {}
+        for key, (_label, tip) in menus.DEFAULT_FONTS.items():
+            box = FreshComboBox(self.show_game_settings)
+            box.setToolTip(f"{tip}. Used wherever the text doesn't pick a font of its own "
+                           "(Midgard's two, or one from the Asset Library's Fonts)")
+            box.activated.connect(lambda _i, k=key, b=box: self._set_font(k, b.currentData()))
+            self.default_fonts[key] = box
         screens = QFormLayout()
         screens.addRow("Crosshair", self.crosshair)
         screens.addRow("Crosshair shows", self.crosshair_views)
@@ -209,6 +217,8 @@ class ProjectPage(QScrollArea):
         screens.addRow("Interface design", self.ui_design)
         screens.addRow("Design sizes", self.ui_scales)
         screens.addRow("Starts", self.window_mode)
+        for key, box in self.default_fonts.items():
+            screens.addRow(f"{menus.DEFAULT_FONTS[key][0]} font", box)
         layout = QVBoxLayout(body)
         layout.addWidget(self.heading)
         layout.addLayout(form)
@@ -316,6 +326,20 @@ class ProjectPage(QScrollArea):
         if chosen_design and self.ui_design.findData(chosen_design) < 0:
             self.ui_design.addItem(f"(missing) {chosen_design}", chosen_design)
         self.ui_design.setCurrentIndex(max(0, self.ui_design.findData(chosen_design)))
+        chosen_fonts = menus.default_fonts(p)
+        library = sorted(menus.gui_fonts(p).items(), key=lambda kv: kv[1].lower())
+        for key, box in self.default_fonts.items():
+            chosen = chosen_fonts.get(key, "")
+            box.clear()
+            for ref, label in menus.BUILT_IN_FONTS.items():
+                box.addItem(label, ref)
+            for ref, label in library:
+                box.addItem(label, ref)
+            if chosen and box.findData(chosen) < 0:
+                box.addItem(f"(missing) {chosen[3:] if chosen.startswith('ui:') else chosen}",
+                            chosen)
+            box.setCurrentIndex(max(0, box.findData(chosen)))
+            decorate_fonts(box, lambda ref: menus.font_files(p, ref))
         self.crosshair_views.setCurrentIndex(max(0, self.crosshair_views.findData(
             settings.get("crosshair_views", "first"))))
         self.crosshair_size.setValue(int(settings.get("crosshair_size", 32)))
@@ -323,6 +347,26 @@ class ProjectPage(QScrollArea):
             settings.get("window", "windowed"))))
         self.new_world.refresh()
         self.difficulty.refresh()
+
+    def _set_font(self, key: str, font: str) -> None:
+        """One of the default fonts: one undo step ("": Midgard's own)."""
+        if self.project is None:
+            return
+        settings = menus.game_settings(self.project)
+        fonts = dict(settings.get("fonts") if isinstance(settings.get("fonts"), dict) else {})
+        if (fonts.get(key) or "") == (font or ""):
+            return
+        if font:
+            fonts[key] = font
+        else:
+            fonts.pop(key, None)
+        if fonts:
+            settings["fonts"] = fonts
+        else:
+            settings.pop("fonts", None)
+        what = menus.DEFAULT_FONTS[key][0].lower()
+        self.project.undo_stack.push(menus.SetGameSettingsCommand(
+            self.project, settings, f"Set the default font for {what}"))
 
     def _set_game(self, key: str, value) -> None:
         """One of the game's screen settings: one undo step."""

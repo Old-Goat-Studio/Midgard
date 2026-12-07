@@ -469,7 +469,8 @@ class PlaySession(QObject):
         settings = menus.game_settings(self.project)
         files = {i: str(f) for i in menus.settings_images(settings)
                  if (f := menus.image_file(self.project, i)) is not None}
-        self.send({"type": "settings.put", "settings": settings, "images": files})
+        self.send({"type": "settings.put", "settings": settings, "images": files,
+                   "fonts": menus.font_folders(self.project, [])})
 
     def show_screen(self, screen_id: str, shown: bool = True) -> None:
         """The Menu editor's Show in Game: the running game shows the screen (or hides it)."""

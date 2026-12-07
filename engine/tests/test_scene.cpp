@@ -5201,6 +5201,16 @@ TEST_CASE("game settings: the splash, crosshair, pointer and menu music; frozen 
     CHECK(s.pointer == "ui:p.png");
     CHECK(s.menu_music == "mus_menu");
     CHECK(midgard::game_settings_from_json("[]").crosshair_views == "first");
+    {  // (the default fonts; a name that isn't a font is ignored)
+        const midgard::GameSettings f = midgard::game_settings_from_json(
+            R"({"fonts": {"captions": "OpenDyslexic", "text": "ui:fonts/Serif", "entries": 7,
+                          "values": "Comic Sans"}})");
+        CHECK(f.fonts.captions == "OpenDyslexic");
+        CHECK(f.fonts.text == "ui:fonts/Serif");
+        CHECK(f.fonts.entries.empty());
+        CHECK(f.fonts.values.empty());
+        CHECK(midgard::game_settings_from_json("{}").fonts == midgard::DefaultFonts{});
+    }
     // How the game starts on a computer: windowed unless the settings say full screen.
     CHECK(s.window == "windowed");
     CHECK(midgard::game_settings_from_json(R"({"window": "fullscreen"})").window == "fullscreen");

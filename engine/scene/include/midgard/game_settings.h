@@ -31,8 +31,13 @@
 //                      "damage_dealt": 1.0,     deals (for scripts), how fast draining stats
 //                      "survival_scale": 1.0,   drain (hunger, thirst), and the designer's own
 //                      "values": {"loot": 2}}], numbers for scripts
-//    "difficulty": "normal"}                    the level a new world starts at (none: the
+//    "difficulty": "normal",                    the level a new world starts at (none: the
 //                                               first)
+//    "fonts": {"captions": "ui:...",            the default fonts (midgard/screen.h's
+//              "text": "", "entries": "",       DefaultFonts) for the text on buttons and
+//              "values": ""}}                   ticks, text and lists, text boxes, and the
+//                                               HUD's stat values: "", "Inconsolata",
+//                                               "OpenDyslexic" or an Asset Library font
 //
 // Pictures are "ui:" content (PNG or JPEG from the Asset Library's GUI section), packed in
 // game.pak. The splash is a screen (midgard/screen.h's role "splash"): the runtime reads it,
@@ -95,6 +100,7 @@ struct GameSettings {
     std::string menu_music;
     TouchLayout touch = default_touch_layout();
     std::string window = "windowed";  // or "fullscreen"
+    DefaultFonts fonts;
     std::vector<HudGroup> hud_groups = default_hud_groups();
     NewWorldOptions new_world;
     std::vector<Difficulty> difficulties;  // none: Midgard's Normal

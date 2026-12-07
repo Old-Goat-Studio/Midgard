@@ -579,11 +579,13 @@ class MenuEditor(QWidget):
             self.project.screens_changed.disconnect(self._changed)
             self.project.designs_changed.disconnect(self._design_asked)
             self.project.config_changed.disconnect(self._config_changed)
+            self.project.game_settings_changed.disconnect(self._changed)
         self.project = project
         if project is not None:
             project.screens_changed.connect(self._changed)
             project.designs_changed.connect(self._design_asked)
             project.config_changed.connect(self._config_changed)
+            project.game_settings_changed.connect(self._changed)  # (the default fonts)
         self.setEnabled(project is not None and menus.has_table(project))
         self._design_asked()
         self.refresh()
@@ -922,8 +924,9 @@ class MenuEditor(QWidget):
             images = menus.image_files(self.project, [{"screen": screen}])
             images.update(self._design_files)
             fonts = menus.font_folders(self.project, [{"screen": screen}])
+            shown = {**screen, "default_fonts": menus.default_fonts(self.project)}
             pixels, boxes, checks = screen_preview().render(
-                json.dumps(screen), w, h, scale, list(safe), scale > 1.0, images, fonts,
+                json.dumps(shown), w, h, scale, list(safe), scale > 1.0, images, fonts,
                 self._design_text)
             self.canvas.image = QImage(pixels, w, h, QImage.Format.Format_RGBA8888).copy()
             self.canvas.boxes = {k: tuple(v) for k, v in boxes.items()}

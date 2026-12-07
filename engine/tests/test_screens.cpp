@@ -633,6 +633,44 @@ TEST_CASE("an interface design: the HUD's stat bars are drawn from its progress 
     CHECK(midgard::hud_bar_images(none).empty());
 }
 
+TEST_CASE("the project's default fonts fill in where an element picks none") {
+    auto s = midgard::screen_from_json("s", "S", R"({"default_fonts": {"captions": "OpenDyslexic",
+        "text": "ui:fonts/Serif", "entries": "Inconsolata", "values": "bogus"},
+        "elements": [
+        {"id": "go", "kind": "button", "text": "Go"},
+        {"id": "ok", "kind": "check", "text": "Ok"},
+        {"id": "hi", "kind": "text", "text": "Hi"},
+        {"id": "own", "kind": "text", "text": "Own", "style": {"font": "OpenDyslexic"}},
+        {"id": "name", "kind": "field"},
+        {"id": "rows", "kind": "list"},
+        {"id": "vol", "kind": "slider"}]})");
+    CHECK(s.fonts.captions == "OpenDyslexic");
+    CHECK(s.fonts.values.empty());  // (not a font: ignored)
+    CHECK(midgard::default_font_for(s.fonts, "option") == "OpenDyslexic");
+    CHECK(midgard::default_font_for(s.fonts, "slider").empty());
+    const std::string rml = midgard::screen_rml(s);
+    const auto in_element = [&](const std::string& id) {
+        const size_t at = rml.find("id=\"el-" + id + "\"");
+        REQUIRE(at != std::string::npos);
+        return rml.substr(at, rml.find('>', at) - at);
+    };
+    CHECK(in_element("go").find("font-family: OpenDyslexic;") != std::string::npos);
+    CHECK(in_element("ok").find("font-family: OpenDyslexic;") != std::string::npos);
+    CHECK(in_element("hi").find("font-family: " + midgard::screen_font_family("ui:fonts/Serif")) !=
+          std::string::npos);
+    CHECK(in_element("own").find("font-family: OpenDyslexic;") != std::string::npos);  // (its own)
+    CHECK(in_element("name").find("font-family: Inconsolata;") != std::string::npos);
+    CHECK(in_element("rows").find("font-family: " + midgard::screen_font_family(
+                                                        "ui:fonts/Serif")) != std::string::npos);
+    CHECK(in_element("vol").find("font-family") == std::string::npos);
+    // (the Asset Library font is one the screen needs loaded)
+    CHECK(midgard::screen_fonts(s) == std::vector<std::string>{"ui:fonts/Serif"});
+    // none set: nothing added
+    auto plain = midgard::screen_from_json("p", "P", R"({"elements": [
+        {"id": "go", "kind": "button", "text": "Go"}]})");
+    CHECK(midgard::screen_rml(plain).find("font-family") == std::string::npos);
+}
+
 TEST_CASE("an interface design: a tab is a button's look, or an option's (a strip of tabs)") {
     const auto picture = [](const char* state, const char* colour) {
         return std::string(R"({"element": "t", "type": "tab", "state": ")") + state +

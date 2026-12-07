@@ -1567,6 +1567,15 @@ clicked, waits for a new one. **Respawn the player** is one more thing a button 
   whose **Plays the menu music** tick is off (in the Menu editor, with nothing chosen) keeps the
   scene's music instead. The menu music's playlist only ever plays for menus: the world never
   chooses it by itself.
+- **Default fonts**: four lists, **Menu captions font** (the text on buttons, check boxes and
+  option buttons), **Menu text font** (text on screens, and the rows of lists), **Entry boxes
+  font** (text boxes and text areas) and **Status values font** (the HUD's numbers: a stat's
+  value, a score, a count). Each offers Midgard's two fonts (**Inconsolata**, the default, and
+  **OpenDyslexic**) and the fonts in your Asset Library's Fonts section, each written in itself.
+  A font is used wherever the text doesn't pick one of its own: an element's **Font** in the Menu
+  editor, or a stat's name and value looks in the Stats editor, still come first. The compass,
+  notes, timers and prompt keep Inconsolata. The Menu editor's canvas shows the defaults, and a
+  game playing under the editor follows a change at once.
 - **Starts**: **In a window** or **Full screen**, how the game opens on a computer the first
   time (phones are always full screen). **F11** (or **Alt+Enter**) switches between the two
   while playing, even during the splash screen; the menus, the HUD and the minimap fit the new

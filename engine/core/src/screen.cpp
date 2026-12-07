@@ -194,6 +194,18 @@ ScreenDef screen_from_json(const std::string& id, const std::string& name,
     ScreenDef s;
     s.id = id;
     s.name = name.empty() ? id : name;
+    if (j.contains("default_fonts") && j.at("default_fonts").is_object()) {
+        const json& f = j.at("default_fonts");
+        const auto font = [&](const char* key, std::string& out) {
+            if (f.contains(key) && f.at(key).is_string() &&
+                is_font_name(f.at(key).get<std::string>()))
+                out = f.at(key).get<std::string>();
+        };
+        font("captions", s.fonts.captions);
+        font("text", s.fonts.text);
+        font("entries", s.fonts.entries);
+        font("values", s.fonts.values);
+    }
     const auto flag = [&](const json& o, const char* key, bool fallback, const std::string& in) {
         if (!o.contains(key)) return fallback;
         if (!o.at(key).is_boolean()) throw ScreenError(in + ": '" + key + "' isn't true or false");
@@ -376,12 +388,26 @@ std::vector<std::string> screen_images(const ScreenDef& screen) {
     return out;
 }
 
+std::string default_font_for(const DefaultFonts& fonts, const std::string& kind) {
+    if (kind == "button" || kind == "check" || kind == "option") return fonts.captions;
+    if (kind == "text" || kind == "list") return fonts.text;
+    if (kind == "field") return fonts.entries;
+    return "";
+}
+
+bool is_font_name(const std::string& font) {
+    return font.empty() || font == "Inconsolata" || font == "OpenDyslexic" ||
+           font.starts_with("ui:");
+}
+
 std::vector<std::string> screen_fonts(const ScreenDef& screen) {
     std::vector<std::string> out;
-    for (const ScreenElement& e : screen.elements)
-        if (e.style.font.starts_with("ui:") &&
-            std::find(out.begin(), out.end(), e.style.font) == out.end())
-            out.push_back(e.style.font);
+    for (const ScreenElement& e : screen.elements) {
+        const std::string& font =
+            e.style.font.empty() ? default_font_for(screen.fonts, e.kind) : e.style.font;
+        if (font.starts_with("ui:") && std::find(out.begin(), out.end(), font) == out.end())
+            out.push_back(font);
+    }
     return out;
 }
 
@@ -1163,7 +1189,10 @@ std::string hud_bar_rules(const Design& d) {
     return rules.empty() ? "" : sheets + rules;
 }
 
-std::string screen_rml(const ScreenDef& screen) {
+std::string screen_rml(const ScreenDef& given) {
+    ScreenDef screen = given;  // (with the default fonts where an element has none of its own)
+    for (ScreenElement& e : screen.elements)
+        if (e.style.font.empty()) e.style.font = default_font_for(screen.fonts, e.kind);
     std::string out =
         "<rml>\n<head>\n    <title>" + rml_escape(screen.name) +
         "</title>\n"
