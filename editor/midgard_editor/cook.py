@@ -486,6 +486,8 @@ def cook(project: Project, out_dir: Path | None = None,
     warnings += stats.problems(project)  # (6.0: their ranges, names given twice)
     warnings += menus.problems(project)  # (6.0: the Menu editor's screens)
     warnings += menus.settings_problems(project)  # (the splash, crosshair, pointer, music)
+    from .docks import saves_editor  # (the save options: its checks are with it)
+    warnings += saves_editor.problems(project)  # (6.3: saves and their migrations)
     warnings += stats.script_problems(project, script_files(project.root / "scripts"))
     warnings += input_actions.script_problems(
         project, script_files(project.root / "scripts"))

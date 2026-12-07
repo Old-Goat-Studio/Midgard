@@ -61,6 +61,7 @@
 #include <vector>
 
 #include "midgard/manifest.h"
+#include "midgard/save_migrate.h"
 #include "midgard/screen.h"
 #include "midgard/touch_layout.h"
 #include "midgard/ui_design.h"
@@ -108,6 +109,11 @@ struct SaveSettings {
     bool quicksave = true;
     int manual_slots = 10;
     bool thumbnails = true;
+    // The save format the game writes, the oldest it still loads, and the steps from each format
+    // to the next (midgard/save_migrate.h).
+    int format = 1;
+    int oldest = 1;
+    std::vector<save_migrate::Migration> migrations;
     bool operator==(const SaveSettings&) const = default;
 };
 

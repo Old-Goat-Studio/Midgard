@@ -13,12 +13,15 @@
 // back. Every slot is written whole beside its place and then put there, so a crash never
 // leaves half of one (a leftover is cleaned up at the next write).
 //
-// The save format (kFormat) says how the state inside is laid out. A slot saved by a newer game
-// is refused; migrations for older ones come with milestone 6.3's step 6.
+// The save format says how the state inside is laid out (kFormat: the first; a game raises it
+// and lists migrations, midgard/save_migrate.h). A slot saved by a newer game is refused and
+// never changed; an older one is brought forward when it is loaded, after a copy of it is kept
+// in the slot's own folder (before-<format>/).
 #pragma once
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -70,6 +73,7 @@ struct SlotRequest {
     std::optional<CharacterInfo> character;  // as they are now
     std::vector<std::uint8_t> thumbnail;     // PNG bytes; empty: none
     int keep_autosaves = 3;                  // how many autosaves stay (at least 1)
+    int format = kFormat;                    // the save format of the state being written
 };
 
 // Writes a slot for the world in `world_folder` and returns it. A Quick slot replaces the old
@@ -88,9 +92,13 @@ void remove(const std::filesystem::path& world_folder, const std::string& id);
 // Puts a slot's state in place of the world's (world.db). First the world as it is now is kept
 // as "before-load" (described by `current`, whose kind is ignored), unless the slot is
 // "before-load" itself. Throws SlotError if the slot is missing, damaged or saved by a newer
-// game; the world is then as it was. Returns the slot.
+// game (newer than `game_format`); the world is then as it was. A slot of an older format has its
+// state brought forward by `upgrade(world.db copy, slot's format)` before it is put in place
+// (a copy of the slot as it was is kept first, in before-<format>/; if `upgrade` throws, the
+// world is as it was); with no `upgrade`, it is put in place as it is. Returns the slot.
 Slot restore(const std::filesystem::path& world_folder, const std::string& id,
-             const std::optional<SlotRequest>& current = std::nullopt);
+             const std::optional<SlotRequest>& current = std::nullopt, int game_format = kFormat,
+             const std::function<void(const std::filesystem::path&, int)>& upgrade = {});
 
 // The character a slot holds; none if it holds none (or can't be read).
 std::optional<CharacterInfo> character(const Slot& slot);

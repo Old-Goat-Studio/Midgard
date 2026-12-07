@@ -159,7 +159,8 @@ void write_info(const std::filesystem::path& folder, const WorldInfo& info) {
 
 }  // namespace
 
-WorldSave WorldSave::open(const std::filesystem::path& folder, const std::string& game) {
+WorldSave WorldSave::open(const std::filesystem::path& folder, const std::string& game,
+                          int format) {
     WorldSave w;
     w.folder_ = folder;
     std::error_code ec;
@@ -175,6 +176,8 @@ WorldSave WorldSave::open(const std::filesystem::path& folder, const std::string
         w.info_.created = now_utc();
         write_info(folder, w.info_);
     }
+    std::error_code exists_ec;
+    const bool fresh = !std::filesystem::exists(folder / "world.db", exists_ec);
     Db db(folder / "world.db");
     db.exec(kWorldSchema);
     // A world from before version 3: its place gains the scene (none: the starting one).
@@ -189,12 +192,15 @@ WorldSave WorldSave::open(const std::filesystem::path& folder, const std::string
     }
     if (!has_scene) db.exec("ALTER TABLE place ADD COLUMN scene TEXT");
     // The save format of what's in it (a world from before slots is the first format).
-    db.exec("INSERT OR IGNORE INTO meta (name, value) VALUES ('save_format', '1')");
+    // (and a world made now in the game's)
+    const std::string first = "INSERT OR IGNORE INTO meta (name, value) VALUES ('save_format', '" +
+                              std::to_string(fresh ? format : 1) + "')";
+    db.exec(first.c_str());
     return w;
 }
 
 WorldSave WorldSave::create(const std::filesystem::path& worlds, const std::string& game,
-                            WorldInfo wanted) {
+                            WorldInfo wanted, int format) {
     std::random_device rd;
     wanted.id = new_id();
     wanted.game = game;
@@ -208,7 +214,7 @@ WorldSave WorldSave::create(const std::filesystem::path& worlds, const std::stri
     std::filesystem::create_directories(folder, ec);
     if (ec) throw WorldError("can't make " + folder.string());
     write_info(folder, wanted);
-    return open(folder, game);
+    return open(folder, game, format);
 }
 
 std::vector<WorldEntry> WorldSave::list(const std::filesystem::path& worlds) {

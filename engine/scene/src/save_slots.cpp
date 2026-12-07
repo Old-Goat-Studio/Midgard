@@ -257,7 +257,7 @@ Slot write(const fs::path& world_folder, const SlotRequest& request) {
     info.seconds_played = std::max(0.0, request.seconds_played);
     info.scene = request.scene;
     info.game_version = request.game_version;
-    info.format = kFormat;
+    info.format = request.format;
     if (request.character) {
         info.character_id = request.character->id;
         info.character_name = request.character->name;
@@ -331,10 +331,11 @@ void remove(const fs::path& world_folder, const std::string& id) {
 }
 
 Slot restore(const fs::path& world_folder, const std::string& id,
-             const std::optional<SlotRequest>& current) {
+             const std::optional<SlotRequest>& current, int game_format,
+             const std::function<void(const fs::path&, int)>& upgrade) {
     const auto slot = find(world_folder, id);
     if (!slot) throw SlotError("slot '" + id + "' is missing or damaged");
-    if (slot->info.format > kFormat)
+    if (slot->info.format > game_format)
         throw SlotError("slot '" + slot->info.name +
                         "' was saved by a newer version of the game, and can't be loaded");
     if (slot->info.kind != Kind::BeforeLoad) {
@@ -342,6 +343,32 @@ Slot restore(const fs::path& world_folder, const std::string& id,
         before.kind = Kind::BeforeLoad;
         before.replace.clear();
         write(world_folder, before);
+    }
+    if (upgrade && slot->info.format < game_format) {
+        // A copy of the slot as it was, kept once; then the state is brought forward on a copy
+        // of its own, and only a whole one goes into the world.
+        std::error_code ec;
+        const fs::path keep = slot->folder / ("before-" + std::to_string(slot->info.format));
+        if (!fs::exists(keep, ec)) {
+            const fs::path part = slot->folder / (keep.filename().string() + ".part");
+            fs::remove_all(part, ec);
+            fs::create_directories(part, ec);
+            copy_database(slot->folder / "world.db", part / "world.db");
+            fs::copy_file(slot->folder / "save.json", part / "save.json", ec);
+            fs::rename(part, keep, ec);
+            if (ec) throw SlotError("can't keep a copy of slot " + id + " before changing it");
+        }
+        const fs::path upgrading = world_folder / "world.db.upgrading";
+        copy_database(slot->folder / "world.db", upgrading);
+        try {
+            upgrade(upgrading, slot->info.format);
+            copy_database(upgrading, world_folder / "world.db");
+        } catch (...) {
+            fs::remove(upgrading, ec);
+            throw;
+        }
+        fs::remove(upgrading, ec);
+        return *slot;
     }
     copy_database(slot->folder / "world.db", world_folder / "world.db");
     return *slot;

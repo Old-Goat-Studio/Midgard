@@ -79,12 +79,15 @@ class WorldSave {
 public:
     // Opens the world in `folder`, making it (world.json with a new id and seed, and world.db)
     // if it isn't there yet. Throws WorldError if it can't be read or written.
-    static WorldSave open(const std::filesystem::path& folder, const std::string& game);
+    // A world made now (no world.db yet) is saved in `format` (midgard/save_migrate.h); an older
+    // one keeps the format it has.
+    static WorldSave open(const std::filesystem::path& folder, const std::string& game,
+                          int format = 1);
     // Makes a new world in its own folder in `worlds` (named by its new id): `wanted`'s name,
     // description, difficulty and home (its id, created and played are made here; its seed is
     // the home's, else a new one). Throws WorldError.
     static WorldSave create(const std::filesystem::path& worlds, const std::string& game,
-                            WorldInfo wanted);
+                            WorldInfo wanted, int format = 1);
     // The worlds in `worlds` (those whose world.json can be read), the last played first.
     static std::vector<WorldEntry> list(const std::filesystem::path& worlds);
     // Deletes a world's folder, and all in it. Throws WorldError.

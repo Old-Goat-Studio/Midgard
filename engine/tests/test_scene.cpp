@@ -6027,6 +6027,69 @@ TEST_CASE("saving: named, quick and autosaves; loading rolls the world and the c
     CHECK_FALSE(bare.load_slot("x"));
 }
 
+TEST_CASE("saving: migrations bring an older world and slot forward, and a newer one is refused") {
+    const auto pkg = two_rooms();
+    const fs::path worlds = pkg->dir / "worlds";
+    const fs::path old_world = worlds / "old";
+    {  // a world and a slot saved by an earlier version of the game (format 1)
+        midgard::WorldSave w = midgard::WorldSave::open(old_world, "Game");
+        w.save_values({{"gold", "12"}});
+        midgard::save_slots::SlotRequest r;
+        r.kind = midgard::save_slots::Kind::Manual;
+        r.name = "Early";
+        midgard::save_slots::write(old_world, r);
+        w.save_values({{"gold", "40"}});
+    }
+    const fs::path newer_world = worlds / "newer";
+    midgard::WorldSave::open(newer_world, "Game", 7).save_values({{"x", "1"}});
+
+    midgard::Game game(pkg->dir);
+    game.set_game_settings(nlohmann::json::parse(R"({"saves": {"format": 2, "migrations": [
+        {"from": 1, "steps": [{"do": "rename", "name": "gold", "to": "coins"},
+                              {"do": "default", "name": "luck", "value": 3}]}]}})"));
+    midgard::Actions actions(midgard::InputMap::defaults());
+    const auto frame = [&] { game.update(actions, 1.0f / 60.0f); };
+    game.use_world(old_world);
+    // The world: brought forward, with a copy of it as it was.
+    CHECK(game.world()->save_format() == 2);
+    CHECK(game.world()->value("coins") == std::optional<std::string>("40"));
+    CHECK(game.world()->value("luck") == std::optional<std::string>("3"));
+    CHECK_FALSE(game.world()->value("gold").has_value());
+    CHECK(fs::is_regular_file(old_world / "world-before-1.db"));
+    // The slot: loaded and brought forward, a copy of it kept in its folder.
+    REQUIRE(game.slots().size() == 1);
+    CHECK(game.slots()[0].info.format == 1);
+    REQUIRE(game.load_slot("manual-000001"));
+    frame();
+    CHECK(game.save_error().empty());
+    CHECK(game.world()->save_format() == 2);
+    CHECK(game.world()->value("coins") == std::optional<std::string>("12"));
+    CHECK(fs::is_regular_file(old_world / "slots" / "manual-000001" / "before-1" / "world.db"));
+    // New saves are in the game's format.
+    const std::string made = game.save_game("Now");
+    CHECK(midgard::save_slots::find(old_world, made)->info.format == 2);
+    // A world from a newer game isn't played, and not changed.
+    game.set_worlds_folder(worlds);
+    REQUIRE(game.play_world(midgard::WorldSave::open(newer_world, "Game").info().id));
+    frame();
+    CHECK(game.save_error().find("newer version") != std::string::npos);
+    CHECK(game.world()->folder() == old_world);  // (still in the one it was in)
+    CHECK(midgard::WorldSave::open(newer_world, "Game").save_format() == 7);
+    CHECK_FALSE(fs::exists(newer_world / "world-before-7.db"));
+    // A slot from a newer game: refused, with the same words.
+    midgard::save_slots::SlotRequest future;
+    future.kind = midgard::save_slots::Kind::Manual;
+    future.name = "Future";
+    future.format = 3;
+    const auto slot = midgard::save_slots::write(old_world, future);
+    CHECK_FALSE(game.load_slot(slot.info.id));
+    CHECK(game.save_error().find("newer version") != std::string::npos);
+    // A game with no way forward from an old format says so rather than loading it.
+    game.set_game_settings(nlohmann::json::parse(R"({"saves": {"format": 4, "migrations": []}})"));
+    CHECK_FALSE(game.load_slot("manual-000001"));
+    CHECK(game.save_error().find("can't be brought forward") != std::string::npos);
+}
+
 TEST_CASE("saving: a slot takes the picture the runtime has, when the settings ask for one") {
     const auto pkg = two_rooms();
     midgard::Game game(pkg->dir);

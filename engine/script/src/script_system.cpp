@@ -2227,6 +2227,24 @@ ScriptSystem::~ScriptSystem() {
     if (g_context == &impl_->context) g_context = nullptr;
 }
 
+void run_migration(std::map<std::string, std::string>& state, int from_format) {
+    try {
+        py::module_ json = py::module_::import("json");
+        py::dict values;
+        for (const auto& [name, value] : state) values[name.c_str()] = json.attr("loads")(value);
+        py::module_ migrations = py::module_::import("migrations");
+        py::object result = migrations.attr("migrate")(values, from_format);
+        if (py::isinstance<py::dict>(result)) values = result.cast<py::dict>();
+        std::map<std::string, std::string> changed;
+        for (const auto& item : values)
+            changed[py::str(item.first).cast<std::string>()] =
+                json.attr("dumps")(item.second).cast<std::string>();
+        state = std::move(changed);
+    } catch (const py::error_already_set& e) {
+        throw std::runtime_error(std::string("migrations.py: ") + e.what());
+    }
+}
+
 bool ScriptSystem::needed(const Game& game) {
     return !game.scene().registry.view<const ScriptRef>().empty();
 }

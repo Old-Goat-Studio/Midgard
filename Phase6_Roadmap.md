@@ -213,7 +213,7 @@ the world. Every write is whole-then-rename, as `world.json` is now, so a crash 
    design): a list of slots with name, date, time played and scene; the chosen slot's
    thumbnail and details beside it; Save, Load, Delete and a name box. The pause menu gets
    Save, Load and Quicksave buttons. Disabled while a slot can't be used (a damaged one).
-6. **Save migrations:** the format number, the Save editor's migration list, the cook checking
+6. ✅ (built 2026-12-07) **Save migrations:** the format number, the Save editor's migration list, the cook checking
    that every format between the oldest kept and the current one has a way forward, the game
    copying an old slot before changing it (`slots/<slot>/before-<format>/`), and a clear message
    when a save is newer than the game (never loaded, never changed).

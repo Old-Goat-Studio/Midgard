@@ -47,6 +47,32 @@ GameSettings game_settings_from_json(const std::string& text) {
         count("autosave_minutes", 0, 120, s.saves.autosave_minutes);
         count("keep_autosaves", 1, 20, s.saves.keep_autosaves);
         count("manual_slots", 0, 100, s.saves.manual_slots);
+        count("format", 1, 1000, s.saves.format);
+        count("oldest", 1, 1000, s.saves.oldest);
+        s.saves.oldest = std::min(s.saves.oldest, s.saves.format);
+        if (v.contains("migrations") && v["migrations"].is_array())
+            for (const nlohmann::json& m : v["migrations"]) {
+                if (!m.is_object() || !m.contains("from") || !m["from"].is_number_integer())
+                    continue;
+                save_migrate::Migration migration;
+                migration.from = m["from"].get<int>();
+                if (m.contains("steps") && m["steps"].is_array())
+                    for (const nlohmann::json& st : m["steps"]) {
+                        if (!st.is_object()) continue;
+                        const auto text = [&](const char* key) {
+                            return st.contains(key) && st[key].is_string()
+                                       ? st[key].get<std::string>()
+                                       : std::string();
+                        };
+                        save_migrate::Step step;
+                        step.kind = text("do");
+                        step.name = text("name");
+                        step.to = text("to");
+                        if (st.contains("value")) step.value = st["value"].dump();
+                        migration.steps.push_back(std::move(step));
+                    }
+                s.saves.migrations.push_back(std::move(migration));
+            }
     }
     if (j.contains("fonts") && j["fonts"].is_object()) {
         const auto font = [&](const char* key, std::string& out) {

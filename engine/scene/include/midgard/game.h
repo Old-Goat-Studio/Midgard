@@ -221,6 +221,8 @@ public:
     bool load_slot(const std::string& id);
     // Deletes a slot (any kind); false if there is none.
     bool delete_slot(const std::string& id);
+    // The game's migrations.py (the runtime's scripts set it; none: a "script" step fails).
+    void set_migration_script(save_migrate::Script script) { migrate_script_ = std::move(script); }
     // A slot's picture (PNG bytes; empty: none), for the Saves screen.
     std::vector<std::uint8_t> slot_thumbnail(const std::string& id) const;
     // Why the last save or load didn't happen (empty: it did).
@@ -760,6 +762,8 @@ private:
     std::string write_slot(save_slots::Kind kind, const std::string& name,
                            const std::string& replace);
     save_slots::SlotRequest slot_request(save_slots::Kind kind) const;
+    save_migrate::Script migrate_script_;
+    bool prepare_world(const std::filesystem::path& folder);
     void do_load_slot(const std::string& id);
     std::string save_error_;
     std::optional<std::string> slot_wanted_;  // (load_slot's, at the next update)

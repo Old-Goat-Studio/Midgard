@@ -2204,6 +2204,31 @@ arrives in a new scene, so a slot saved from a menu shows the world as it was be
 opened. (The Project Page's Save settings can turn the pictures off.) An autosave for a change of
 scene waits about a second after arriving, for its picture to be of the new scene.
 
+### Save formats and migrations
+
+Every save carries a **format** number. While your game's saved state keeps the same shape it
+stays 1. When you change what the game saves (a quest's name, how gold is kept), raise **Save
+format** on the Project Page (Saves) and list, for the format you are leaving, what to do to an
+older save's state. Each step starts from a format and takes a save to the next one:
+
+- **Rename** a saved name (a name ending in `/` moves every name that starts with it, such as
+  `rooms/`).
+- **Default**: give a name a value (JSON) if it has none yet. It never replaces one that is there.
+- **Remove** a saved name (or all under one ending in `/`).
+- **Run migrations.py**: for anything harder, write `scripts/migrations.py` with
+  `def migrate(state, from_format):`. `state` is a dict of the saved values by name (numbers,
+  text, lists and dicts as Python has them); change it in place, or return a new dict. A name set
+  to `None` or removed is removed from the save.
+
+When a player loads an older save, the game first keeps a copy of it (in the slot's own folder,
+`before-<format>/`), then brings the state forward step by step, then loads it. A world that was
+last played by an older version is brought forward when it is opened, with a copy kept beside it
+(`world-before-<format>.db`). If any step fails, nothing is changed and the game says why.
+**Oldest format** is the oldest the game promises to load: the cook warns about any format from
+there up that has no migration, and about steps that are missing a name or a script. A save made
+by a *newer* version of the game is never loaded or changed: the Saves screen lists it, marked,
+and says so when it is chosen.
+
 ### The Saves screen and the pause menu
 
 The ready-made **Saves** screen (Menu editor, New screen, Saves; its role is "Saves") lists the

@@ -156,8 +156,43 @@ void Game::update_sun() {
     scene_.sun_clock.autumn = autumn_on(c, d.year, d.day_of_year);  // and the terrain's
 }
 
+bool Game::prepare_world(const std::filesystem::path& folder) {
+    save_error_.clear();
+    const int format = settings_.saves.format;
+    try {
+        const WorldSave w = WorldSave::open(folder, package_.manifest.game_name, format);
+        const int have = w.save_format();
+        if (have > format) {
+            save_error_ = "'" + w.info().name + "' was saved by a newer version of the game";
+            return false;
+        }
+        if (have == format) return true;
+        if (!save_migrate::gaps(have, format, settings_.saves.migrations).empty()) {
+            save_error_ = "'" + w.info().name + "' is from an older version of the game (save " +
+                          "format " + std::to_string(have) + ") that can't be brought forward";
+            return false;
+        }
+        // (a copy of the world as it was, kept once)
+        std::error_code ec;
+        std::filesystem::copy_file(folder / "world.db",
+                                   folder / ("world-before-" + std::to_string(have) + ".db"),
+                                   std::filesystem::copy_options::skip_existing, ec);
+        if (ec) {
+            save_error_ = "can't keep a copy of '" + w.info().name + "' before changing it";
+            return false;
+        }
+        save_migrate::upgrade_database(folder / "world.db", have, format,
+                                       settings_.saves.migrations, migrate_script_);
+    } catch (const std::exception& e) {  // (WorldError, MigrationError)
+        save_error_ = e.what();
+        return false;
+    }
+    return true;
+}
+
 void Game::use_world(const std::filesystem::path& folder) {
-    world_ = WorldSave::open(folder, package_.manifest.game_name);
+    if (!prepare_world(folder)) throw WorldError(save_error_);
+    world_ = WorldSave::open(folder, package_.manifest.game_name, settings_.saves.format);
     world_->mark_played();
     use_difficulty();
     pick_character();  // (who plays it)
@@ -409,7 +444,8 @@ std::string Game::create_world(WorldInfo wanted) {
         wanted.difficulty = settings_.difficulties.empty()
                                 ? std::string()
                                 : settings_.difficulty_for(wanted.difficulty).id;
-    return WorldSave::create(worlds_folder_, package_.manifest.game_name, std::move(wanted))
+    return WorldSave::create(worlds_folder_, package_.manifest.game_name, std::move(wanted),
+                             settings_.saves.format)
         .info()
         .id;
 }
@@ -534,6 +570,7 @@ save_slots::SlotRequest Game::slot_request(save_slots::Kind kind) const {
     r.game_version = package_.manifest.game_version;
     r.character = character_;
     r.keep_autosaves = settings_.saves.keep_autosaves;
+    r.format = settings_.saves.format;
     return r;
 }
 
@@ -615,8 +652,15 @@ bool Game::load_slot(const std::string& id) {
         save_error_ = "there is no slot '" + id + "' (or it is damaged)";
         return false;
     }
-    if (slot->info.format > save_slots::kFormat) {
+    if (slot->info.format > settings_.saves.format) {
         save_error_ = "'" + slot->info.name + "' was saved by a newer version of the game";
+        return false;
+    }
+    if (!save_migrate::gaps(slot->info.format, settings_.saves.format, settings_.saves.migrations)
+             .empty()) {
+        save_error_ = "'" + slot->info.name + "' is from an older version of the game (save " +
+                      "format " + std::to_string(slot->info.format) + ") that can't be brought " +
+                      "forward";
         return false;
     }
     slot_wanted_ = id;
@@ -639,8 +683,12 @@ void Game::do_load_slot(const std::string& id) {
     try {
         const std::filesystem::path folder = world_->folder();
         save_world();  // (so what is kept as "before-load" is the world as it is now)
-        const save_slots::Slot slot =
-            save_slots::restore(folder, id, slot_request(save_slots::Kind::BeforeLoad));
+        const save_slots::Slot slot = save_slots::restore(
+            folder, id, slot_request(save_slots::Kind::BeforeLoad), settings_.saves.format,
+            [this](const std::filesystem::path& db, int from) {
+                save_migrate::upgrade_database(db, from, settings_.saves.format,
+                                               settings_.saves.migrations, migrate_script_);
+            });
         // The character is as they were in the slot: their file written back, and they play on.
         const std::optional<CharacterInfo> who = save_slots::character(slot);
         if (!characters_folder_.empty()) {
@@ -729,7 +777,8 @@ void Game::update(const Actions& actions, float dt) {
     if (world_wanted_) {  // (play_world's: between frames, never inside a script)
         const std::filesystem::path folder = *world_wanted_;
         world_wanted_.reset();
-        switch_world(folder);
+        if (prepare_world(folder))  // (one that can't be played is left, and said)
+            switch_world(folder);
     }
     const float real_dt = dt;
     if (frozen()) dt = 0.0f;                // (a pausing screen: the world stands still)
@@ -1674,7 +1723,7 @@ void Game::show_slot(const ScreenDef& s, const std::string& row, bool with_name)
                       (minutes >= 60 ? std::to_string(minutes / 60) + " h " : std::string()) +
                       std::to_string(minutes % 60) + " min  ·  " + scene_title(i.scene);
             if (!i.character_name.empty()) details += "  ·  " + i.character_name;
-            if (i.format > save_slots::kFormat)
+            if (i.format > settings_.saves.format)
                 details += "  ·  saved by a newer version of the game: it can't be loaded";
             if (i.has_thumbnail) picture = i.id + "@" + std::to_string(i.seq);
         }
@@ -1787,7 +1836,7 @@ void Game::fill_menu(const ScreenDef& s, bool fresh) {
                     const save_slots::SlotInfo& i = slot.info;
                     rows.push_back(
                         {i.id, i.name + "  ·  " + i.saved.substr(0, 16).replace(10, 1, " ") +
-                                   (i.format > save_slots::kFormat ? "  ·  newer game" : "")});
+                                   (i.format > settings_.saves.format ? "  ·  newer game" : "")});
                 }
             damaged_slots_ = int(problems.size());
             const std::string chosen = choose(std::move(rows), "");

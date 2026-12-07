@@ -20,6 +20,7 @@
 #pragma once
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 
@@ -60,6 +61,12 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+// Runs the game's `migrate(state, from_format)` from scripts/migrations.py (a "script" step of a
+// save migration, midgard/save_migrate.h): `state` is a dict of the saved values by name,
+// changed in place (or a dict returned). Needs a running Interpreter whose sys.path starts with
+// the scripts folder. Throws std::runtime_error with what went wrong.
+void run_migration(std::map<std::string, std::string>& state, int from_format);
 
 // The names the midgard module defines and the attributes of midgard.Entity and midgard.Camera,
 // sorted, as JSON: {"module": [...], "Entity": [...], "Camera": [...]} (for checking the

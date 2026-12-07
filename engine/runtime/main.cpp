@@ -468,6 +468,14 @@ public:
             m.game_version.c_str(), m.entry_scene.c_str(),
             game_.scene().registry.view<midgard::EntityInfo>().size(), m.editor_build.c_str());
         game_.set_show_navigation(true);  // (with the collider outlines: F4)
+#ifdef MIDGARD_HAS_SCRIPTING
+        // A save migration's "script" step: the game's migrations.py (Python starts for it if
+        // it isn't running yet: a world is opened before any scene script starts).
+        game_.set_migration_script([this](std::map<std::string, std::string>& state, int from) {
+            if (!ensure_python()) throw std::runtime_error("Python isn't available");
+            midgard::script::run_migration(state, from);
+        });
+#endif
         // Slots' pictures: the last one taken, if it was of the scene the player is in.
         game_.set_thumbnail_source([this] {
             return thumbnail_scene_ == game_.scene().id ? thumbnail_ : std::vector<uint8_t>{};
@@ -1149,11 +1157,7 @@ private:
         scripts_tried_ = true;
 #ifdef MIDGARD_HAS_SCRIPTING
         try {
-            const char* base = SDL_GetBasePath();
-            const std::filesystem::path home =
-                midgard::script::python_home_beside(base ? base : ".");
-            python_ = std::make_unique<midgard::script::Interpreter>(
-                home, std::vector<std::filesystem::path>{game_.package().root / "scripts"});
+            if (!ensure_python()) throw std::runtime_error("Python didn't start");
             scripts_ = std::make_unique<midgard::script::ScriptSystem>(game_, report_script);
         } catch (const std::exception& e) {
             scripts_.reset();
@@ -1166,6 +1170,16 @@ private:
     }
 
 #ifdef MIDGARD_HAS_SCRIPTING
+    // Python, started once (the scripts' and a migration's).
+    bool ensure_python() {
+        if (python_) return true;
+        const char* base = SDL_GetBasePath();
+        const std::filesystem::path home = midgard::script::python_home_beside(base ? base : ".");
+        python_ = std::make_unique<midgard::script::Interpreter>(
+            home, std::vector<std::filesystem::path>{game_.package().root / "scripts"});
+        return true;
+    }
+
     static void report_script(const midgard::script::Report& r) {
         if (r.level == "info") {
             say("%s\n", r.text.c_str());
