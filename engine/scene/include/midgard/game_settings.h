@@ -42,6 +42,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -50,6 +51,7 @@
 #include "midgard/manifest.h"
 #include "midgard/screen.h"
 #include "midgard/touch_layout.h"
+#include "midgard/ui_design.h"
 
 namespace midgard {
 
@@ -110,6 +112,9 @@ GameSettings load_game_settings(const std::filesystem::path& database);
 // The screen used as the splash screen (its role "splash"), read from a package's database
 // before the game loads; none without one (or one that can't be read).
 std::optional<ScreenDef> load_splash_screen(const std::filesystem::path& database);
+// The package's interface design (its baked bake.json in game.pak), read before the game loads
+// for the splash screen; nullptr if it has none or it can't be read.
+std::shared_ptr<const Design> load_package_design(const std::filesystem::path& package_dir);
 // A packaged file's bytes by content id (the manifest's content table, then game.pak), for what
 // is needed before the game loads (empty if it isn't there).
 std::vector<uint8_t> read_package_content(const std::filesystem::path& package_dir,

@@ -1956,7 +1956,10 @@ void show_splash(SDL_Window* window, render::Renderer& renderer, const Options& 
     try {
         const midgard::Manifest m = midgard::load_manifest(package_dir / "manifest.json");
         screen = midgard::load_splash_screen(package_dir / m.database);
-        if (screen) least = screen->seconds;
+        if (screen) {
+            least = screen->seconds;
+            screen->design = midgard::load_package_design(package_dir);  // (the game's look)
+        }
     } catch (const std::exception&) {
     }
     std::unique_ptr<midgard::ui::Ui> ui;

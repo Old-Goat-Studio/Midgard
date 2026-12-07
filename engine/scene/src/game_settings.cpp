@@ -209,6 +209,20 @@ std::optional<ScreenDef> load_splash_screen(const std::filesystem::path& databas
     return found;
 }
 
+std::shared_ptr<const Design> load_package_design(const std::filesystem::path& package_dir) {
+    try {
+        const Manifest m = load_manifest(package_dir / "manifest.json");
+        for (const ContentEntry& c : m.content) {
+            if (!c.id.starts_with("design:") || !c.id.ends_with("/bake.json")) continue;
+            const std::vector<uint8_t> bytes = Pak(package_dir / "game.pak").read(c.path);
+            return std::make_shared<const Design>(
+                design_from_json(std::string(bytes.begin(), bytes.end())));
+        }
+    } catch (const std::exception&) {  // (a damaged one: the splash keeps its own look)
+    }
+    return nullptr;
+}
+
 std::vector<uint8_t> read_package_content(const std::filesystem::path& package_dir,
                                           const std::string& content) {
     if (content.empty()) return {};

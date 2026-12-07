@@ -129,9 +129,12 @@ Live logging starts here. Work done with the Menu Designer in ImageTransmorgrifi
 - Added the Project Page's **Design sizes** box for the sizes an interface design is baked at (it was only a setting in the project's config): type a list such as "1, 2" or "1, 2, 3" (0.5 to 4, up to four); a list that isn't one is put back; it is one undo step, greyed out when the project uses no design, and the Menu editor's preview rebakes when it changes (editor/midgard_editor/docks/project_page.py, ui_baker.py parse and show helpers). Added a test (editor/tests/test_design_editor.py) and a help sentence (docs/help/Midgard_Help.md).
 - Checked: the design editor and baker tests pass (15). Not checked: the box in the open editor by eye; a cook at three sizes.
 
+- Let the splash screen use an interface design: the game reads the package's design (its baked `bake.json` in game.pak) before the game loads and attaches it to the splash screen, so panels, buttons, sliders and the rest on a splash are drawn from it like any other screen (engine/scene/src/game_settings.cpp and its header, engine/runtime/main.cpp). Its pictures come from the package the way its other pictures do.
+- Checked: wrote a test that the design is read from a package and that a package without one gives none (engine/tests/test_scene.cpp); engine tests 456 of 456 pass; a splash with a panel, texts and a slider drawn with FirstDefault through `--screen-test` (the same drawing code). Not checked: a real packaged game's splash while it loads; the ready-made Splash screen is only two texts, so it looks the same until a panel or other element is added to it.
+
 
 ## Open items
 
-- Interface designs: the splash screen can't use a design (it loads before the game); tabs map to no element kind; disabled button text needs the designer's `background` parameter; list row selection tint is Midgard's own.
+- Interface designs: tabs map to no element kind; disabled button text needs the designer's `background` parameter; list row selection tint is Midgard's own.
 - Pre-existing: `difficulty_editor.py` lacks the SPDX header; ruff errors in skogr_import.py and others.
 - Phase 5: the phone checks.
