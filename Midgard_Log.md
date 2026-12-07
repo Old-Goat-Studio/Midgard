@@ -108,10 +108,15 @@ Live logging starts here. Work done with the Menu Designer in ImageTransmorgrifi
 - Wrote tests (engine/tests/test_screens.cpp, editor/tests/test_ui_baker.py); engine tests 455 of 455 pass, the baker and design editor tests pass.
 - Not checked: any of this in a running game window or on a real phone (only screenshots and the screen checks); the portal menu and controls screens; the game-written "said" lines keep the template's yellow, which is hard to read on cream (not seen filled in); the editor's full test suite again.
 
+- Ran the two screens left out of the exit run, drawn from FirstDefault at desktop and on a phone held both ways: the portal menu (the engine's own default, from the engine module) and the controls screen (made from a throwaway project's 30 rebind buttons and labels). Both draw properly from the design; the pictures were looked at.
+- Found, not caused by the design: on phones the portal menu (470 dp tall) does not fit sideways or upright, and the controls screen does not fit upright (two columns of rows, 700 dp wide); the same screen checks fail with Midgard's own look (portal 1 and 2 problems, controls 15 upright). Phone sizes for these two screens are an existing gap.
+- Found, left alone: the portal's labels ("Name", "Travel to") and title have colours of their own (light, yellow, violet) that are hard to read on the cream panel, and its list keeps a thin outline from its own style. An explicit colour wins over the design's, so they need new colours on the portal screen in the Menu editor.
+- No code changed in this run. Not checked: a running game window or a real phone.
+
 
 ## Open items
 
 - Interface designs: no UI for `ui_design_scales`; the splash screen can't use a design (it loads before the game); tabs map to no element kind; disabled button text needs the designer's `background` parameter; list row selection tint is Midgard's own.
-- Interface designs: the "said" lines (yellow on cream) and the portal and controls screens still need a look in a running game.
+- Interface designs: the "said" lines (yellow on cream), the portal screen's own colours, and phone sizes for the portal and controls screens.
 - Pre-existing: `difficulty_editor.py` lacks the SPDX header; ruff errors in skogr_import.py and others.
 - Phase 5: the phone checks.
