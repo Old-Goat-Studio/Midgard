@@ -775,6 +775,8 @@ def problems_of(screen: Any, screen_ids: set[str] | None = None) -> list[str]:
                          "Library's")
         if "enabled" in e and not isinstance(e["enabled"], bool):
             found.append(f"{name}'s 'enabled' isn't true or false")
+        if "look" in e and not isinstance(e["look"], str):
+            found.append(f"{name}'s 'look' isn't an interface design's element (or \"none\")")
         if "editable" in e and not isinstance(e["editable"], bool):
             found.append(f"{name}'s 'editable' isn't true or false")
         lines = e.get("lines", 1)
@@ -795,6 +797,33 @@ def problems_of(screen: Any, screen_ids: set[str] | None = None) -> list[str]:
     return found
 
 
+def _look_problems(project: Project, screen: dict[str, Any]) -> list[str]:
+    """Elements that name an interface design's element ("look") the project's design doesn't
+    have, or that name one when the project uses no design. They are drawn in Midgard's own
+    look."""
+    from . import ui_baker, ui_designs
+    looks = {e["id"]: e["look"] for e in screen["screen"].get("elements", [])
+             if isinstance(e, dict) and isinstance(e.get("look"), str)
+             and e["look"] not in ("", "none") and isinstance(e.get("id"), str)}
+    if not looks:
+        return []
+    who = f"Screen '{screen['name']}'"
+    design_id = ui_baker.configured_design(project)
+    if not design_id:
+        return [f"{who}: '{element}' asks for the interface design's '{look}', but the project "
+                "uses no design (its 'ui_design' setting); it is drawn in Midgard's own look."
+                for element, look in looks.items()]
+    try:
+        info = ui_designs.design_info(project, design_id)
+    except ui_designs.DesignError:
+        info = None
+    if info is None:   # (the cook says the design itself is missing or damaged)
+        return []
+    return [f"{who}: '{element}' asks for '{look}', which the design '{info.name}' doesn't have "
+            "(or isn't a kind of element this one can be); it is drawn in Midgard's own look."
+            for element, look in looks.items() if look not in info.elements]
+
+
 def problems(project: Project) -> list[str]:
     """Every screen's problems, and names given twice."""
     screens = load_all(project)
@@ -810,6 +839,7 @@ def problems(project: Project) -> list[str]:
                 found.append(f"Screen '{s['name']}': '{e.get('id')}' shows {{{name}}}, which "
                              "isn't one of the game's actions (the Input editor's); it shows as "
                              "written.")
+        found += _look_problems(project, s)
         for font in fonts_of(s["screen"]):
             if not font_files(project, font):
                 found.append(f"Screen '{s['name']}' uses the font '{font[3:]}', which isn't in "

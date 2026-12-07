@@ -3,9 +3,11 @@
 // format and its checks, each element placed by its anchor, and what the player does on them.
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <RmlUi/Core.h>
 
@@ -14,6 +16,7 @@
 #include "midgard/ui/fonts.h"
 #include "midgard/ui/screens.h"
 #include "midgard/ui/ui.h"
+#include "midgard/ui_design.h"
 
 namespace render = midgard::render;
 namespace ui = midgard::ui;
@@ -397,4 +400,119 @@ TEST_CASE("screens: text in a font from the Asset Library, loaded as the screen 
                                     16) != 0);
     CHECK(engine->GetFontFaceHandle("font_not_loaded", Rml::Style::FontStyle::Normal,
                                     Rml::Style::FontWeight::Normal, 16) == 0);
+}
+
+namespace {
+
+// A design as the cook bakes it (editor/ui_baker.py): buttons at two UI scales.
+const char* kDesign = R"({"format": 1, "design": "walnut", "name": "Walnut", "scales": [1.0, 2.0],
+  "defaults": {"button": "buttons_1"},
+  "pictures": [
+    {"element": "buttons_1", "type": "button", "state": "normal", "scale": 1.0,
+     "file": "b_normal_1x.png", "picture": [293, 89], "element_rect": [18, 18, 256, 52],
+     "text_rect": [24, 22, 244, 44], "text_colour": [0.96, 0.96, 0.96, 1], "slice": [31, 31, 31, 31]},
+    {"element": "buttons_1", "type": "button", "state": "hover", "scale": 1.0,
+     "file": "b_hover_1x.png", "picture": [293, 89], "element_rect": [18, 18, 256, 52],
+     "text_rect": [24, 22, 244, 44], "text_colour": [0.1, 0.1, 0.1, 1], "slice": [31, 31, 31, 31]},
+    {"element": "buttons_1", "type": "button", "state": "normal", "scale": 2.0,
+     "file": "b_normal_2x.png", "picture": [586, 178], "element_rect": [36, 36, 512, 104],
+     "text_rect": [48, 44, 488, 88], "text_colour": [0.96, 0.96, 0.96, 1], "slice": [62, 62, 62, 62]},
+    {"element": "wood_2", "type": "button", "state": "normal", "scale": 1.0,
+     "file": "w_normal_1x.png", "picture": [100, 60], "element_rect": [10, 10, 80, 40],
+     "text_rect": null, "text_colour": [1, 1, 1, 1], "slice": [20, 20, 20, 20]}]})";
+
+}  // namespace
+
+TEST_CASE("an interface design: its bake.json, and what a screen draws from it") {
+    const midgard::Design d = midgard::design_from_json(kDesign);
+    CHECK(d.id == "walnut");
+    CHECK(d.scales == std::vector<double>{1.0, 2.0});
+    CHECK(d.pictures.size() == 4);
+    const midgard::DesignPicture* hover = d.find("buttons_1", "hover", 1.0);
+    REQUIRE(hover);
+    CHECK(hover->width == 293);
+    CHECK(hover->element_rect == midgard::IntRect{18, 18, 256, 52});
+    CHECK(hover->text_colour[0] == doctest::Approx(0.1));
+    CHECK(d.find("buttons_1", "hover", 2.0) == nullptr);  // (not baked at that scale)
+    CHECK(d.element_for("button", "") == "buttons_1");    // the kind's own
+    CHECK(d.element_for("button", "wood_2") == "wood_2");
+    CHECK(d.element_for("button", "none").empty());
+    CHECK(d.element_for("button", "nope").empty());
+    CHECK(d.element_for("panel", "").empty());  // (the design has none)
+    CHECK(d.content_id(*hover) == "design:walnut/b_hover_1x.png");
+    const auto refuses = [](const std::string& json, const char* why) {
+        CHECK_THROWS_WITH_AS(midgard::design_from_json(json), doctest::Contains(why),
+                             midgard::DesignError);
+    };
+    refuses("[]", "format 1");
+    refuses(R"({"format": 1, "pictures": []})", "without a name");
+    refuses(R"({"format": 1, "design": "x"})", "no pictures");
+    refuses(R"({"format": 1, "design": "x", "pictures": [{"file": "a.png", "picture": [10, 10],
+              "element_rect": [1, 2, 3], "scale": 1}]})",
+            "element_rect");
+    refuses(R"({"format": 1, "design": "x", "pictures": [{"file": "a.png", "picture": [20, 20],
+              "element_rect": [1, 1, 5, 5], "slice": [10, 5, 10, 5], "scale": 1}]})",
+            "no middle");
+}
+
+TEST_CASE("an interface design: buttons drawn as its pictures, with their own text colours") {
+    const auto design = std::make_shared<const midgard::Design>(midgard::design_from_json(kDesign));
+    const auto make = [&](const char* elements) {
+        midgard::ScreenDef s =
+            screen_from_json("s", "S", std::string(R"({"elements": [)") + elements + "]}");
+        s.design = design;
+        return s;
+    };
+    const midgard::ScreenDef s = make(R"(
+        {"id": "play", "kind": "button", "text": "Play", "w": 220, "h": 52},
+        {"id": "off", "kind": "button", "text": "Off", "enabled": false},
+        {"id": "wood", "kind": "button", "text": "Wood", "look": "wood_2"},
+        {"id": "plain", "kind": "button", "text": "Plain", "look": "none"},
+        {"id": "own", "kind": "button", "text": "Own", "image": "ui:own.png"},
+        {"id": "unknown", "kind": "button", "text": "Unknown", "look": "nope"},
+        {"id": "title", "kind": "text", "text": "Title"})");
+    const std::string rml = midgard::screen_rml(s);
+    const auto has = [&](const std::string& text) { return rml.find(text) != std::string::npos; };
+    // each look's pictures cut into the whole and the middle that stretches, at their own scale
+    CHECK(
+        has("@spritesheet dz_walnut_b_normal_1x_png { src: midgard://image/"
+            "screen_design_walnut_b_normal_1x.png; resolution: 1x; dz_walnut_b_normal_1x_png_o: "
+            "0px 0px 293px 89px; dz_walnut_b_normal_1x_png_i: 31px 31px 231px 27px; }"));
+    CHECK(has("resolution: 2x;"));
+    CHECK(has("decorator: ninepatch(dz_walnut_b_hover_1x_png_o, dz_walnut_b_hover_1x_png_i);"));
+    // (a state the design lacks at a scale looks like the one before it: hover at 2x is normal's)
+    CHECK(has(".dz-buttons_1:hover > .skin { decorator: ninepatch(dz_walnut_b_normal_2x_png_o"));
+    // the least scale for any display below the others, then each larger scale's own
+    CHECK(has("@media (min-resolution: 2x) {"));
+    // the skin reaches out to the picture's edges by the design's own margins, in dp
+    CHECK(has(".dz-buttons_1 > .skin { left: -18dp; top: -18dp; right: -19dp; bottom: -19dp; }"));
+    // the text: padded in where the design wants it, in the design's colour for each state
+    CHECK(has(".dz-buttons_1 { padding: 4dp 6dp 4dp 6dp; }"));
+    CHECK(has(".dz-buttons_1:hover { color: #1a1a1aff;"));
+    CHECK(has(".dz-buttons_1 { color: #f5f5f5ff;"));
+    CHECK(has(".dz-buttons_1:focus-visible > .skin {"));  // (a key or the pad shows as the pointer)
+    // the elements: the skin and class where the design draws them, Midgard's own look elsewhere
+    CHECK(has("<button id=\"el-play\" class=\"dz-buttons_1\""));
+    CHECK(has("<div class=\"skin\"></div><span>Play</span>"));
+    CHECK(has("<button id=\"el-off\" class=\"dz-buttons_1 disabled\" disabled=\"\""));
+    CHECK(has("<button id=\"el-wood\" class=\"dz-wood_2\""));
+    CHECK(has("<button id=\"el-plain\" style=\""));    // (no class: its own look)
+    CHECK(has("<button id=\"el-own\" style=\""));      // (its own picture wins)
+    CHECK(has("<button id=\"el-unknown\" style=\""));  // (a look the design hasn't)
+    CHECK(rml.find("<button id=\"el-plain\" class=") == std::string::npos);
+    CHECK(rml.find("<button id=\"el-title\"") == std::string::npos);
+    // the pictures the screen needs: its own, then the design's for what is drawn from it
+    const std::vector<std::string> images = midgard::screen_images(s);
+    CHECK(images.front() == "ui:own.png");
+    CHECK(std::count(images.begin(), images.end(), "design:walnut/b_hover_1x.png") == 1);
+    CHECK(std::count(images.begin(), images.end(), "design:walnut/w_normal_1x.png") == 1);
+    CHECK(std::count(images.begin(), images.end(), "design:walnut/b_normal_2x.png") == 1);
+    // with no design, or an element the design doesn't draw, nothing changes
+    midgard::ScreenDef bare = s;
+    bare.design.reset();
+    const std::string plain = midgard::screen_rml(bare);
+    CHECK(plain.find("dz-") == std::string::npos);
+    CHECK(plain.find("@spritesheet") == std::string::npos);
+    CHECK(plain.find("padding: 0dp 8dp;") != std::string::npos);
+    CHECK(midgard::screen_images(bare) == std::vector<std::string>{"ui:own.png"});
 }

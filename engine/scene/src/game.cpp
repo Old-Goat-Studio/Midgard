@@ -22,6 +22,7 @@
 #include "midgard/model.h"
 #include "midgard/survival.h"
 #include "midgard/terrain_collision.h"
+#include "midgard/ui_design.h"
 #include "midgard/world_home.h"
 #include "midgard/world_map.h"
 #include "midgard/world_surface.h"
@@ -36,6 +37,19 @@ Game::Game(const std::filesystem::path& package_dir)
       scene_(Scene::load(package_dir / package_.manifest.database, package_.manifest.entry_scene)) {
     const auto pak_file = package_dir / "game.pak";
     if (std::filesystem::is_regular_file(pak_file)) pak_ = std::make_unique<Pak>(pak_file);
+    // The package's interface design, if it has one (its baked sidecar; the cook checked it).
+    if (pak_)
+        for (const ContentEntry& c : package_.manifest.content) {
+            if (!c.id.starts_with("design:") || !c.id.ends_with("/bake.json")) continue;
+            try {
+                const std::vector<uint8_t> bytes = pak_->read(c.path);
+                design_ = std::make_shared<const Design>(
+                    design_from_json(std::string(bytes.begin(), bytes.end())));
+            } catch (const std::exception&) {  // (a damaged one: the game keeps its own look)
+            }
+            break;
+        }
+    attach_design();
     layers_ = PhysicsLayers::load(package_dir / package_.manifest.database);
     if (scene_.settings.world) home_type_ = scene_.settings.world->world_type;
     note_loaded();
@@ -1332,6 +1346,10 @@ void Game::update_screens() {
     }
 }
 
+void Game::attach_design() {
+    for (ScreenDef& s : scene_.screens) s.design = design_;
+}
+
 const ScreenDef* Game::screen(const std::string& id) const {
     for (const ScreenDef& s : scene_.screens)
         if (s.id == id) return &s;
@@ -1348,6 +1366,7 @@ void Game::set_screen_data(const nlohmann::json& rows) {
         throw SceneError(std::string("screens: ") + e.what());
     }
     scene_.screens = std::move(screens);
+    attach_design();
     for (const std::string& id : std::vector(hud_.screens()))
         if (!screen(id)) hud_.hide_screen(id);
 }
@@ -3157,6 +3176,7 @@ void Game::load_scene(const std::string& id, const std::string& arrival) {
     outline_meshes_.clear();
     characters_.clear_states();
     scene_ = std::move(next);
+    attach_design();
     note_loaded();  // (as designed: what moves from here on is what's remembered)
     if (const auto room = rooms_.find(id); room != rooms_.end()) apply_room(room->second);
     if (!to_space) carry_player();  // (in space, the player is the ship)

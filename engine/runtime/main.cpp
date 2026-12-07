@@ -129,6 +129,7 @@
 #include "midgard/ui/screens.h"
 #include "midgard/ui/touch.h"
 #include "midgard/ui/ui.h"
+#include "midgard/ui_design.h"
 #include "midgard/version.h"
 #include "selftest.h"
 #include "test_scenes.h"
@@ -1753,10 +1754,26 @@ int run_screenshot(const Options& opt, Source& source) {
             std::fprintf(stderr, "error: %s: %s\n", opt.screen_test.c_str(), e.what());
             return 1;
         }
-        // (its pictures: "ui:NAME" is the file NAME beside the screen's)
+        // (an interface design: its bake.json beside the screen's, and its pictures there too)
+        const std::filesystem::path beside = std::filesystem::path(opt.screen_test).parent_path();
+        if (std::filesystem::is_regular_file(beside / "bake.json")) {
+            try {
+                std::ifstream in(beside / "bake.json", std::ios::binary);
+                def.design =
+                    std::make_shared<const midgard::Design>(midgard::design_from_json(std::string(
+                        (std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>())));
+            } catch (const std::exception& e) {
+                std::fprintf(stderr, "error: %s: %s\n", (beside / "bake.json").string().c_str(),
+                             e.what());
+                return 1;
+            }
+        }
+        // (its pictures: "ui:NAME" is the file NAME beside the screen's; the design's
+        // "design:ID/FILE" is FILE there)
         for (const std::string& image : midgard::screen_images(def)) {
-            const std::filesystem::path file =
-                std::filesystem::path(opt.screen_test).parent_path() / image.substr(3);
+            const std::filesystem::path file = image.starts_with("design:")
+                                                   ? beside / image.substr(image.find('/') + 1)
+                                                   : beside / image.substr(3);
             std::ifstream in(file, std::ios::binary);
             const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)),
                                              std::istreambuf_iterator<char>());

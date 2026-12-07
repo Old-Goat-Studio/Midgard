@@ -662,6 +662,10 @@ private:
     PackageInfo package_;
     std::unique_ptr<Pak> pak_;
     Scene scene_;
+    // The interface design the package carries (midgard/ui_design.h; none if it has none),
+    // attached to every screen the scene holds.
+    std::shared_ptr<const Design> design_;
+    void attach_design();
     std::unique_ptr<CameraRig> camera_;
     std::filesystem::path profile_file_;
     PlayerProfile profile_;

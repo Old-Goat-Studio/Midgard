@@ -9,6 +9,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "midgard/ui_design.h"
+
 namespace midgard {
 namespace {
 
@@ -34,6 +36,40 @@ std::string colour(const Rgba& c) {
     std::snprintf(text, sizeof(text), "#%02x%02x%02x%02x", byte(c[0]), byte(c[1]), byte(c[2]),
                   byte(c[3]));
     return text;
+}
+
+// ---- the interface design (midgard/ui_design.h) -----------------------------------------------
+
+// The design's element an element is drawn as ("" for Midgard's own look): the design has a
+// picture for it that stretches, and the element has no pictures of its own. Buttons so far.
+std::string design_look(const ScreenDef& screen, const ScreenElement& e) {
+    if (!screen.design || e.kind != "button" || !e.image.empty() || !e.images.empty()) return "";
+    const Design& d = *screen.design;
+    const std::string id = d.element_for("button", e.look);
+    if (id.empty() || d.scales.empty()) return "";
+    const DesignPicture* normal = d.find(id, "normal", d.scales.front());
+    return normal && normal->slice ? id : "";
+}
+
+// An RCSS name: letters, digits and underscores.
+std::string css_name(const std::string& text) {
+    std::string out;
+    for (const char c : text) out += std::isalnum(static_cast<unsigned char>(c)) ? c : '_';
+    return out;
+}
+
+std::string design_class(const std::string& element) {
+    return "dz-" + css_name(element);
+}
+
+// The design's pictures (content ids) an element is drawn from: its states at every scale.
+std::vector<std::string> design_pictures(const ScreenDef& screen, const ScreenElement& e) {
+    std::vector<std::string> out;
+    const std::string id = design_look(screen, e);
+    if (!id.empty())
+        for (const DesignPicture& p : screen.design->pictures)
+            if (p.element == id) out.push_back(screen.design->content_id(p));
+    return out;
 }
 
 }  // namespace
@@ -207,6 +243,7 @@ ScreenDef screen_from_json(const std::string& id, const std::string& name,
                 el.images[state] = v.get<std::string>();
             }
         }
+        el.look = string(e, "look", "", in);
         el.enabled = flag(e, "enabled", true, in);
         el.binds = string(e, "binds", "", in);
         if (!el.binds.empty()) {
@@ -294,6 +331,8 @@ std::vector<std::string> screen_images(const ScreenDef& screen) {
         add(e.image);
         for (const auto& [state, image] : e.images) add(image);
     }
+    for (const ScreenElement& e : screen.elements)  // (the design's, after the screen's own)
+        for (const std::string& picture : design_pictures(screen, e)) add(picture);
     return out;
 }
 
@@ -398,11 +437,18 @@ void write(const ScreenDef& screen, const std::string& parent, std::string& out,
             out += indent + "<div id=\"" + id + "\" class=\"text\" style=\"" + style + "\">" +
                    rml_escape(e.text) + "</div>\n";
         } else if (e.kind == "button") {
-            // (the text in the button's middle: a flex row, centred)
+            // (the text in the button's middle: a flex row, centred; drawn from the interface
+            // design, a skin inside it takes the design's pictures and its class the rest)
+            const std::string from = design_look(screen, e);
+            const std::string classes = (from.empty() ? "" : design_class(from)) +
+                                        (from.empty() || e.enabled ? "" : " ") +
+                                        (e.enabled ? "" : "disabled");
             out += indent + "<button id=\"" + id + "\"" +
-                   (e.enabled ? "" : " class=\"disabled\" disabled=\"\"") + " style=\"" + style +
-                   " display: flex; align-items: center; justify-content: center;"
-                   " padding: 0dp 8dp;\"><span>" +
+                   (classes.empty() ? "" : " class=\"" + classes + "\"") +
+                   (e.enabled ? "" : " disabled=\"\"") + " style=\"" + style +
+                   " display: flex; align-items: center; justify-content: center;" +
+                   (from.empty() ? " padding: 0dp 8dp;" : "") + "\">" +
+                   (from.empty() ? "" : "<div class=\"skin\"></div>") + "<span>" +
                    rml_escape(e.text) + "</span></button>\n";
         } else if (e.kind == "slider") {
             out += indent + "<input type=\"range\" id=\"" + id + "\"" +
@@ -447,6 +493,94 @@ void write(const ScreenDef& screen, const std::string& parent, std::string& out,
                    rml_escape(e.text) + "</span></div>\n";
         }
     }
+}
+
+// The sprites a baked picture is cut into: the whole picture, and the middle that stretches.
+std::string design_sprite(const Design& d, const DesignPicture& p) {
+    return "dz_" + css_name(d.id + "_" + p.file);
+}
+
+// Style rules for the elements drawn from the design. A picture is baked at each UI scale; the
+// one baked for the display's scale (RmlUi's "resolution") is drawn one to one, the least for any
+// scale below it. Lengths are in dp: a picture's pixels at its baked scale divided by that scale.
+// The picture is wider than its element (shadows, raised edges): a "skin" inside the element
+// reaches out to it by the amounts the design says and takes its pictures, so the element keeps
+// its own size and place; the text's padding is where the design wants it.
+std::string design_rules(const ScreenDef& screen) {
+    if (!screen.design) return "";
+    const Design& d = *screen.design;
+    std::set<std::string> looks;
+    for (const ScreenElement& e : screen.elements) {
+        const std::string id = design_look(screen, e);
+        if (!id.empty()) looks.insert(id);
+    }
+    std::string out;
+    for (const std::string& id : looks) {
+        const std::string cls = "." + design_class(id);
+        for (const DesignPicture& p : d.pictures) {
+            if (p.element != id) continue;
+            const std::string sprite = design_sprite(d, p);
+            out += "        @spritesheet " + sprite + " { src: midgard://image/" +
+                   screen_image_name(d.content_id(p)) + "; resolution: " + num(p.scale) + "x; " +
+                   sprite + "_o: 0px 0px " + std::to_string(p.width) + "px " +
+                   std::to_string(p.height) + "px;";
+            if (p.slice)
+                out += " " + sprite + "_i: " + std::to_string((*p.slice)[0]) + "px " +
+                       std::to_string((*p.slice)[1]) + "px " +
+                       std::to_string(p.width - (*p.slice)[0] - (*p.slice)[2]) + "px " +
+                       std::to_string(p.height - (*p.slice)[1] - (*p.slice)[3]) + "px;";
+            out += " }\n";
+        }
+        // (clear what the base style gives a button in each state: it outranks a class)
+        const std::string bare = " background-color: #00000000; border-width: 0dp;";
+        out += "        " + cls + " {" + bare + " }\n";
+        out += "        " + cls + " > .skin { position: absolute; pointer-events: none; }\n";
+        out += "        " + cls + " > span { position: relative; z-index: 1; }\n";
+        const char* states[] = {"normal", "hover", "selected", "disabled"};
+        const char* selectors[] = {"", ":hover", ":active", ".disabled"};
+        for (size_t k = 0; k < d.scales.size(); ++k) {
+            const double scale = d.scales[k];
+            const auto pick = [&](int state) {  // (a state the design lacks looks like the next)
+                for (int s = state; s >= 0; s = s == 3 ? 0 : s - 1) {
+                    const DesignPicture* p = d.find(id, states[s], scale);
+                    if (p) return p;
+                    if (s == 0) break;
+                }
+                return static_cast<const DesignPicture*>(nullptr);
+            };
+            const DesignPicture* normal = pick(0);
+            if (!normal) continue;
+            if (k > 0) out += "        @media (min-resolution: " + num(scale) + "x) {\n";
+            const std::string at = k > 0 ? "            " : "        ";
+            const auto length = [&](int px) { return dp(px / scale); };
+            const IntRect& er = normal->element_rect;
+            out += at + cls + " > .skin { left: " + length(-er[0]) + "; top: " + length(-er[1]) +
+                   "; right: " + length(-(normal->width - er[0] - er[2])) +
+                   "; bottom: " + length(-(normal->height - er[1] - er[3])) + "; }\n";
+            // (the text: where the design puts it inside the element)
+            if (normal->text_rect) {
+                const IntRect& t = *normal->text_rect;
+                out += at + cls + " { padding: " + length(std::max(0, t[1] - er[1])) + " " +
+                       length(std::max(0, er[0] + er[2] - t[0] - t[2])) + " " +
+                       length(std::max(0, er[1] + er[3] - t[1] - t[3])) + " " +
+                       length(std::max(0, t[0] - er[0])) + "; }\n";
+            }
+            for (int s = 0; s < 4; ++s) {
+                const DesignPicture* p = pick(s);
+                if (!p) continue;
+                const std::string sprite = design_sprite(d, *p);
+                const std::string decorator =
+                    " decorator: ninepatch(" + sprite + "_o, " + sprite + "_i);";
+                out += at + cls + selectors[s] + " > .skin {" + decorator + " }\n";
+                out += at + cls + selectors[s] + " { color: " + colour(p->text_colour) + ";" +
+                       bare + (s == 3 ? " opacity: 1;" : "") + " }\n";
+                if (s == 1)  // (a key or the gamepad on it: shown as the pointer on it)
+                    out += at + cls + ":focus-visible > .skin {" + decorator + " }\n";
+            }
+            if (k > 0) out += "        }\n";
+        }
+    }
+    return out;
 }
 
 // The pictures that change with an element's state (a button hovered or pressed, a box
@@ -606,7 +740,8 @@ std::string screen_rml(const ScreenDef& screen) {
         "        .list .row { display: block; margin: 3dp; text-align: left; }\n"
         "        .list .row.selected { background-color: #4a6a9a; border-color: #ffd27a; }\n"
         "        button.disabled { focus: none; tab-index: none; opacity: 0.6; }\n" +
-        rules(screen) + "    </style>\n</head>\n<body>\n    <form id=\"frame\">\n";
+        design_rules(screen) + rules(screen) +
+        "    </style>\n</head>\n<body>\n    <form id=\"frame\">\n";
     write(screen, "", out, "        ");
     out += "    </form>\n</body>\n</rml>\n";
     return out;

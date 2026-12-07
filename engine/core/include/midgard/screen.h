@@ -41,6 +41,11 @@
 //                                    normal picture)
 //                            check, option   unchecked, checked (else unchecked): its box
 //                            slider  track (the bar along it), pointer (the handle)
+//    "look": "",           with an interface design (midgard/ui_design.h: the Menu Designer's,
+//                          baked into the package): the design's element this one is drawn as,
+//                          "" for the design's own for its kind, "none" to keep Midgard's plain
+//                          look; an element with its own "image" is never drawn from the design.
+//                          Buttons so far; the other kinds follow
 //    "enabled": true,      false: it can't be used (greyed, or its disabled picture) until a
 //                          script enables it (midgard.ui.set_enabled)
 //    "group": "difficulty",        an option: choosing one unchooses the others in its group
@@ -86,12 +91,15 @@
 
 #include <array>
 #include <map>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace midgard {
+
+struct Design;  // midgard/ui_design.h
 
 class ScreenError : public std::runtime_error {
 public:
@@ -126,6 +134,7 @@ struct ScreenElement {
     std::string text;
     std::string image;                          // a "ui:" content id ("": none)
     std::map<std::string, std::string> images;  // by state (screen_image_states)
+    std::string look;  // an interface design's element ("": the kind's own, "none": none)
     bool enabled = true;
     std::string group;  // an option's
     ScreenStyle style;
@@ -146,6 +155,9 @@ struct ScreenDef {
     std::string image;     // over the whole screen
     double seconds = 0.0;  // a splash screen: it shows at least this long (0 to 60)
     std::vector<ScreenElement> elements;
+    // The interface design the package carries (the game attaches it to every screen it loads);
+    // elements are drawn from it where it has a picture for them.
+    std::shared_ptr<const Design> design;
 
     const ScreenElement* find(const std::string& element) const;
 };
@@ -175,8 +187,9 @@ ScreenDef screen_from_json(const std::string& id, const std::string& name, const
 // style.
 std::string screen_rml(const ScreenDef& screen);
 
-// The pictures a screen shows ("ui:" content ids, each once), and the name each goes by in
-// the UI (Ui::set_image; midgard://image/NAME).
+// The pictures a screen shows ("ui:" content ids, each once, then the design's "design:<id>/<file>"
+// ones its elements use), and the name each goes by in the UI (Ui::set_image;
+// midgard://image/NAME).
 std::vector<std::string> screen_images(const ScreenDef& screen);
 std::string screen_image_name(const std::string& content);
 // The Asset Library fonts a screen's text uses (their "ui:" folders, each once), and the family

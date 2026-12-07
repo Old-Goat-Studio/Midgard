@@ -72,6 +72,7 @@ def test_pictures_are_pngs_with_the_sidecar_the_game_reads(project, tmp_path, qa
     assert side["format"] == 1 and side["design"] == "tiny" and side["scales"] == [2.0]
     assert [p["state"] for p in side["pictures"]] == ["hover", "normal"]
     assert side["designer_sha256"] == info.sha256
+    assert side["defaults"] == {"button": "buttons_1"}   # what a kind of element is drawn as
 
 
 def test_a_second_bake_comes_from_the_cache(project, tmp_path, qapp):
@@ -163,3 +164,23 @@ def test_the_real_first_default_design_bakes_whole(project, tmp_path, qapp):
     assert box.meta["text_rect"] is None and box.meta["slice"] is None
     lst = next(p for p in baked.pictures if p.request.element == "lists_1")
     assert lst.meta["row_height"] == 28 and lst.meta["scroll_rect"] is None
+
+
+def test_screens_that_ask_for_a_look_the_design_hasnt_are_told_so(project, tmp_path):
+    from midgard_editor import menus
+    assert menus.problems_of({"elements": [{"id": "a", "kind": "button", "look": 5}]}) == [
+        "element 'a''s 'look' isn't an interface design's element (or \"none\")"]
+    menus.save_all(project, [{"id": "scr_menu", "name": "Menu", "screen": {"elements": [
+        {"id": "play", "kind": "button", "look": "buttons_1"},
+        {"id": "quit", "kind": "button", "look": "wood_9"},
+        {"id": "plain", "kind": "button", "look": "none"},
+        {"id": "dflt", "kind": "button"}]}}])
+    # no design in use: every look it names is drawn plain
+    said = menus.problems(project)
+    assert len([p for p in said if "uses no design" in p]) == 2
+    info = project_with(project, tmp_path)
+    project.set_config(ui_baker.CONFIG_KEY, info.id)
+    said = menus.problems(project)
+    assert [p for p in said if "look" in p or "design" in p] == [
+        "Screen 'Menu': 'quit' asks for 'wood_9', which the design 'Tiny' doesn't have (or isn't a "
+        "kind of element this one can be); it is drawn in Midgard's own look."]

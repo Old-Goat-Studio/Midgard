@@ -13,6 +13,8 @@ bake.json (format 1):
     {"format": 1, "design": "walnut", "name": "Walnut", "designer_sha256": "...",
      "scales": [1.0, 2.0],           the UI scales baked (a picture is drawn at width x scale)
      "skipped": ["progress_1: ..."], elements left out, and why
+     "defaults": {"button": "buttons_1", ...},   the element each kind of element uses unless
+                                                 a screen's element names its own "look"
      "pictures": [
         {"id": "buttons_1/normal/256x52@2", "element": "buttons_1", "type": "button",
          "state": "normal", "width": 256, "height": 52, "scale": 2.0,   the layout size asked for
@@ -101,6 +103,8 @@ class Baked:
         return {"format": FORMAT, "design": self.design.id, "name": self.design.name,
                 "designer_sha256": self.design.sha256, "scales": list(self.scales),
                 "skipped": self.skipped,
+                "defaults": {t: e for t, e in sorted(self.design.defaults.items())
+                             if any(p.request.element == e for p in self.pictures)},
                 "pictures": [p.meta for p in sorted(self.pictures, key=lambda p: p.request.key)]}
 
 
