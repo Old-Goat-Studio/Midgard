@@ -1669,7 +1669,8 @@ void Game::show_slot(const ScreenDef& s, const std::string& row, bool with_name)
             const save_slots::SlotInfo& i = slot->info;
             name = i.name;
             const long minutes = long(i.seconds_played / 60.0);
-            details = "Saved " + std::string(i.saved.substr(0, 16)).replace(10, 1, " ") + " UTC  ·  played " +
+            details = "Saved " + std::string(i.saved.substr(0, 16)).replace(10, 1, " ") +
+                      " UTC  ·  played " +
                       (minutes >= 60 ? std::to_string(minutes / 60) + " h " : std::string()) +
                       std::to_string(minutes % 60) + " min  ·  " + scene_title(i.scene);
             if (!i.character_name.empty()) details += "  ·  " + i.character_name;
