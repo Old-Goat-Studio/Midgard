@@ -148,4 +148,30 @@ Live logging starts here. Work done with the Menu Designer in ImageTransmorgrifi
 
 ## Open items
 
-- Phase 5: the phone checks.
+- Phase 5: the phone checks (owed; the checklist is below).
+
+## Phase 5 phone checklist (2026-12-06)
+
+Not run: this PC has no Android SDK/NDK, no `adb` and no phone attached. Sources: Phase5_Roadmap.md (the 📱 lines, section 2.6) and platforms/android/HANDOFF.md.
+
+Before you start
+- [ ] A phone with Android 10 or later, arm64, USB debugging on (only if you use `adb`).
+- [ ] The two APKs from the latest green CI run (Android job): `HelloCube-android-arm64` and `Midgard-selftest-android-arm64`. Or export your own: Build > Export > Android package, and the self-test with `midgard-editor export ... --selftest`.
+- [ ] Copy them to the phone and open them (allow installing from that source), or `adb install -r <file>.apk`.
+
+Checks (write the result beside each)
+1. [ ] HelloCube opens in landscape and shows the scene; Back quits; switching away and back keeps it running (HANDOFF "Verify" 2).
+2. [ ] Open *Midgard Self-test*: it shows **SELF-TEST PASSED** in green (job system, identical data, Vulkan rendering, game package, Python). If it is red, note the failing check name. (5.0 and the first PASS screen)
+3. [ ] Noise and chunk hashes match the desktop's, and chunk generation time is in budget (5.1, 5.7: "Chunk hashes match and generation time is in budget").
+4. [ ] Material scene runs at the phone quality tier within the frame budget (5.3).
+5. [ ] Characters check: 32 characters animated, with IK and skinned, within a frame (5.12).
+6. [ ] Sound check: the device opens, 32 voices mix in budget at the right level; then in a game, sound plays correctly, with biome ambience and music crossfading (5.14).
+7. [ ] Weather check: the heaviest rain at the phone tier within the frame budget (5.15).
+8. [ ] The World Tour sample (5.18): it generates a world on the phone and you can walk it, with ambience and music, within budget ("All of it runs on your phone").
+
+Menu designs (added by this log; not in the roadmap)
+9. [ ] A game using the FirstDefault design: the title, settings, worlds and portal screens fit the phone held sideways; buttons and list rows are comfortable to touch (44 dp); text is readable on the cream panels, including disabled buttons.
+10. [ ] The controls screen scrolls by touch; a chosen list row shows copper with light text; a strip of tabs, if used, changes on touch.
+11. [ ] Safe areas: nothing sits under the camera cut-out or the rounded corners.
+
+If anything fails: `adb logcat -s SDL SDL/APP AndroidRuntime DEBUG` shows the reason. Send the check number and what the screen said, and I will log it here and fix it.
