@@ -1690,7 +1690,7 @@ Each phase ends with something that **runs**. Phases 0–3 are in strict order b
 
 ### Phase 5: World building
 **Status: done** (5.0–5.18, with 5.11a Scenes and 5.13a the Asset Library added on the way;
-§0 lists what each milestone brought), bar the phone checks. **Owed checks:** the phone self-test for 5.9 onwards (the self-test APK
+§0 lists what each milestone brought), bar the phone checks (optional while Android is parked). **Owed checks (optional for the phone ones):** the phone self-test for 5.9 onwards (the self-test APK
 from CI: its Characters, Sound, Weather, Space and Shaders checks too), the World Tour played on
 the phone (exported for Android, with a game controller), and the generation budgets on a
 Raspberry Pi (no Pi has been measured yet).
