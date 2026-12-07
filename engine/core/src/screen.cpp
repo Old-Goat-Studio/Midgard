@@ -451,9 +451,15 @@ std::string design_open(const std::string& from, const ScreenElement& e) {
 }
 
 std::string design_fill(const ScreenElement& e) {
+    // (the design draws the box: a border, fill or corner of the element's own style would be
+    // drawn over it; its text keeps its style)
+    ScreenElement bare = e;
+    bare.style.border.reset();
+    bare.style.border_width.reset();
+    bare.style.background.reset();
+    bare.style.radius.reset();
     return "position: absolute; box-sizing: border-box; left: 0dp; top: 0dp; width: 100%;"
-           " height: 100%;" +
-           look(e);
+           " height: 100%;" + look(bare);
 }
 
 const char* const kSkin = "<div class=\"skin\"></div>";
@@ -505,8 +511,19 @@ void write(const ScreenDef& screen, const std::string& parent, std::string& out,
             "position: absolute; box-sizing: border-box; " + placement(e) + look(e);
         if (e.kind == "panel") {
             const std::string from = design_look(screen, e);
+            // (drawn from the design: its own border, fill and corners would show past it)
+            std::string panel_style = style;
+            if (!from.empty()) {
+                ScreenElement bare = e;
+                bare.style.border.reset();
+                bare.style.border_width.reset();
+                bare.style.background.reset();
+                bare.style.radius.reset();
+                panel_style = "position: absolute; box-sizing: border-box; " + placement(e) +
+                              look(bare);
+            }
             out += indent + "<div id=\"" + id + "\" class=\"panel" +
-                   (from.empty() ? "" : " " + design_class(from)) + "\" style=\"" + style +
+                   (from.empty() ? "" : " " + design_class(from)) + "\" style=\"" + panel_style +
                    (e.scroll ? " overflow-x: hidden; overflow-y: auto;" : "") + "\">\n";
             if (!from.empty()) out += indent + "    <div class=\"skin\"></div>\n";
             if (e.scroll) {
@@ -976,7 +993,7 @@ const char* default_portal_screen_json() {
                "border_width": 2, "radius": 8}},
     {"id": "title", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16, "y": 6,
      "w": 308, "h": 38, "text": "Portal",
-     "style": {"font_size": 24, "color": [0.85, 0.76, 1.0, 1.0]}},
+     "style": {"font_size": 24, "bold": true}},
     {"id": "name", "kind": "field", "parent": "panel", "anchor": "top_left", "x": 16, "y": 48,
      "w": 200, "h": 44, "binds": "portal:name", "style": {"font_size": 16}},
     {"id": "rename", "kind": "button", "parent": "panel", "anchor": "top_left", "x": 224,
@@ -984,10 +1001,10 @@ const char* default_portal_screen_json() {
      "style": {"font_size": 16}},
     {"id": "said", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16, "y": 96,
      "w": 308, "h": 20, "text": "", "binds": "portal:said",
-     "style": {"font_size": 14, "color": [0.62, 0.83, 0.62, 1.0]}},
+     "style": {"font_size": 14, "italic": true}},
     {"id": "travel", "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16, "y": 118,
      "w": 308, "h": 22, "text": "Travel to",
-     "style": {"font_size": 16, "color": [1.0, 0.82, 0.48, 1.0]}},
+     "style": {"font_size": 16, "bold": true}},
     {"id": "places", "kind": "list", "parent": "panel", "anchor": "top_left", "x": 16, "y": 142,
      "w": 308, "h": 120, "binds": "portal:destinations",
      "style": {"font_size": 16, "border": [0.23, 0.27, 0.38, 1.0], "border_width": 1}},

@@ -645,7 +645,8 @@ TEST_CASE("an interface design: text on a panel takes the body's colour, a title
          "text_rect": [14, 12, 92, 32], "text_colour": [1, 1, 1, 1], "slice": [20, 20, 20, 20],
          "content_rect": [14, 46, 92, 20], "content_colour": [0.1, 0.1, 0.1, 1]}]})"));
     midgard::ScreenDef s = screen_from_json("s", "S", R"({"elements": [
-        {"id": "box", "kind": "panel", "w": 300, "h": 200},
+        {"id": "box", "kind": "panel", "w": 300, "h": 200,
+         "style": {"background": [1, 0, 0, 1], "border": [0, 1, 0, 1], "border_width": 2}},
         {"id": "title", "kind": "text", "parent": "box", "anchor": "top", "y": 10, "h": 50,
          "text": "T", "style": {"font_size": 34}},
         {"id": "label", "kind": "text", "parent": "box", "anchor": "top_left", "y": 80, "h": 20,
@@ -658,6 +659,9 @@ TEST_CASE("an interface design: text on a panel takes the body's colour, a title
     const auto has = [&](const std::string& text) { return rml.find(text) != std::string::npos; };
     CHECK(has("margin-top: 2dp; height: 32dp; line-height: 32dp; font-size: 24dp;\">T"));
     CHECK(has(" color: #1a1a1aff;\">L"));
+    // (the design draws the panel: its own fill and border don't show past it)
+    CHECK(rml.find("background-color: #ff0000ff") == std::string::npos);
+    CHECK(rml.find("border: 2dp") == std::string::npos);
     CHECK(has("color: #ff0000ff;\">O"));  // (its own colour stays)
     CHECK(rml.find("color: #1a1a1aff;\">X") == std::string::npos);  // (not on a design panel)
 }

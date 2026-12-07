@@ -119,10 +119,14 @@ Live logging starts here. Work done with the Menu Designer in ImageTransmorgrifi
 - Checked: both screens, desktop and a phone held either way, pass the screen checks with FirstDefault; screenshots looked at (the controls rows clip and show a scrollbar; scrolling itself was not tried with a finger or wheel). Wrote tests (engine/tests/test_screens.cpp, editor/tests/test_input_editor.py); engine tests 456 of 456 pass; the editor suite passes (run in two parts for its length).
 - Not checked: scrolling by touch or wheel in a running game; a game that has made its own Controls or Portal screen keeps its old layout (only new ones are made this size); the editor's compiled engine module still holds the old portal screen until it is rebuilt.
 
+- Fixed the portal screen's hard-to-read text: its title, "Travel to" label and status line no longer carry colours of their own (the title and "Travel to" are bold, the status line italic), so they take the screen's light text on Midgard's dark panel and the design's body colour on a design panel (engine/core/src/screen.cpp). A game's own portal screen keeps whatever colours it was given.
+- Also, for anything drawn from a design: a panel's, text box's or list's own fill, border and corner no longer show past the design's picture (this removed the thin dark outline round the portal's list and the violet edge round its panel); text styles are kept (engine/core/src/screen.cpp, test in engine/tests/test_screens.cpp).
+- Checked: portal and controls screens, and all nine ready-made screens, desktop and phone, pass the screen checks; screenshot of the portal looked at. Engine tests 456 of 456 pass. Not checked: the portal in a running game; the editor's compiled engine module still holds the old portal screen until rebuilt.
+
 
 ## Open items
 
 - Interface designs: no UI for `ui_design_scales`; the splash screen can't use a design (it loads before the game); tabs map to no element kind; disabled button text needs the designer's `background` parameter; list row selection tint is Midgard's own.
-- Interface designs: the "said" lines (yellow on cream) and the portal screen's own colours.
+- Interface designs: the Worlds and Characters "said" lines are still yellow on cream.
 - Pre-existing: `difficulty_editor.py` lacks the SPDX header; ruff errors in skogr_import.py and others.
 - Phase 5: the phone checks.
