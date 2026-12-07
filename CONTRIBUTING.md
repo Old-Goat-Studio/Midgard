@@ -58,8 +58,7 @@ Every change comes with tests at the levels it touches (see `Phase5_Roadmap.md`,
   `tools/images.py update` and review the new images like code.
 - **Budgets:** `midgard_bench --json r.json` then `python tools/budgets.py r.json` checks timings
   against `schema/budgets.json`. Every benchmark needs a budget.
-- **Device checks:** `midgard_runtime --selftest` (with `--show` on screen), and on Android the
-  self-test APK from CI (`midgard-editor export … --selftest`).
+- **Device checks:** `midgard_runtime --selftest` (with `--show` on screen).
 
 ## Third-party assets
 
@@ -88,7 +87,7 @@ author and source; `python tools/licenses.py check` fails otherwise.
 
 - One topic per pull request, with tests where behaviour changes.
 - CI must be green: lint, licences, editor tests on Linux and Windows, engine builds and tests on
-  Windows, Linux x86_64, Linux arm64 and Android, image tests, budgets and the self-test.
+  Windows, Linux x86_64 and Linux arm64, image tests, budgets and the self-test.
 - Describe what changed and why, and link the roadmap phase it belongs to.
 
 ## Code of conduct

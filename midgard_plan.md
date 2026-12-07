@@ -6,7 +6,7 @@
 
 ### Overview
 
-Midgard is an editor for video gaming. The editor runs on Linux and Windows. Games are exported to Linux, Windows and Android from either editor host. The original application is being developed on Linux. Please keep a description of the application that will be passed to Windows or Android to create platform specific distributions. 
+Midgard is an editor for video gaming. The editor runs on Linux and Windows. Games are exported to Linux and Windows from either editor host. The original application is being developed on Linux. Please keep a description of the application that will be passed to Windows or Android to create platform specific distributions. 
 
 ### Specifics
  
@@ -20,8 +20,8 @@ Midgard is an editor for video gaming. The editor runs on Linux and Windows. Gam
 
 ### Deployment
 
-* Windows, Linux and Android
-  (Status, 2026-12-06: Android is parked. The code and the CI build stay, but it is not a gate for milestones; see Phase5_Roadmap.md and Midgard_Log.md.)
+* Windows and Linux
+  (Status, 2026-12-07: Android support was removed from the engine, the editor and CI. Where this plan still names Android, it is design history. See Midgard_Log.md.)
 * Runtime templates are built on each OS in Midgard's CI. Game exports need no compiler.
 
 

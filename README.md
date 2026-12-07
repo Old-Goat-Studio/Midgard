@@ -12,14 +12,14 @@ Midgard has two halves:
   characters, craft and everything else in docking windows that can spread across several
   monitors.
 - **The engine** (C++20) is the runtime inside every game and dedicated server. Games are
-  exported to Windows, Linux and Android, and dedicated servers to Windows, Linux x86_64 and
+  exported to Windows and Linux, and dedicated servers to Windows, Linux x86_64 and
   Linux arm64.
 
 The editor **cooks** a project into a package (`manifest.json` + a SQLite database + assets),
 and the engine runs packages. The contract between them lives in [`schema/`](schema/).
 
 > **Status: Phase 5 (world building).** Phases 0–4 are done: the editor, the Vulkan runtime on
-> Windows, Linux and Android, the live link and Python scripting. Phase 5 follows
+> Windows and Linux, the live link and Python scripting. Phase 5 follows
 > [`Phase5_Roadmap.md`](Phase5_Roadmap.md), foundation first.
 > See [`midgard_roadmap.md`](midgard_roadmap.md) for the full design and plan, and
 > [`midgard_plan.md`](midgard_plan.md) for the original brief.
@@ -80,8 +80,7 @@ for [ui.perfetto.dev](https://ui.perfetto.dev). `--quality phone` (or `desktop`)
 renderer's quality tier; phones use the phone tier unless told otherwise, and the self-test times
 frames at the device's tier against 60 frames a second.
 
-Other presets: `linux-arm64-release` (on an ARM host) and `android-arm64` (needs
-`ANDROID_NDK_HOME`, and `python tools/setup_python.py --target android-arm64` for scripting).
+Another preset: `linux-arm64-release` (on an ARM host).
 
 The engine build also makes `_midgard`, the engine as a Python module that the editor uses
 in-process (for example to check every cooked package). It is built for the project's `.venv`

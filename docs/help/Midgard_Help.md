@@ -37,7 +37,7 @@ assumed: every term is explained the first time it appears.*
 
 Midgard is a tool for making 3D games. You build the game's world in the **editor** (the
 program you are using now), press **Play** to try it, and when it's ready you **export** it as a
-game other people can run on Windows, Linux or Android.
+game other people can run on Windows or Linux.
 
 ### Words you'll meet
 
@@ -2402,10 +2402,8 @@ Scripts can use Python's standard library (`math`, `random` and so on).
 - **Play with Touch Controls**: when ticked, Play shows a phone's on-screen controls, with
   the mouse as a finger (section 15).
 - **Cook** (Ctrl+B): just packs the game, to check for problems; the Log lists any.
-- **Export…** (Ctrl+E): makes a finished game for **Windows**, **Linux** or **Android** in a
-  folder you choose, ready to share. On an Android phone the game shows its on-screen touch
-  controls (section 15), or plays with a game controller (Bluetooth or USB). The phone's Back
-  button ends the game.
+- **Export…** (Ctrl+E): makes a finished game for **Windows** or **Linux** in a
+  folder you choose, ready to share. (Android is not supported: it was removed on 2026-12-07.)
 
 The first Play after adding a big model takes longer while its textures are converted; later
 Plays are quick.

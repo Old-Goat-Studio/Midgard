@@ -1,5 +1,7 @@
 # Phase 5 Roadmap: World building
 
+> **Android was removed on 2026-12-07** (engine, editor export, CI, tools and the `platforms/android` folder). Where this document still names Android, a phone or an APK, it is design history, not the plan. Touch controls, the phone quality tier and the phone-sized previews stay: they suit tablets and touch screens too.
+
 **Midgard** · Old Goat Studio · 15 October 2026 · status: **approved**
 
 This document breaks Phase 5 of `midgard_roadmap.md` (§10) into milestones that can be built,
