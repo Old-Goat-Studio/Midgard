@@ -2002,8 +2002,7 @@ TEST_CASE("an interface design's baked pictures, and the cook's checks of them")
     CHECK(errors(good).empty());
     // (the splash screen reads it before the game loads)
     {
-        TestPackage with({}, "{}", {},
-                         package(R"({"format": 1, "design": "walnut", "scales": [1.0],
+        TestPackage with({}, "{}", {}, package(R"({"format": 1, "design": "walnut", "scales": [1.0],
             "pictures": [{"file": "buttons_1_normal_100x30_1x.png", "element": "b", "type": "button",
             "state": "normal", "scale": 1.0, "picture": [138, 68], "slice": [6, 6, 6, 6],
             "element_rect": [4, 4, 100, 30]}]})"));
