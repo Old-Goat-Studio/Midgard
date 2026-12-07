@@ -259,7 +259,9 @@ void Hud::set_design(std::shared_ptr<const Design> design,
         if (!rules.empty() && end != std::string::npos) text.insert(end, rules);
     }
     Rml::ElementDocument* fresh = h.ui.open_text(text, "midgard://hud.rml", false);
-    if (!fresh) return;  // (the old one stays)
+    if (!fresh) return;   // (the old one stays)
+    fresh->PushToBack();  // (the HUD is under every screen and the touch controls: made again
+                          // later, it would be drawn over them)
     h.design = std::move(design);
     if (h.document) h.ui.close(h.document);
     h.document = fresh;

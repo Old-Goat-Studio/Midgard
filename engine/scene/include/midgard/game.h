@@ -671,6 +671,7 @@ private:
     // The interface design the package carries (midgard/ui_design.h; none if it has none),
     // attached to every screen the scene holds.
     std::shared_ptr<const Design> design_;
+    std::string design_json_;  // (what set_design_data last made it from)
     void attach_design();
     std::unique_ptr<CameraRig> camera_;
     std::filesystem::path profile_file_;

@@ -215,3 +215,10 @@ If anything fails: `adb logcat -s SDL SDL/APP AndroidRuntime DEBUG` shows the re
 
 - Checked by the user in a running game (build 93, 2026-12-07): the portal menu is drawn from the interface design. The HUD stat bars and the other running-game checks are still to be reported.
 - Checked by the user in a running game (build 93, 2026-12-07): the HUD stat bars are drawn from the design; hover, focus and drag work on all the controls (sliders included); the controls screen scrolls; a chosen list row shows as the design's. Still to be checked: clicking a tab, and the Menu editor's preview and live reload.
+
+## The HUD over a shown screen (2026-12-07)
+
+- Reported by the user (build 93): with the Menu editor's Show in Game, the game's own UI pops up over the displayed screen when the game window loses focus (the user then works in the editor).
+- Cause found, by reading the code (the focus itself was not reproduced; nothing in the engine reacts to the window losing focus except freeing the mouse): the HUD is made again whenever its design is set, and `Game::set_design_data` made a new design every time the editor sent one, which it does with every screen change. A made-again HUD document is opened last, so it was drawn over the screens, instead of under them as it is first made.
+- Fix: the made-again HUD goes to the back (`PushToBack`, engine/ui/src/hud.cpp), and `Game::set_design_data` keeps the design when the same one is sent again, so nothing is made again for nothing (engine/scene/src/game.cpp). Two tests: the HUD stays under a shown screen after `set_design` (it failed without the fix, as run), and the same design is kept (engine/tests/test_ui.cpp, test_scene.cpp). Engine tests 460 of 460 pass.
+- Not checked: in the editor with a running game (the user's check, needs a new build). If the pop-up still happens, it is something else (what exactly pops up, and the screen shown, would help).

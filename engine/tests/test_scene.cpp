@@ -2020,6 +2020,17 @@ TEST_CASE("an interface design's baked pictures, and the cook's checks of them")
         CHECK(portal.design->id == "walnut");
         midgard::Game plain(without.dir);
         CHECK(plain.portal_screen().design == nullptr);
+        // (the editor sends the design with every change: the same one is kept, not made again,
+        // so what is drawn from it isn't made again either)
+        const std::string baked =
+            R"({"format": 1, "design": "w", "scales": [1.0], "pictures": []})";
+        plain.set_design_data(baked);
+        const auto first = plain.design();
+        REQUIRE(first);
+        plain.set_design_data(baked);
+        CHECK(plain.design() == first);
+        plain.set_design_data(R"({"format": 1, "design": "x", "scales": [1.0], "pictures": []})");
+        CHECK(plain.design() != first);
     }
     CHECK(errors(R"({"format": 1, "pictures": []})").empty());
     CHECK(errors("not json").find("bake.json") != std::string::npos);

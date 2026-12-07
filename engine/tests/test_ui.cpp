@@ -15,6 +15,7 @@
 #include "midgard/ui/hud.h"
 #include "midgard/ui/portal_menu.h"
 #include "midgard/ui/ui.h"
+#include "midgard/ui_design.h"
 
 namespace render = midgard::render;
 namespace ui = midgard::ui;
@@ -351,6 +352,29 @@ TEST_CASE("a timer's seconds read as a clock") {
     CHECK(ui::clock_text(65.0) == "1:05");
     CHECK(ui::clock_text(3723.0) == "1:02:03");
     CHECK(ui::clock_text(-5.0) == "0:00");
+}
+
+TEST_CASE("the HUD made again for a design stays under the screens that are shown") {
+    auto renderer = offscreen(1280, 720);
+    if (!renderer) return;
+    ui::Ui u(*renderer, sized(1280, 720));
+    ui::Hud hud(u);
+    Rml::ElementDocument* screen = ui::open_test_screen(u);
+    u.update(0.0);
+    const auto position = [&](Rml::ElementDocument* d) {
+        for (int i = 0; i < u.context()->GetNumDocuments(); ++i)
+            if (u.context()->GetDocument(i) == d) return i;
+        return -1;
+    };
+    Rml::ElementDocument* before = hud.document();
+    CHECK(position(before) < position(screen));
+    const auto design = std::make_shared<const midgard::Design>(midgard::design_from_json(
+        R"({"format": 1, "design": "walnut", "scales": [1.0], "pictures": []})"));
+    hud.set_design(design, [](const std::string&) { return std::vector<uint8_t>{}; });
+    u.update(0.1);
+    REQUIRE(hud.document());
+    CHECK(position(hud.document()) >= 0);
+    CHECK(position(hud.document()) < position(screen));  // (not drawn over the screen)
 }
 
 TEST_CASE("the HUD shows the game's stats, timers, notes and prompt, and follows them") {
