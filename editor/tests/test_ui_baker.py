@@ -187,6 +187,11 @@ def test_the_real_first_default_design_bakes_whole(project, tmp_path, qapp):
     assert panel.meta["content_colour"] == [0.1, 0.1, 0.1, 1.0]     # (dark text on its light body)
     assert next(p for p in baked.pictures if p.request.element == "buttons_1"
                 ).meta["content_colour"] is None
+    # (a see-through disabled button is judged on the panel body it sits on: dark text on cream)
+    off = next(p for p in baked.pictures if p.request.key.startswith("buttons_1/disabled"))
+    assert dict(off.request.params)["background"][0] > 0.9 and off.meta["text_colour"][0] < 0.5
+    assert next(p for p in baked.pictures if p.request.key.startswith("buttons_1/normal")
+                ).meta["text_colour"][0] > 0.9      # (an opaque one keeps its own)
     lst = next(p for p in baked.pictures if p.request.element == "lists_1")
     assert lst.meta["row_height"] == 28 and lst.meta["scroll_rect"] is None
 

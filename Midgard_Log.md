@@ -135,9 +135,13 @@ Live logging starts here. Work done with the Menu Designer in ImageTransmorgrifi
 - Mapped the design's tabs to element kinds (Midgard has no tab kind): a button's `look` may name a tab (it takes the button's rules: normal, pressed as the selected tab, disabled), and an option's `look` may name one too, so a row of options in one group is a strip of tabs, the chosen one drawn as the selected tab, the text in the design's colour for each state (engine/core/src/screen.cpp; the Look list in the Menu editor follows, editor/midgard_editor/menus.py). The option as a tab has an invisible radio button over all of it, so a click anywhere chooses it and the group stays one choice.
 - Wrote an engine test and an editor test (engine/tests/test_screens.cpp, editor/tests/test_ui_baker.py); engine tests 457 of 457 pass; the baker, design editor and menus tests pass (38). Looked at a screenshot of three tabs (one chosen), a disabled one and a button as a tab with FirstDefault, and compared the chosen tab's pixels with the design's selected picture; the nine ready-made screens still pass their checks.
 - Not checked: clicking a tab in a running game (the invisible radio button is assumed to take the click); a tab with a hover picture (FirstDefault's has none); a tab strip joined to a page below it.
+- Fixed the disabled buttons' text colour: a disabled picture is see-through, so the design picks its text colour from the colour behind it (`params["background"]`, default light grey). The baker now works out the design's panel body colour (the average of its content area) and passes it for every disabled picture, so the text is dark on the cream (editor/midgard_editor/ui_baker.py). Pictures baked before are drawn again (their cache key changed).
+- Wrote a test in editor/tests/test_ui_baker.py; the baker, design editor and design tests pass (25). Looked at an enabled and a disabled button on a FirstDefault panel: both readable.
+- Not checked: a disabled button that sits on something other than a panel body (the screen's dark background, say) still gets text chosen for the panel colour; a design with no panel gets no background (the designer's default).
+
 
 ## Open items
 
-- Interface designs: disabled button text needs the designer's `background` parameter; list row selection tint is Midgard's own.
+- Interface designs: list row selection tint is Midgard's own.
 - Pre-existing: `difficulty_editor.py` lacks the SPDX header; ruff errors in skogr_import.py and others.
 - Phase 5: the phone checks.

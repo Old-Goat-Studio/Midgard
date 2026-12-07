@@ -276,6 +276,34 @@ def _draw(design: Design, request: Request) -> tuple[Render, tuple[int, int]]:
         width, height = min(width * 2, hi[0]), min(height * 2, hi[1])
 
 
+def body_background(design: Design) -> tuple[float, float, float] | None:
+    """The colour a see-through element (a disabled button) mostly sits on: the design's
+    panel body, as the average colour of its content area. The design picks a disabled
+    element's text colour from it (params["background"]). None if the design has no panel."""
+    info = design.info
+    panel = info.defaults.get("panel") or next(
+        (i for i, el in sorted(info.elements.items()) if el["type"] == "panel"), None)
+    if panel is None or panel not in info.elements:
+        return None
+    try:
+        el = info.elements[panel]
+        size = el.get("default_size", [260, 160])
+        pic = design.render(panel, "normal", int(size[0]), int(size[1]), 1.0)
+    except DesignError:
+        return None
+    if pic.content_rect is None:
+        return None
+    import numpy
+    x, y, w, h = pic.content_rect
+    area = numpy.frombuffer(pic.rgba, numpy.uint8).reshape(pic.height, pic.width, 4)
+    area = area[max(0, y):y + max(0, h), max(0, x):x + max(0, w)].astype(float)
+    weight = area[..., 3]
+    if area.size == 0 or weight.sum() <= 0:
+        return None
+    mean = (area[..., :3] * weight[..., None]).sum(axis=(0, 1)) / weight.sum() / 255
+    return tuple(round(float(c), 3) for c in mean)
+
+
 def bake(design: Design, requests: list[Request], cache: content_cache.DiskCache | None = None,
          progress: Progress | None = None, skipped: list[str] | None = None,
          scales: tuple[float, ...] | None = None) -> Baked:
@@ -284,9 +312,16 @@ def bake(design: Design, requests: list[Request], cache: content_cache.DiskCache
     info = design.info
     result = Baked(info, scales or clean_scales({r.scale for r in requests}),
                    skipped=list(skipped or []))
+    behind = body_background(design) if any(r.state == "disabled" for r in requests) else None
     for done, request in enumerate(requests):
         if progress:
             progress(done, len(requests), request.key)
+        if behind and request.state == "disabled" and "background" not in dict(request.params):
+            # (see-through, so its text sits on the panel: the design picks the colour for that)
+            request = Request(request.element, request.state, request.width, request.height,
+                              request.scale, tuple(sorted((*request.params,
+                                                           ("background", behind)))),
+                              request.layer)
         key = _key(info, request)
         layered = bool(dict(request.params).get("layers"))
         hit = cache.get(key) if cache else None
