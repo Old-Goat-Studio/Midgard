@@ -32,6 +32,8 @@ struct Context {
     std::function<void(const Report&)> report;
     // midgard.time.on(signal, callback), in the order they were made.
     std::vector<std::pair<TimeSignal, pybind11::object>> time_callbacks;
+    // midgard.save.on_saved and on_loaded (`true`: loaded), likewise.
+    std::vector<std::pair<bool, pybind11::object>> save_callbacks;
     // midgard.weather.on_change(callback), likewise.
     std::vector<pybind11::object> weather_callbacks;
     // midgard.stats.on_change(callback), likewise.
@@ -61,6 +63,7 @@ entt::registry& registry() {
 struct RoomsHandle {};       // midgard.rooms
 struct WorldsHandle {};      // midgard.worlds
 struct CharacterHandle {};   // midgard.character
+struct SaveHandle {};        // midgard.save
 struct DifficultyHandle {};  // midgard.difficulty
 struct AudioHandle {};       // midgard.audio
 struct MusicHandle {};       // midgard.music
@@ -70,6 +73,23 @@ struct AmbienceHandle {};    // midgard.ambience
 struct StatsHandle {};
 // midgard.ui (milestone 6.0): the HUD's notes, prompt, timers and switches.
 struct UiHandle {};
+
+// A save slot as a dict (midgard.save).
+py::dict slot_to_dict(const save_slots::Slot& s) {
+    py::dict d;
+    d["id"] = s.info.id;
+    d["kind"] = save_slots::kind_name(s.info.kind);
+    d["name"] = s.info.name;
+    d["saved"] = s.info.saved;
+    d["seconds_played"] = s.info.seconds_played;
+    d["scene"] = s.info.scene;
+    d["character"] = s.info.character_id;
+    d["character_name"] = s.info.character_name;
+    d["game_version"] = s.info.game_version;
+    d["format"] = s.info.format;
+    d["has_thumbnail"] = s.info.has_thumbnail;
+    return d;
+}
 
 const stats::StatDef& stat_def(const std::string& stat) {
     const stats::StatDef* d = current_game().stats().find(stat);
@@ -1109,6 +1129,85 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
         .def("__repr__", [](const CharacterHandle&) { return std::string("<midgard.character>"); });
     m.attr("character") = CharacterHandle{};
 
+    // midgard.save (milestone 6.3): save slots, each a snapshot of the world being played.
+    const auto slot_dict = [](const save_slots::Slot& s) { return slot_to_dict(s); };
+    const auto saved_as = [slot_dict](const std::string& id) -> py::dict {
+        Game& g = current_game();
+        if (id.empty()) throw std::runtime_error(g.save_error());
+        for (const save_slots::Slot& s : g.slots())
+            if (s.info.id == id) return slot_dict(s);
+        throw std::runtime_error("the slot '" + id + "' was written but can't be read");
+    };
+    py::class_<SaveHandle>(m, "Save",
+                           "Saving and loading (midgard.save; milestone 6.3): slots, each a "
+                           "snapshot of the world being played with its character. The Save "
+                           "settings on the Project Page say when the game saves by itself.")
+        .def(
+            "save",
+            [saved_as](const SaveHandle&, const std::string& name, const std::string& replace) {
+                return saved_as(current_game().save_game(name, replace));
+            },
+            py::arg("name") = "", py::arg("replace") = "",
+            "Saves the world as a named slot (`replace`: the id of one of the named slots, to "
+            "write over; else a new one, while there are slots free) and gives the slot as a "
+            "dict (id, kind, name, saved, seconds_played, scene, character, character_name, "
+            "game_version, format, has_thumbnail). Raises RuntimeError if it can't.")
+        .def(
+            "quick", [saved_as](const SaveHandle&) { return saved_as(current_game().quicksave()); },
+            "Saves the quicksave slot (written over each time). Raises RuntimeError if the game "
+            "has none, or it can't.")
+        .def(
+            "autosave",
+            [saved_as](const SaveHandle&) { return saved_as(current_game().autosave()); },
+            "Saves an autosave (the oldest beyond the number kept go).")
+        .def(
+            "load",
+            [](const SaveHandle&, const std::string& id) {
+                if (!current_game().load_slot(id))
+                    throw py::value_error(current_game().save_error());
+            },
+            py::arg("id"),
+            "Loads a slot, from the next frame: the world as it is now is kept as the slot "
+            "'before-load' (loading that undoes it), and the game starts again as the slot "
+            "saved it, with the character as they were. Raises ValueError if there is no such "
+            "slot, or it was saved by a newer game.")
+        .def(
+            "slots",
+            [slot_dict](const SaveHandle&) {
+                py::list out;
+                for (const save_slots::Slot& s : current_game().slots()) out.append(slot_dict(s));
+                return out;
+            },
+            "The world's slots, the newest first (dicts as `save` gives).")
+        .def(
+            "delete",
+            [](const SaveHandle&, const std::string& id) { return current_game().delete_slot(id); },
+            py::arg("id"), "Deletes a slot (there's no undoing it). Whether there was one.")
+        .def(
+            "on_saved",
+            [](const SaveHandle&, const py::object& callback) {
+                if (!PyCallable_Check(callback.ptr()))
+                    throw py::type_error("midgard.save.on_saved needs a function to call");
+                if (!g_context) throw std::runtime_error("midgard: no game is running");
+                g_context->save_callbacks.emplace_back(false, callback);
+            },
+            py::arg("callback"),
+            "Calls `callback(slot)` (a dict as `save` gives) whenever a slot is written, by "
+            "anything: a script, a screen, an autosave.")
+        .def(
+            "on_loaded",
+            [](const SaveHandle&, const py::object& callback) {
+                if (!PyCallable_Check(callback.ptr()))
+                    throw py::type_error("midgard.save.on_loaded needs a function to call");
+                if (!g_context) throw std::runtime_error("midgard: no game is running");
+                g_context->save_callbacks.emplace_back(true, callback);
+            },
+            py::arg("callback"),
+            "Calls `callback(slot)` after a slot is loaded. The game has started again by then, "
+            "so register it in a script that starts with the game (on_start).")
+        .def("__repr__", [](const SaveHandle&) { return std::string("<midgard.save>"); });
+    m.attr("save") = SaveHandle{};
+
     py::class_<RoomsHandle>(m, "Rooms",
                             "Moving between scenes (midgard.rooms; milestone 5.11a): the player "
                             "is in one scene at a time.")
@@ -2114,6 +2213,7 @@ ScriptSystem::ScriptSystem(Game& game, std::function<void(const Report&)> report
             if (reg.valid(e)) s.call(module, "on_room_exit", handle(e), to);
         s.started.clear();
         s.context.time_callbacks.clear();  // (made by the scene's scripts)
+        s.context.save_callbacks.clear();
         s.context.weather_callbacks.clear();
         s.context.stat_callbacks.clear();
         s.context.timer_callbacks.clear();  // (the timers carry on, telling no one)
@@ -2161,6 +2261,26 @@ void ScriptSystem::update(const Actions& actions, float dt) {
         const std::string from = s.context.game->previous_scene();
         for (const auto& [e, module] : std::vector(s.started.begin(), s.started.end()))
             if (reg.valid(e)) s.call(module, "on_room_enter", handle(e), from);
+    }
+    {  // Slots written or loaded (midgard.save.on_saved, on_loaded).
+        const std::vector<Game::SaveEvent> events = s.context.game->take_save_events();
+        for (const Game::SaveEvent& ev : events) {
+            std::optional<py::dict> slot;
+            for (const save_slots::Slot& found : s.context.game->slots())
+                if (found.info.id == ev.slot) slot = slot_to_dict(found);
+            if (!slot) continue;
+            for (const auto& [loaded, callback] : std::vector(s.context.save_callbacks)) {
+                if (loaded != ev.loaded) continue;
+                const std::string module =
+                    py::str(py::getattr(callback, "__module__", py::str("")));
+                if (s.paused.contains(module)) continue;
+                try {
+                    callback(*slot);
+                } catch (py::error_already_set& e) {
+                    s.fail(module, e, "on_saved");
+                }
+            }
+        }
     }
     if (const std::string& error = s.context.game->scene_change_error();
         !error.empty() && error != s.reported_change_error) {

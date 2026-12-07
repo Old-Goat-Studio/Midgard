@@ -204,6 +204,14 @@ void Game::use_world(const std::filesystem::path& folder) {
     }
     if (const auto s = world_->value("stats"))  // (the player's stats as they left them)
         stats_.restore(nlohmann::json::parse(*s, nullptr, false));
+    play_seconds_ = 0.0;
+    autosave_clock_ = 0.0;
+    if (const auto p = world_->value("play_seconds")) {
+        try {
+            play_seconds_ = std::max(0.0, std::stod(*p));
+        } catch (const std::exception&) {
+        }
+    }
     // The character playing it: their stats, as they were in the world they last played, and
     // their look.
     if (character_ && !character_->stats.empty())
@@ -492,6 +500,7 @@ void Game::save_world() {
     }
     state["weather"] = weather.dump();
     state["stats"] = stats_.save().dump();
+    state["play_seconds"] = std::to_string(play_seconds_);
     state["portals"] = nlohmann::json(portal_names_).dump();
     world_->save_values(state);
     const entt::entity player = camera_->player();
@@ -506,6 +515,137 @@ void Game::save_world() {
         } catch (const CharacterError& e) {
             throw WorldError(e.what());
         }
+    }
+}
+
+// ---- saving (milestone 6.3) ----------------------------------------------------------------
+std::vector<save_slots::Slot> Game::slots() const {
+    return world_ ? save_slots::list(world_->folder()) : std::vector<save_slots::Slot>{};
+}
+
+save_slots::SlotRequest Game::slot_request(save_slots::Kind kind) const {
+    save_slots::SlotRequest r;
+    r.kind = kind;
+    r.seconds_played = play_seconds_;
+    r.scene = scene_.id;
+    r.game_version = package_.manifest.game_version;
+    r.character = character_;
+    r.keep_autosaves = settings_.saves.keep_autosaves;
+    return r;
+}
+
+std::string Game::write_slot(save_slots::Kind kind, const std::string& name,
+                             const std::string& replace) {
+    save_error_.clear();
+    if (!world_) {
+        save_error_ = "there is no world to save";
+        return {};
+    }
+    const SaveSettings& rules = settings_.saves;
+    try {
+        if (kind == save_slots::Kind::Quick && !rules.quicksave) {
+            save_error_ = "this game has no quicksave";
+            return {};
+        }
+        if (kind == save_slots::Kind::Manual) {
+            if (rules.manual_slots <= 0) {
+                save_error_ = "this game has no named save slots";
+                return {};
+            }
+            if (replace.empty()) {
+                int used = 0;
+                for (const save_slots::Slot& s : save_slots::list(world_->folder()))
+                    if (s.info.kind == save_slots::Kind::Manual) ++used;
+                if (used >= rules.manual_slots) {
+                    save_error_ = "all " + std::to_string(rules.manual_slots) +
+                                  " save slots are used: write over one, or delete one";
+                    return {};
+                }
+            }
+        }
+        save_world();
+        save_slots::SlotRequest request = slot_request(kind);
+        request.name = name;
+        request.replace = replace;
+        if (rules.thumbnails && thumbnail_source_) request.thumbnail = thumbnail_source_();
+        const save_slots::Slot slot = save_slots::write(world_->folder(), request);
+        autosave_clock_ = 0.0;
+        save_events_.push_back({false, slot.info.id});
+        return slot.info.id;
+    } catch (const std::exception& e) {  // (WorldError, SlotError)
+        save_error_ = e.what();
+        return {};
+    }
+}
+
+std::string Game::save_game(const std::string& name, const std::string& replace) {
+    return write_slot(save_slots::Kind::Manual, name, replace);
+}
+
+std::string Game::quicksave() {
+    return write_slot(save_slots::Kind::Quick, "", "");
+}
+
+std::string Game::autosave() {
+    return write_slot(save_slots::Kind::Auto, "", "");
+}
+
+void Game::autosave_on_quit() {
+    if (world_ && settings_.saves.autosave_quit) autosave();
+}
+
+bool Game::load_slot(const std::string& id) {
+    save_error_.clear();
+    if (!world_) {
+        save_error_ = "there is no world to load into";
+        return false;
+    }
+    const auto slot = save_slots::find(world_->folder(), id);
+    if (!slot) {
+        save_error_ = "there is no slot '" + id + "' (or it is damaged)";
+        return false;
+    }
+    if (slot->info.format > save_slots::kFormat) {
+        save_error_ = "'" + slot->info.name + "' was saved by a newer version of the game";
+        return false;
+    }
+    slot_wanted_ = id;
+    return true;
+}
+
+bool Game::delete_slot(const std::string& id) {
+    save_error_.clear();
+    if (!world_) return false;
+    try {
+        save_slots::remove(world_->folder(), id);
+        return true;
+    } catch (const SlotError& e) {
+        save_error_ = e.what();
+        return false;
+    }
+}
+
+void Game::do_load_slot(const std::string& id) {
+    try {
+        const std::filesystem::path folder = world_->folder();
+        save_world();  // (so what is kept as "before-load" is the world as it is now)
+        const save_slots::Slot slot =
+            save_slots::restore(folder, id, slot_request(save_slots::Kind::BeforeLoad));
+        // The character is as they were in the slot: their file written back, and they play on.
+        const std::optional<CharacterInfo> who = save_slots::character(slot);
+        if (!characters_folder_.empty()) {
+            try {
+                if (who) character_save::save(characters_folder_, *who);
+            } catch (const CharacterError& e) {
+                save_error_ = e.what();  // (the world is loaded all the same)
+            }
+        }
+        character_ = who;
+        character_chosen_ = true;
+        switch_world(folder, false);
+        save_events_.push_back({true, id});
+    } catch (const std::exception& e) {
+        save_error_ = e.what();
     }
 }
 
@@ -549,7 +689,12 @@ bool Game::frozen() const {
 }
 
 void Game::update(const Actions& actions, float dt) {
-    fill_menus();             // (screens just shown: the worlds' and characters' filled)
+    fill_menus();        // (screens just shown: the worlds' and characters' filled)
+    if (slot_wanted_) {  // (load_slot's: between frames, never inside a script)
+        const std::string id = *slot_wanted_;
+        slot_wanted_.reset();
+        if (world_) do_load_slot(id);
+    }
     if (character_wanted_) {  // (choose_character's: likewise)
         const std::string id = *character_wanted_;
         character_wanted_.reset();
@@ -577,7 +722,13 @@ void Game::update(const Actions& actions, float dt) {
         switch_world(folder);
     }
     const float real_dt = dt;
-    if (frozen()) dt = 0.0f;  // (a pausing screen: the world stands still)
+    if (frozen()) dt = 0.0f;                // (a pausing screen: the world stands still)
+    if (world_ && !frozen() && !change_) {  // play time, and the autosave timer
+        play_seconds_ += real_dt;
+        autosave_clock_ += real_dt;
+        const int minutes = settings_.saves.autosave_minutes;
+        if (minutes > 0 && autosave_clock_ >= minutes * 60.0) autosave();
+    }
     update_scene_change(dt);
     time_events_ = std::move(skipped_);
     skipped_.clear();
@@ -2828,6 +2979,7 @@ void Game::update_scene_change(float dt) {
     fade_ = 1.0f - part;
     if (part >= 1.0f) {
         change_.reset();
+        if (world_ && settings_.saves.autosave_room_change) autosave();  // (arrived)
         fade_ = 0.0f;
     }
 }

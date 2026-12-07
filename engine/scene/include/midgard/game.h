@@ -32,6 +32,7 @@
 #include "midgard/placed_objects.h"
 #include "midgard/player_profile.h"
 #include "midgard/render/renderer.h"
+#include "midgard/save_slots.h"
 #include "midgard/scene.h"
 #include "midgard/scene_physics.h"
 #include "midgard/terrain_collision.h"
@@ -198,6 +199,43 @@ public:
     // The player hurt: `amount` off a stat (health), times the difficulty's damage taken. Its
     // new value; none if there's no such stat.
     std::optional<double> damage(const std::string& stat, double amount);
+
+    // ---- saving (milestone 6.3; midgard/save_slots.h) ----
+    // The world's slots, the newest first (autosaves, the quicksave, named slots, and the
+    // "before-load" one). Empty without a world being kept.
+    std::vector<save_slots::Slot> slots() const;
+    // Saves the world now, as a named slot (`replace`: the id of one of the player's named slots
+    // to write over, else a new one: refused when every one the Save settings allow is used),
+    // as the quicksave (refused when the settings have none), or as an autosave. Each gives the
+    // slot's id, or an empty one with save_error() saying why not. The world and the character
+    // are saved to disk first, as when the game quits.
+    std::string save_game(const std::string& name = "", const std::string& replace = "");
+    std::string quicksave();
+    std::string autosave();
+    // Quitting: an autosave if the settings ask for one (the runtime calls it, after save_world).
+    void autosave_on_quit();
+    // Loads a slot, from the next update: the world as it is now is kept as "before-load", the
+    // slot's state is put in its place, and the character is as they were in it (a character
+    // rolled back); then the game starts again as that world was saved. False if there is no
+    // such slot, or it was saved by a newer game.
+    bool load_slot(const std::string& id);
+    // Deletes a slot (any kind); false if there is none.
+    bool delete_slot(const std::string& id);
+    // Why the last save or load didn't happen (empty: it did).
+    const std::string& save_error() const { return save_error_; }
+    // Seconds played in this world (counted while no pausing screen shows), kept in its save.
+    double play_seconds() const { return play_seconds_; }
+    // A small picture (PNG bytes) of what the player sees, for slots; the runtime sets it. None
+    // set, or empty bytes: slots have no picture.
+    void set_thumbnail_source(std::function<std::vector<std::uint8_t>()> source) {
+        thumbnail_source_ = std::move(source);
+    }
+    // What happened since the scripts last took them: a slot written (`loaded` false) or loaded.
+    struct SaveEvent {
+        bool loaded = false;
+        std::string slot;
+    };
+    std::vector<SaveEvent> take_save_events() { return std::exchange(save_events_, {}); }
 
     // ---- characters (milestone 6.2) ----
     // The folder the player's characters are kept in (midgard/character_save.h): use_profile
@@ -705,6 +743,17 @@ private:
     void use_difficulty();       // (the world's, or the game's default, as the settings have them)
     bool remember_left_ = true;  // load_scene keeps the scene left as it was
     void switch_world(const std::filesystem::path& folder, bool save = true);
+    // Saving (milestone 6.3).
+    std::string write_slot(save_slots::Kind kind, const std::string& name,
+                           const std::string& replace);
+    save_slots::SlotRequest slot_request(save_slots::Kind kind) const;
+    void do_load_slot(const std::string& id);
+    std::string save_error_;
+    std::optional<std::string> slot_wanted_;  // (load_slot's, at the next update)
+    std::vector<SaveEvent> save_events_;
+    std::function<std::vector<std::uint8_t>()> thumbnail_source_;
+    double play_seconds_ = 0.0;
+    double autosave_clock_ = 0.0;  // seconds of play since the last save of any kind
     std::filesystem::path characters_folder_;
     std::optional<CharacterInfo> character_;
     bool character_chosen_ = false;                // (by choose_character, or use_world)

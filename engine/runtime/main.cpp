@@ -468,6 +468,7 @@ public:
         }
         try {
             game_.save_world();
+            game_.autosave_on_quit();
         } catch (const midgard::WorldError& e) {
             warn("%s\n", e.what());
         }

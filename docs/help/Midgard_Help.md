@@ -2172,6 +2172,34 @@ In the editor, the game's worlds are kept in the project's play folder (one for 
 played from): **Continue** (Ctrl+F5) carries on with them, and **Play** (F5) clears them all.
 Players see their worlds on the **Worlds** screen (the Menu editor's, section 15).
 
+### Saving: `midgard.save`
+
+A **slot** is a snapshot of the world being played, with its character as they were. Slots live in
+the world's own folder, so deleting a world deletes its saves. There are **autosaves** (the
+newest few are kept), one **quicksave**, **named** slots, and one **before-load** slot, made when
+a slot is loaded so the load can be undone once. The game saves by itself when the player arrives
+in another scene, every few minutes of play, and when the game is quit (the Project Page's Save
+settings say which, and how many slots).
+
+| What | Meaning |
+|---|---|
+| `.save(name="", replace="")` | Saves a named slot and gives it as a dict (`id`, `kind`, `name`, `saved`, `seconds_played`, `scene`, `character`, `character_name`, `game_version`, `format`, `has_thumbnail`). `replace` is the id of a named slot to write over. Raises `RuntimeError` if it can't (no free slot, say). |
+| `.quick()`, `.autosave()` | The quicksave (written over each time), or an autosave. |
+| `.load(id)` | Loads a slot from the next frame: the world and the character are as they were. The world as it is now is kept as the slot `"before-load"`; loading that undoes the load. `ValueError` if there is no such slot or a newer game saved it. |
+| `.slots()` | The world's slots, the newest first. |
+| `.delete(id)` | Deletes a slot for good. |
+| `.on_saved(callback)`, `.on_loaded(callback)` | Your function is called with the slot's dict when one is written, or loaded. The game starts again after a load, so register `on_loaded` in a script's `on_start`. |
+
+```python
+import midgard
+
+def on_trigger_enter(entity, other):   # a save point
+    midgard.save.save("Save point")
+    midgard.ui.notify("Game saved")
+```
+
+Slots are not yet on any screen: the Save and Load screens come next.
+
 ### Difficulty: `midgard.difficulty`
 
 The level the world is played at, set on the Project Page's **Difficulty**. Each world keeps

@@ -33,6 +33,13 @@
 //                      "values": {"loot": 2}}], numbers for scripts
 //    "difficulty": "normal",                    the level a new world starts at (none: the
 //                                               first)
+//    "saves": {"autosave_room_change": true,   when the game saves by itself (milestone 6.3):
+//              "autosave_minutes": 5,           on a change of scene; every so many minutes
+//              "autosave_quit": true,           of play (0: never); on quitting. How many
+//              "keep_autosaves": 3,             autosaves stay (1 to 20); whether there is a
+//              "quicksave": true,               quicksave; how many named slots the player
+//              "manual_slots": 10,              may fill (0 to 100); and a picture in each
+//              "thumbnails": true}              slot
 //    "fonts": {"captions": "ui:...",            the default fonts (midgard/screen.h's
 //              "text": "", "entries": "",       DefaultFonts) for the text on buttons and
 //              "values": ""}}                   ticks, text, text boxes and lists, and the
@@ -92,6 +99,18 @@ struct Difficulty {
     bool operator==(const Difficulty&) const = default;
 };
 
+// When the game saves by itself, and what the player may keep (milestone 6.3; save_slots.h).
+struct SaveSettings {
+    bool autosave_room_change = true;
+    int autosave_minutes = 5;  // of play; 0: not on a timer
+    bool autosave_quit = true;
+    int keep_autosaves = 3;
+    bool quicksave = true;
+    int manual_slots = 10;
+    bool thumbnails = true;
+    bool operator==(const SaveSettings&) const = default;
+};
+
 struct GameSettings {
     std::string crosshair;
     std::string crosshair_views = "first";
@@ -101,6 +120,7 @@ struct GameSettings {
     TouchLayout touch = default_touch_layout();
     std::string window = "windowed";  // or "fullscreen"
     DefaultFonts fonts;
+    SaveSettings saves;
     std::vector<HudGroup> hud_groups = default_hud_groups();
     NewWorldOptions new_world;
     std::vector<Difficulty> difficulties;  // none: Midgard's Normal

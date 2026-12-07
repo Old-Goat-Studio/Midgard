@@ -199,7 +199,7 @@ the world. Every write is whole-then-rename, as `world.json` is now, so a crash 
 1. ✅ (built 2026-12-07; `engine/scene/include/midgard/save_slots.h`) **The slot store** (engine, no screens yet): slots written and read whole, the save format
    number in `save.json` and `world.db`, listing slots newest first, a damaged one skipped and
    said, delete, and the `before-load` copy.
-2. **Autosave, quicksave and manual save** in the game: autosave on a room change, on a timer
+2. ✅ (built 2026-12-07) **Autosave, quicksave and manual save** in the game: autosave on a room change, on a timer
    (every N minutes of play), on quit and when a script asks (`midgard.save.autosave()`);
    `midgard.save.save(name)`, `.quick()`, `.load(slot)`, `.slots()`, and `on_saved` and `on_loaded`
    signals. A load reloads the world (as switching worlds does now).

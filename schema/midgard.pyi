@@ -769,6 +769,50 @@ worlds: Worlds
 """The player's worlds."""
 
 
+class Save:
+    """Saving and loading (midgard.save): slots, each a snapshot of the world being played with
+    its character. A slot's dict has "id", "kind" ("auto", "quick", "manual" or "before-load"),
+    "name", "saved" (UTC time), "seconds_played", "scene", "character" and "character_name" ("" if
+    none), "game_version", "format" and "has_thumbnail". The Project Page's Save settings say when
+    the game saves by itself."""
+
+    def save(self, name: str = "", replace: str = "") -> dict:
+        """Saves the world as a named slot and gives it as a dict. `replace` is the id of one of
+        the named slots, to write over; without it a new slot is made, while there are slots free.
+        RuntimeError if it can't (no world kept, no slot free, no such slot to write over)."""
+
+    def quick(self) -> dict:
+        """Saves the quicksave slot, written over each time. RuntimeError if the game has no
+        quicksave, or it can't."""
+
+    def autosave(self) -> dict:
+        """Saves an autosave; the oldest beyond the number the game keeps go."""
+
+    def load(self, id: str) -> None:
+        """Loads a slot from the next frame: the world as it is now is kept as the slot
+        "before-load" (loading that undoes it), and the game starts again as the slot saved it,
+        with the character as they were then. ValueError if there's no such slot, or it was
+        saved by a newer game."""
+
+    def slots(self) -> list[dict]:
+        """The world's slots, the newest first."""
+
+    def delete(self, id: str) -> bool:
+        """Deletes a slot, for good. Whether there was one."""
+
+    def on_saved(self, callback) -> None:
+        """Calls `callback(slot)` whenever a slot is written, by anything: a script, a screen or
+        an autosave."""
+
+    def on_loaded(self, callback) -> None:
+        """Calls `callback(slot)` after a slot is loaded. The game has started again by then, so
+        register it in a script that starts with the game (on_start)."""
+
+
+save: Save
+"""Saving and loading."""
+
+
 class Character:
     """The player's characters (midgard.character): who they play as. A character's name, look
     and stats go with them from world to world. A character's dict has "id", "name", "look" (a

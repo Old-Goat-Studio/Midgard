@@ -5933,6 +5933,162 @@ TEST_CASE("characters: one goes from world to world with their look and stats; w
     CHECK(later.player_characters().size() == 1);
 }
 
+TEST_CASE("saving: named, quick and autosaves; loading rolls the world and the character back") {
+    const auto pkg = two_rooms();
+    const fs::path worlds = pkg->dir / "worlds";
+    midgard::Game game(pkg->dir);
+    midgard::Actions actions(midgard::InputMap::defaults());
+    const auto frame = [&] { game.update(actions, 1.0f / 60.0f); };
+    game.set_worlds_folder(worlds);
+    game.use_profile(pkg->dir / "profile" / "profile.json");
+    midgard::WorldInfo wanted;
+    wanted.name = "First";
+    const std::string first = game.create_world(wanted);
+    const std::string astrid =
+        game.create_character("Astrid", R"({"material": {"color": [1, 0, 0, 1]}})");
+    REQUIRE(game.choose_character(astrid));
+    game.use_world(worlds / first);
+    frame();
+    const auto stone = [&] { return game.scene().world_position(game.scene().find("e4_stone")); };
+    const auto put_stone = [&](const glm::dvec3& p) {
+        game.scene().registry.get<midgard::Transform>(game.scene().find("e4_stone")).position = p;
+    };
+    // Nothing is saved by hand yet; the settings allow ten named slots and a quicksave.
+    CHECK(game.slots().empty());
+    put_stone({1.0, 0.5, 1.0});
+    game.stats().set("health", 60.0);
+    game.set_time(game.time().now() + 3600);
+    const std::int64_t saved_time = game.time().now();
+    for (int i = 0; i < 120; ++i) frame();  // two seconds played
+    const std::string slot = game.save_game("Before the cave");
+    REQUIRE_FALSE(slot.empty());
+    REQUIRE(game.slots().size() == 1);
+    CHECK(game.slots()[0].info.name == "Before the cave");
+    CHECK(game.slots()[0].info.character_name == "Astrid");
+    CHECK(game.slots()[0].info.seconds_played == doctest::Approx(2.0).epsilon(0.1));
+    CHECK(game.play_seconds() == doctest::Approx(2.0).epsilon(0.1));
+    const auto events = game.take_save_events();
+    REQUIRE(events.size() == 1);
+    CHECK_FALSE(events[0].loaded);
+    CHECK(events[0].slot == slot);
+    CHECK(game.take_save_events().empty());
+    // Things go on: the stone moved, hurt, the clock on, and Astrid is Bjorn's world now.
+    put_stone({2.0, 0.5, 2.0});
+    game.stats().set("health", 10.0);
+    game.set_time(saved_time + 7200);
+    for (int i = 0; i < 60; ++i) frame();
+    game.save_world();  // (Astrid keeps what she has now: hurt)
+    const std::string bjorn = game.create_character("Bjorn", "{}");
+    REQUIRE(game.choose_character(bjorn));
+    frame();
+    CHECK(game.character()->id == bjorn);
+    // Load: back from the next frame as it was, with Astrid as she was (health 60, in red).
+    REQUIRE(game.load_slot(slot));
+    frame();
+    CHECK(game.save_error().empty());
+    REQUIRE(game.character() != nullptr);
+    CHECK(game.character()->id == astrid);
+    CHECK(glm::length(stone() - glm::dvec3(1, 0.5, 1)) < 1e-6);
+    CHECK(game.stats().get("health") == doctest::Approx(60.0).epsilon(0.01));
+    CHECK(game.time().now() >= saved_time);
+    CHECK(game.time().now() < saved_time + 600);
+    CHECK(game.play_seconds() == doctest::Approx(2.0).epsilon(0.2));
+    CHECK(
+        nlohmann::json::parse(midgard::character_save::load(game.characters_folder(), astrid).stats)
+            .at("health")
+            .at("value") == doctest::Approx(60.0).epsilon(0.01));
+    const auto loaded = game.take_save_events();
+    REQUIRE(loaded.size() == 1);  // (the load; the before-load slot isn't a save the player made)
+    CHECK(loaded[0].loaded);
+    CHECK(loaded[0].slot == slot);
+    CHECK_FALSE(game.load_slot("nowhere"));
+    CHECK(game.save_error().find("nowhere") != std::string::npos);
+    // The world as it had become was kept, and loading that undoes the load.
+    const auto before = midgard::save_slots::find(game.world()->folder(), "before-load");
+    REQUIRE(before.has_value());
+    REQUIRE(game.load_slot("before-load"));
+    frame();
+    CHECK(glm::length(stone() - glm::dvec3(2, 0.5, 2)) < 1e-6);
+    CHECK(game.stats().get("health") == doctest::Approx(10.0).epsilon(0.01));
+    CHECK(game.character()->id == bjorn);
+    // Quicksave and autosave; a named slot written over; deleting.
+    REQUIRE_FALSE(game.quicksave().empty());
+    REQUIRE_FALSE(game.autosave().empty());
+    const std::string again = game.save_game("Renamed", slot);
+    CHECK(again == slot);
+    CHECK(game.save_game("Other", "no-such-slot").empty());
+    CHECK_FALSE(game.save_error().empty());
+    CHECK(game.delete_slot(again));
+    CHECK_FALSE(game.delete_slot(again));
+    // Without a world kept, there's nothing to save.
+    midgard::Game bare(pkg->dir);
+    CHECK(bare.save_game("x").empty());
+    CHECK(bare.slots().empty());
+    CHECK_FALSE(bare.load_slot("x"));
+}
+
+TEST_CASE(
+    "saving: the settings decide the slots allowed; autosaves on a change of scene, the timer, "
+    "and quitting") {
+    const auto pkg = two_rooms();
+    midgard::Game game(pkg->dir);
+    midgard::Actions actions(midgard::InputMap::defaults());
+    const auto frames = [&](int n) {
+        for (int i = 0; i < n; ++i) game.update(actions, 1.0f / 60.0f);
+    };
+    game.set_game_settings(nlohmann::json::parse(R"({"saves": {"manual_slots": 2,
+        "keep_autosaves": 2, "autosave_minutes": 1, "quicksave": false}})"));
+    CHECK(game.game_settings().saves.manual_slots == 2);
+    game.use_world(pkg->dir / "world");
+    frames(2);
+    // Two named slots, no third; written over is allowed; no quicksave.
+    const std::string a = game.save_game("A");
+    REQUIRE_FALSE(a.empty());
+    REQUIRE_FALSE(game.save_game("B").empty());
+    CHECK(game.save_game("C").empty());
+    CHECK(game.save_error().find("2 save slots") != std::string::npos);
+    CHECK_FALSE(game.save_game("A again", a).empty());
+    CHECK(game.quicksave().empty());
+    CHECK(game.save_error().find("quicksave") != std::string::npos);
+    // A change of scene saves by itself once the player has arrived.
+    const auto autos = [&] {
+        int n = 0;
+        for (const auto& s : game.slots()) n += s.info.kind == midgard::save_slots::Kind::Auto;
+        return n;
+    };
+    CHECK(autos() == 0);
+    game.change_scene("scn_cave", "e9_in", 0.0f);
+    frames(6);
+    REQUIRE(game.scene().id == "scn_cave");
+    CHECK(autos() == 1);
+    for (const auto& s : game.slots())
+        if (s.info.kind == midgard::save_slots::Kind::Auto) CHECK(s.info.scene == "scn_cave");
+    // The timer: a minute of play (a pausing screen would not count), then again.
+    for (int i = 0; i < 60 * 61; ++i) frames(1);
+    CHECK(autos() == 2);
+    for (int i = 0; i < 60 * 61; ++i) frames(1);
+    CHECK(autos() == 2);  // (only the newest two stay)
+    // Quitting saves too; the settings can turn each off.
+    game.autosave_on_quit();
+    CHECK(autos() == 2);
+    game.set_game_settings(nlohmann::json::parse(R"({"saves": {"autosave_room_change": false,
+        "autosave_minutes": 0, "autosave_quit": false}})"));
+    const std::string newest = game.slots().front().info.id;
+    game.change_scene("scn_main", "Back", 0.0f);
+    frames(6);
+    for (int i = 0; i < 60 * 70; ++i) frames(1);
+    game.autosave_on_quit();
+    CHECK(game.slots().front().info.id == newest);
+    // The settings: kept in range, and the defaults without any.
+    const midgard::GameSettings d = midgard::game_settings_from_json("{}");
+    CHECK(d.saves == midgard::SaveSettings{});
+    const midgard::GameSettings wild = midgard::game_settings_from_json(
+        R"({"saves": {"keep_autosaves": 99, "manual_slots": -4, "autosave_minutes": "soon"}})");
+    CHECK(wild.saves.keep_autosaves == 20);
+    CHECK(wild.saves.manual_slots == 0);
+    CHECK(wild.saves.autosave_minutes == 5);
+}
+
 TEST_CASE("difficulty and New World options: the levels, damage, draining, and what's allowed") {
     const midgard::GameSettings none = midgard::game_settings_from_json("{}");
     CHECK(none.difficulties.empty());

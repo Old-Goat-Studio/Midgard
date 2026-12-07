@@ -31,6 +31,23 @@ GameSettings game_settings_from_json(const std::string& text) {
         s.crosshair_size = std::clamp(j["crosshair_size"].get<double>(), 4.0, 256.0);
     if (j.contains("menu_music") && j["menu_music"].is_string())
         s.menu_music = j["menu_music"].get<std::string>();
+    if (j.contains("saves") && j["saves"].is_object()) {
+        const nlohmann::json& v = j["saves"];
+        const auto flag = [&](const char* key, bool& out) {
+            if (v.contains(key) && v[key].is_boolean()) out = v[key].get<bool>();
+        };
+        const auto count = [&](const char* key, int lo, int hi, int& out) {
+            if (v.contains(key) && v[key].is_number())
+                out = int(std::clamp(v[key].get<double>(), double(lo), double(hi)));
+        };
+        flag("autosave_room_change", s.saves.autosave_room_change);
+        flag("autosave_quit", s.saves.autosave_quit);
+        flag("quicksave", s.saves.quicksave);
+        flag("thumbnails", s.saves.thumbnails);
+        count("autosave_minutes", 0, 120, s.saves.autosave_minutes);
+        count("keep_autosaves", 1, 20, s.saves.keep_autosaves);
+        count("manual_slots", 0, 100, s.saves.manual_slots);
+    }
     if (j.contains("fonts") && j["fonts"].is_object()) {
         const auto font = [&](const char* key, std::string& out) {
             if (j["fonts"].contains(key) && j["fonts"][key].is_string() &&
