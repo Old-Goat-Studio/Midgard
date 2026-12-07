@@ -123,10 +123,12 @@ Live logging starts here. Work done with the Menu Designer in ImageTransmorgrifi
 - Also, for anything drawn from a design: a panel's, text box's or list's own fill, border and corner no longer show past the design's picture (this removed the thin dark outline round the portal's list and the violet edge round its panel); text styles are kept (engine/core/src/screen.cpp, test in engine/tests/test_screens.cpp).
 - Checked: portal and controls screens, and all nine ready-made screens, desktop and phone, pass the screen checks; screenshot of the portal looked at. Engine tests 456 of 456 pass. Not checked: the portal in a running game; the editor's compiled engine module still holds the old portal screen until rebuilt.
 
+- Fixed the status lines on the Worlds and Characters screens ("Renamed to ...", "Playing as ..."): they no longer carry a yellow colour of their own and are italic, so they read dark on a design's cream panel and light on Midgard's dark one (editor/midgard_editor/menus.py). Only screens made from now on get this; a game's existing screens keep their colours.
+- Checked: screenshots of both screens with text in the lines, with FirstDefault and with Midgard's own look; the menus and worlds screens tests pass (26). Not checked: in a running game.
+
 
 ## Open items
 
 - Interface designs: no UI for `ui_design_scales`; the splash screen can't use a design (it loads before the game); tabs map to no element kind; disabled button text needs the designer's `background` parameter; list row selection tint is Midgard's own.
-- Interface designs: the Worlds and Characters "said" lines are still yellow on cream.
 - Pre-existing: `difficulty_editor.py` lacks the SPDX header; ruff errors in skogr_import.py and others.
 - Phase 5: the phone checks.

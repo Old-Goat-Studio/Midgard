@@ -160,7 +160,7 @@ def _said(eid: str, binds: str, y: float, w: float) -> dict:
     """A line the game writes on (what happened, who is playing)."""
     return {"id": eid, "kind": "text", "parent": "panel", "anchor": "top_left", "x": 16, "y": y,
             "w": w, "h": 24, "text": "", "binds": binds,
-            "style": {"font_size": 15, "color": [1.0, 0.85, 0.5, 1.0]}}
+            "style": {"font_size": 15, "italic": True}}
 
 
 def _solid_panel() -> dict:
