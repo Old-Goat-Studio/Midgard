@@ -245,6 +245,115 @@ fallback; the in-game *Export strings* button.
 **Exit:** pseudo-localised, every bundled screen still fits; a language pack installed by a player
 changes the game's text, and anything missing falls back to English.
 
+*Where we are.* The project database already has a `string` table (key, English, context), and
+three things use it: the game's title, tagline and description, scene names, and the Calendar's
+names (months, weekdays, seasons, moons, eras). Everything else the player reads is a literal
+inside a JSON blob or a C++ string: screen elements' text (6.0), stat names, difficulty names
+(6.2), the input actions' names on the Controls screen, HUD notes, the Worlds, Characters and
+Saves screens' messages ("Press Delete again…", "Playing as…", the shape names, "Saved."), the
+portal menu, the ready-made screen templates, and whatever a script passes to `midgard.ui.notify`
+or `set_text`. Roughly 60 English strings are in the engine's C++ and about as many in the
+editor's templates. Making them all keys is most of this milestone's work; the translating
+machinery on top of it is the smaller part.
+
+*Design.*
+```
+project.db   string(key, english, context)           the original, as now
+             string_note(key, note)                  text for translators (where it appears, limits)
+package      the same table, cooked in               English is always inside the game
+game folder  languages/<code>/pack.json              {"code": "fr", "name": "Français",
+                                                       "font": "NotoSans-Regular.ttf" (optional),
+                                                       "game_version": "0.3.0"}
+             languages/<code>/strings.po             the translation (CSV accepted too)
+user data    languages/<code>/...                    packs the player installed or made
+             export/strings.csv, strings.po          what *Export strings* writes
+profile      language = "fr"                         the player's choice; default: the OS's language
+                                                     if a pack for it exists, else English
+```
+- **Keys.** A screen element's text becomes `text_key` (the English stays beside it for the
+  editor; the cook writes the key into the string table). Key names are made, not typed:
+  `screen.<id>.<element>`, `stat.<id>`, `difficulty.<id>`, `action.<name>`, and the engine's own
+  `engine.<area>.<what>` (its table is compiled in, with notes). A text the designer types is
+  still just typed: the editor makes the key and the table row. Scripts say
+  `midgard.text("quest.crow.title")` for a key, or `midgard.text("{count} wolves", count=3)`; a
+  literal passed to `notify` or `set_text` still works, is shown as it is, and the cook warns that
+  it can't be translated.
+- **Messages.** A translated string is an ICU-style message: `{name}` placeholders, `{count,
+  plural, one {# wolf} other {# wolves}}`, `{who, select, she {…} he {…} other {…}}`. The engine
+  has its own small reader for those three (a plural-rules table for the languages people are
+  likely to translate into: about 25), not the whole of ICU. A broken message in a pack falls back
+  to the English for that key and is reported.
+- **Fallback.** Pack, then English, then the key itself. The game keeps a list of the keys a pack
+  lacks and of the pack's keys the game no longer has, shows them in the log and the translator's
+  report (*Export strings* marks them).
+- **Fonts.** A pack may name a font file in its folder; the game uses it for that language in place
+  of the default fonts (Inconsolata and OpenDyslexic have no CJK, Cyrillic is covered by neither
+  in all weights: the check below says which glyphs are missing). Right-to-left packs are refused
+  with a warning, as the roadmap says.
+- **Pseudo-localisation.** A built-in language, `pseudo`: every string lengthened about 40 %,
+  accented (`Résumé` as `[Réšùmé ~~~]`), with the placeholders kept. The runtime takes
+  `--language pseudo`; the Menu editor's preview has a Pseudo checkbox beside its Desktop and
+  Phone sizes, and its screen checks (text overflow, off screen) run on it.
+- **Localisation editor.** A dock: a table of keys × languages (English, then each pack in the
+  project's `languages/` folder), a status per cell (missing, needs review, done), a filter, the
+  pseudo-localisation preview, import and export of the CSV and PO files, and a note column. Each
+  edit is one undo step. The assistant can draft a language, its drafts marked *needs review*.
+- **In the game.** The Settings screen template gets a Language list (the installed packs and
+  English) and an *Export strings* button; the choice is kept in the player's profile and takes
+  effect at once (screens are drawn again). Every export carries `translations/`: the English
+  table as CSV and PO with the notes, and a README for translators.
+
+*Decisions I need from you.*
+1. **How the existing literal text becomes keys.** My suggestion: automatically, by a project
+   migration that gives every literal a made key and moves the English into the table, so no
+   project (the World Tour included) has to be edited by hand. The other way, converting a field
+   only when the designer first opens it, leaves games half converted for a long time.
+2. **Pack formats.** My suggestion: the kit is written as both CSV (for spreadsheets) and PO (for
+   translation tools), and a pack may use either; PO is the one the Localisation editor writes.
+3. **Messages: our own reader or ICU.** My suggestion: our own, for placeholders, plural and
+   select only (a few hundred lines, no new dependency, no 30 MB data file). ICU's date, number
+   and currency formatting is not needed yet: numbers and dates come from the Calendar and the
+   stats, which already format themselves.
+4. **CJK and other fonts.** My suggestion: Midgard ships none (a CJK font is 10 MB or more); a
+   pack brings its own, and the editor and the game say which glyphs are missing. If you would
+   rather the engine bundle one, Noto Sans CJK would cost about that much in every export.
+
+*Steps (planned, about 12 to 15 days).*
+1. **Keys everywhere (data and cook).** The migration of decision 1: element text, stat and
+   difficulty names, action names, HUD group names, the templates; the engine's own strings in
+   a compiled table with notes; `Game::text` resolves keys through the chosen language; the cook
+   warns about text left literal (scripts' too, where it can see them).
+2. **Packs and messages in the engine.** Loading packs (PO and CSV), the three-part message
+   reader and plural rules, fallback and the missing/unused reports, the language in the player's
+   profile, `midgard.text`, `midgard.language` and `midgard.languages()` with stubs and Help.
+3. **Pseudo-localisation.** The built-in language, the runtime flag, the Menu editor's checkbox,
+   and every ready-made screen checked pseudo-localised at the preview sizes.
+4. **The Localisation editor.** The table, statuses, filter, import and export, notes, undo; the
+   assistant's drafts.
+5. **In the game and in the export.** The Settings screen's Language list and *Export strings*,
+   languages applied at once, the translation kit and bundled packs in every export, the
+   packaged game's user-data `languages/` folder.
+6. **Fonts.** A pack's font, the glyph check (a pack text a font can't draw is reported when the
+   pack loads and in the editor), the right-to-left warning.
+7. **Exit** (below).
+
+*Tests.* Engine: message reader (placeholders, plural in English, Russian and Arabic-style rules,
+select, a broken message); a pack over the English with a missing key, an unused one and an
+invalid one; the language kept in the profile and applied at once; pseudo-localisation keeps
+placeholders; a font that lacks a glyph is reported. Editor: the migration (a project with
+literal text converted, its screens unchanged to the eye, undo/redo of an edit), the cook's
+warnings, the table's statuses, CSV and PO round trips, the kit in an export. Pictures: every
+bundled screen, English and pseudo, at the three preview sizes with no screen check raised.
+Scripts: `midgard.text` with placeholders and plurals.
+
+*Risks.* The migration touches the data of 6.0 to 6.3 (screens, stats, difficulties, inputs, the
+World Tour), so its upgrade tests use saved projects from before it. Strings built in C++ by
+joining pieces ("Press Delete again to delete '" + name + "' for good.") must become whole
+messages with placeholders, or they can't be translated; that is a careful pass through about 60
+places. Text drawn into pictures is out of reach and is said so in the Help. Layout is the real
+cost of other languages: pseudo-localisation finds most of it early, but the ready-made screens
+(Saves most of all, with its 340 dp panel) will need to scroll or wrap in places.
+
 **Stage A's exit:** a small game with its own title screen, HUD, saves, worlds and a second
 language, played with keyboard, gamepad and touch.
 
