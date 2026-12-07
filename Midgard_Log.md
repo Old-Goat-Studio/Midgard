@@ -214,3 +214,4 @@ If anything fails: `adb logcat -s SDL SDL/APP AndroidRuntime DEBUG` shows the re
 - Not checked: the HUD in a running game with a design (the user's check); the phone-held HUD with bars; a design whose progress fill is a different colour; the image tests for the HUD scenes on CI (no design there, so unchanged).
 
 - Checked by the user in a running game (build 93, 2026-12-07): the portal menu is drawn from the interface design. The HUD stat bars and the other running-game checks are still to be reported.
+- Checked by the user in a running game (build 93, 2026-12-07): the HUD stat bars are drawn from the design; hover, focus and drag work on all the controls (sliders included); the controls screen scrolls; a chosen list row shows as the design's. Still to be checked: clicking a tab, and the Menu editor's preview and live reload.
