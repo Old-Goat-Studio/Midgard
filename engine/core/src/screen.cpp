@@ -44,12 +44,14 @@ std::string colour(const Rgba& c) {
 // picture for it (one that stretches, but for a tick box's) and the element has no pictures of
 // its own. The kinds of the design's elements each can be: the first is what it is unless its
 // look names another. (A text box is a text entry, though a text area may be asked for: its
-// scrollbar is part of its picture. Sliders wait for the design to give them in layers.)
+// scrollbar is part of its picture. A slider is drawn from the design's layers: track, fill and
+// thumb.)
 std::vector<std::string> design_types(const std::string& kind) {
     if (kind == "button") return {"button"};
     if (kind == "panel") return {"panel", "canvas"};
     if (kind == "field") return {"textentry", "textarea"};
     if (kind == "list") return {"list"};
+    if (kind == "slider") return {"slider"};
     if (kind == "check") return {"checkbox"};
     if (kind == "option") return {"radio"};
     return {};
@@ -65,6 +67,7 @@ std::string design_look(const ScreenDef& screen, const ScreenElement& e) {
     }
     if (id.empty() || d.scales.empty()) return "";
     const DesignPicture* normal = d.find(id, "normal", d.scales.front());
+    if (!normal) normal = d.find(id, "normal", d.scales.front(), "track");  // (a slider's)
     return normal && (normal->slice || normal->type == "checkbox" || normal->type == "radio")
                ? id
                : "";
@@ -454,6 +457,15 @@ std::string design_fill(const ScreenElement& e) {
 
 const char* const kSkin = "<div class=\"skin\"></div>";
 
+// A slider drawn from the design: the control over all of it (so it takes the pointer and the
+// keys), then the track, then a "travel" as long as the thumb's centre goes, holding the fill (up
+// to the thumb's centre) and a "mark" at the value with the thumb on it. The game moves the
+// mark and the fill as the value changes (screens.cpp), as percentages of the travel.
+double slider_fraction(const ScreenElement& e) {
+    const double span = e.max - e.min;
+    return span > 0.0 ? std::clamp((e.value - e.min) / span, 0.0, 1.0) * 100.0 : 0.0;
+}
+
 void write(const ScreenDef& screen, const std::string& parent, std::string& out,
            const std::string& indent) {
     for (const ScreenElement& e : screen.elements) {
@@ -489,6 +501,16 @@ void write(const ScreenDef& screen, const std::string& parent, std::string& out,
                    (from.empty() ? " padding: 0dp 8dp;" : "") + "\">" +
                    (from.empty() ? "" : "<div class=\"skin\"></div>") + "<span>" +
                    rml_escape(e.text) + "</span></button>\n";
+        } else if (e.kind == "slider" && !design_look(screen, e).empty()) {
+            const double percent = slider_fraction(e);
+            out += indent + design_open(design_look(screen, e), e) + "<input type=\"range\" id=\"" +
+                   id + "\"" + (e.enabled ? "" : " disabled=\"\"") + " min=\"" + num(e.min) +
+                   "\" max=\"" + num(e.max) + "\" step=\"" +
+                   num(e.step > 0.0 ? e.step : (e.max - e.min) / 100.0) + "\" value=\"" +
+                   num(std::clamp(e.value, e.min, e.max)) + "\"/>" + kSkin +
+                   "<div class=\"travel\"><div class=\"fill\" style=\"right: " +
+                   num(100.0 - percent) + "%;\"></div><div class=\"mark\" style=\"left: " +
+                   num(percent) + "%;\"><div class=\"thumb\"></div></div></div></div>\n";
         } else if (e.kind == "slider") {
             out += indent + "<input type=\"range\" id=\"" + id + "\"" +
                    (e.enabled ? "" : " disabled=\"\"") + " min=\"" + num(e.min) + "\" max=\"" +
@@ -556,6 +578,83 @@ std::string design_sprite(const Design& d, const DesignPicture& p) {
     return "dz_" + css_name(d.id + "_" + p.file);
 }
 
+// A slider's rules (see slider_fraction): the track stretches along its length, the fill
+// likewise from the left end to the thumb's centre, the thumb is a picture that slides. The
+// control's own bar is as wide as the thumb (so its travel is the one drawn) and invisible.
+void design_slider_rules(const Design& d, const std::string& id, std::string& out) {
+    const std::string cls = "." + design_class(id);
+    const std::string input = cls + " > input";
+    out += "        " + input +
+           " { position: absolute; left: 0dp; top: 0dp; width: 100%; height: 100%; margin: 0dp;"
+           " min-width: 0dp; z-index: 1; }\n";
+    out += "        " + input + ":disabled { opacity: 1; }\n";
+    out += "        " + input +
+           " slidertrack { margin-top: 0dp; height: 100%; background-color: #00000000;"
+           " border-radius: 0dp; }\n";
+    out += "        " + input + " sliderbar, " + input +
+           ":focus-visible sliderbar { height: 100%; background-color: #00000000;"
+           " border-width: 0dp; border-radius: 0dp; }\n";
+    out += "        " + cls + " > .skin, " + cls + " > .travel, " + cls + " .fill, " + cls +
+           " .thumb { position: absolute; pointer-events: none; }\n";
+    out += "        " + cls + " > .travel { top: 0dp; bottom: 0dp; }\n";
+    out += "        " + cls + " .mark { position: absolute; top: 0dp; bottom: 0dp; width: 0dp; }\n";
+    const char* states[] = {"normal", "hover", "selected", "disabled"};
+    const char* pseudo[] = {"", ":hover", ":active", ":disabled"};
+    for (size_t k = 0; k < d.scales.size(); ++k) {
+        const double scale = d.scales[k];
+        const DesignPicture* track = d.find(id, "normal", scale, "track");
+        const DesignPicture* fill = d.find(id, "normal", scale, "fill");
+        const DesignPicture* thumb = d.find(id, "normal", scale, "thumb");
+        if (!track || !fill || !thumb || !track->layer_rect || !fill->layer_rect ||
+            !thumb->layer_rect)
+            continue;
+        const auto length = [&](double px) { return dp(px / scale); };
+        const IntRect& er = track->element_rect;
+        const IntRect &t = *track->layer_rect, &f = *fill->layer_rect, &b = *thumb->layer_rect;
+        // (a layer's place: from the element's centre line, so the element can be any height)
+        const auto middle = [&](const IntRect& r) {
+            return " top: 50%; margin-top: " + length(r[1] - er[1] - er[3] / 2.0) +
+                   "; height: " + length(r[3]) + ";";
+        };
+        if (k > 0) out += "        @media (min-resolution: " + num(scale) + "x) {\n";
+        const std::string at = k > 0 ? "            " : "        ";
+        out += at + input + " sliderbar { width: " + length(er[3]) + "; }\n";
+        out += at + cls + " > .travel { left: " + length(er[3] / 2.0) +
+               "; right: " + length(er[3] / 2.0) + "; }\n";
+        out += at + cls + " > .skin { left: " + length(t[0] - er[0]) +
+               "; right: " + length(er[0] + er[2] - t[0] - t[2]) + ";" + middle(t) + " }\n";
+        out += at + cls + " .fill { left: " + length(f[0] - er[0] - er[3] / 2.0) + ";" + middle(f) +
+               " }\n";
+        out += at + cls + " .thumb { left: " + length(b[0] - (er[0] + er[2] / 2.0)) +
+               "; width: " + length(b[2]) + ";" + middle(b) + " }\n";
+        for (int s = 0; s < 4; ++s) {
+            const auto layer = [&](const char* name) {
+                const DesignPicture* p = d.find(id, states[s], scale, name);
+                return p ? p : d.find(id, "normal", scale, name);
+            };
+            const std::string from = s == 0 ? cls + " > " : input + pseudo[s] + " ~ ";
+            for (const char* name : {"track", "fill", "thumb"}) {
+                const DesignPicture* p = layer(name);
+                if (!p) continue;
+                const std::string sprite = design_sprite(d, *p);
+                const std::string where = std::string(name) == "track" ? from + ".skin"
+                                          : std::string(name) == "fill"
+                                              ? from + ".travel > .fill"
+                                              : from + ".travel > .mark > .thumb";
+                const std::string decorator =
+                    p->slice ? " decorator: ninepatch(" + sprite + "_o, " + sprite + "_i);"
+                             : " decorator: image(" + sprite + "_o fill);";
+                out += at + where + " {" + decorator + " }\n";
+                if (s == 1)  // (a key or the gamepad on it: shown as the pointer on it)
+                    out += at + std::string(where).replace(where.find(":hover"), 6,
+                                                           ":focus-visible") +
+                           " {" + decorator + " }\n";
+            }
+        }
+        if (k > 0) out += "        }\n";
+    }
+}
+
 // Style rules for the elements drawn from the design. A picture is baked at each UI scale; the
 // one baked for the display's scale (RmlUi's "resolution") is drawn one to one, the least for any
 // scale below it. Lengths are in dp: a picture's pixels at its baked scale divided by that scale.
@@ -597,6 +696,10 @@ std::string design_rules(const ScreenDef& screen) {
                        std::to_string(p.width - (*p.slice)[0] - (*p.slice)[2]) + "px " +
                        std::to_string(p.height - (*p.slice)[1] - (*p.slice)[3]) + "px;";
             out += " }\n";
+        }
+        if (type == "slider") {
+            design_slider_rules(d, id, out);
+            continue;
         }
         // The skin's selector in each state (normal, hover, selected, disabled; none where the
         // element has no such state), and the part that takes the colours.

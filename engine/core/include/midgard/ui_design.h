@@ -14,6 +14,10 @@
 //                  "text_rect": [48, 44, 416, 88] or null, "text_colour": [r, g, b, a],
 //                  "slice": [l, t, r, b] or null, ...}]}
 //
+// A slider is baked in layers: a picture each for its "track", "fill" and "thumb" in each state,
+// cropped to the box it fills, with a "layer" and a "layer_rect" (that box in the whole picture,
+// which "element_rect" is in too).
+//
 // A picture is bigger than its element (shadows, raised edges): `element_rect` is where the
 // element's own box is inside it. Its pixels are the picture's own at `scale` (a UI scale of 2
 // draws a picture baked at 2 one to one).
@@ -36,13 +40,14 @@ public:
 using IntRect = std::array<int, 4>;  // x, y, w, h (a slice: left, top, right, bottom)
 
 struct DesignPicture {
-    std::string element, type, state, file;
+    std::string element, type, state, file, layer;  // (layer: "" for a whole picture)
     double scale = 1.0;
     int width = 0, height = 0;  // the picture's own size, in pixels
     IntRect element_rect{};
     std::optional<IntRect> text_rect;
     std::array<double, 4> text_colour{1.0, 1.0, 1.0, 1.0};
     std::optional<IntRect> slice;
+    std::optional<IntRect> layer_rect;  // a layer's box in the whole picture
 };
 
 struct Design {
@@ -52,8 +57,8 @@ struct Design {
     std::vector<DesignPicture> pictures;
 
     // The picture of an element in a state at a baked scale (nullptr if there is none).
-    const DesignPicture* find(const std::string& element, const std::string& state,
-                              double scale) const;
+    const DesignPicture* find(const std::string& element, const std::string& state, double scale,
+                              const std::string& layer = "") const;
     // The element an element of this type uses: `look` names one ("" is the design's default
     // for the type, "none" is no design's picture at all); "" if the design has none.
     std::string element_for(const std::string& type, const std::string& look) const;

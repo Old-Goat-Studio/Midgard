@@ -64,6 +64,21 @@ struct Screens::Impl : Rml::EventListener {
         return false;
     }
 
+    // A slider drawn from a design: its thumb and fill follow the value (as percentages of the
+    // travel; see slider_fraction in screen.cpp). Nothing for a slider drawn natively.
+    static void follow(Rml::Element* input, const ScreenElement& element, double value) {
+        Rml::Element* wrapper = input ? input->GetParentNode() : nullptr;
+        if (!wrapper) return;
+        Rml::Element* mark = wrapper->QuerySelector(".travel > .mark");
+        Rml::Element* fill = wrapper->QuerySelector(".travel > .fill");
+        if (!mark || !fill) return;
+        const double span = element.max - element.min;
+        const double percent =
+            span > 0.0 ? std::clamp((value - element.min) / span, 0.0, 1.0) * 100.0 : 0.0;
+        mark->SetProperty("left", std::to_string(percent) + "%");
+        fill->SetProperty("right", std::to_string(100.0 - percent) + "%");
+    }
+
     void ProcessEvent(Rml::Event& event) override {
         std::string screen;
         const ScreenElement* element = nullptr;
@@ -106,6 +121,7 @@ struct Screens::Impl : Rml::EventListener {
         double value = 0.0;
         if (element->kind == "slider") {
             value = std::strtod(event.GetParameter<Rml::String>("value", "0").c_str(), nullptr);
+            follow(open[screen].document->GetElementById("el-" + element->id), *element, value);
         } else if (element->kind == "check" || element->kind == "option") {
             value = event.GetTargetElement()->HasAttribute("checked") ? 1.0 : 0.0;
         } else {
@@ -207,6 +223,7 @@ struct Screens::Impl : Rml::EventListener {
                 o.quiet = true;
                 if (e.kind == "slider") {
                     el->SetAttribute("value", std::to_string(v->second));
+                    follow(el, e, v->second);
                 } else if (e.kind == "check" || e.kind == "option") {
                     if (Rml::Element* box = o.document->GetElementById("el-" + e.id + "-box")) {
                         if (v->second != 0.0)

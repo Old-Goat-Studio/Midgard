@@ -106,6 +106,10 @@ class Render:
     hscroll_rect: tuple[int, int, int, int] | None = None   # lists
     row_height: int | None = None                           # lists
     text_outline: tuple[float, ...] | None = None
+    # Sliders: each layer (track, fill, thumb) as a picture the size of the whole one and its
+    # box in it: {name: (rgba, (x, y, w, h))}, only the layers with something drawn. None unless
+    # asked for with params["layers"].
+    layers: dict[str, tuple[bytes, tuple[int, int, int, int]]] | None = None
 
     @property
     def overhang(self) -> tuple[int, int, int, int]:
@@ -338,6 +342,18 @@ def _checked(answer: Any, element: str) -> Render:
     colour = answer.get("text_colour") or (1.0, 1.0, 1.0, 1.0)
     outline = answer.get("text_outline")
     row = answer.get("row_height")
+    layers = None
+    if isinstance(answer.get("layers"), dict):
+        layers = {}
+        for name, layer in answer["layers"].items():
+            rect = _rect(layer.get("rect"), f"the {name} layer's rect")
+            if rect is None:
+                continue
+            data = bytes(layer.get("rgba") or b"")
+            if len(data) != w * h * 4:
+                raise DesignError(f"The design's {name} layer of {element} has {len(data)} bytes "
+                                  f"(not {w * h * 4}).")
+            layers[str(name)] = (data, rect)
     return Render(
         width=w, height=h, rgba=rgba,
         element_rect=_rect(answer.get("element_rect"), "element_rect", optional=False),
@@ -347,7 +363,7 @@ def _checked(answer: Any, element: str) -> Render:
         content_rect=_rect(answer.get("content_rect"), "content_rect"),
         scroll_rect=_rect(answer.get("scroll_rect"), "scroll_rect"),
         hscroll_rect=_rect(answer.get("hscroll_rect"), "hscroll_rect"),
-        row_height=int(row) if row is not None else None,
+        row_height=int(row) if row is not None else None, layers=layers,
         text_outline=tuple(float(c) for c in outline) if outline else None)
 
 

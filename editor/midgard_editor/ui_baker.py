@@ -27,9 +27,12 @@ bake.json (format 1):
 A picture is bigger than its element (shadows, raised edges): `element_rect` is the element's own
 place in it. Elements that stretch as a 9-slice (a button, panel, field, list, tab, canvas) are
 baked once, small, and stretched by the game; boxes that don't (a radio button, a check box) are
-baked as a square box as tall as the element asks for. Sliders and progress bars hold a value
-the picture can't show, so they wait for the Menu Designer to give their track, fill and thumb
-separately (they are listed under "skipped").
+baked as a square box as tall as the element asks for. A slider holds a value the picture
+can't show, so it is baked in layers: its track, fill and thumb each as a picture of their own
+(cropped to the box they fill), in each state, as entries with a "layer" and a "layer_rect" (the
+cropped picture's place in the whole one, which "element_rect" is also in). The track and fill
+stretch along their length (a 3-slice); the game slides the thumb and stretches the fill to the
+value. Progress bars aren't baked (Midgard's screens have none); they are listed under "skipped".
 
 Each picture is kept in the project's build/cache/designs/ under a hash of what made it (the
 design's script, the element, state, size, scale and parameters), so cooking again only draws
@@ -57,8 +60,11 @@ CONTENT_PREFIX = "design:"
 # A picture that stretches is baked at about this layout size (never above the design's own
 # default), grown if the 9-slice's corners wouldn't leave a middle to stretch.
 STRETCH_SIZE = (256, 128)
-# Elements whose picture shows a value, and so can't be baked as one picture yet.
-NEEDS_LAYERS = ("slider", "progress")
+# Elements whose picture shows a value: a slider is baked in layers (see the module's docstring),
+# the others aren't baked at all.
+LAYERED = ("slider",)
+NOT_BAKED = ("progress",)
+SLIDER_VALUE = 0.5   # the value its layers are drawn at (the fill is stretched from it)
 CACHE_KIND = "designs"
 PREVIEW_CACHE = "designs-preview"   # (the Menu editor's copy of the pictures, as files)
 
@@ -74,14 +80,17 @@ class Request:
     height: int
     scale: float = 1.0
     params: tuple[tuple[str, Any], ...] = ()   # sorted, so equal requests are equal
+    layer: str = ""                            # (a layer of a slider's picture: "track", ...)
 
     @property
     def key(self) -> str:
-        return f"{self.element}/{self.state}/{self.width}x{self.height}@{self.scale:g}"
+        return (f"{self.element}/{self.state}/{self.width}x{self.height}@{self.scale:g}" +
+                (f"/{self.layer}" if self.layer else ""))
 
     @property
     def file(self) -> str:
-        return f"{self.element}_{self.state}_{self.width}x{self.height}_{self.scale:g}x.png"
+        return (f"{self.element}_{self.state}_{self.width}x{self.height}_{self.scale:g}x" +
+                (f"_{self.layer}" if self.layer else "") + ".png")
 
 
 @dataclass
@@ -128,21 +137,23 @@ def default_plan(info: DesignInfo, scales=DEFAULT_SCALES) -> tuple[list[Request]
     skipped: list[str] = []
     for element_id, el in sorted(info.elements.items()):
         kind = el["type"]
-        if kind in NEEDS_LAYERS:
-            skipped.append(f"{element_id} ({kind}): its picture shows a value, so it waits for "
-                           f"the Menu Designer to give its track, fill and thumb separately")
+        if kind in NOT_BAKED:
+            skipped.append(f"{element_id} ({kind}): Midgard's screens have no {kind} bar yet")
             continue
         default = el.get("default_size", [100, 40])
         lo = el.get("min_size", [1, 1])
         hi = el.get("max_size", [4096, 4096])
-        if el.get("slice"):
+        if kind in LAYERED:
+            w, h = default[0], default[1]   # (its own size: the track and fill stretch from it)
+        elif el.get("slice"):
             w, h = min(default[0], STRETCH_SIZE[0]), min(default[1], STRETCH_SIZE[1])
         else:
             w = h = default[1]   # a box as tall as it is asked for (radio, check box)
         w, h = max(lo[0], min(w, hi[0])), max(lo[1], min(h, hi[1]))
+        params = (("layers", True), ("value", SLIDER_VALUE)) if kind in LAYERED else ()
         for scale in clean_scales(scales):
             for state in el["states"]:
-                requests.append(Request(element_id, state, int(w), int(h), scale))
+                requests.append(Request(element_id, state, int(w), int(h), scale, params))
     return requests, skipped
 
 
@@ -186,6 +197,30 @@ def _meta(request: Request, kind: str, pic: Render, size: tuple[int, int]) -> di
     }
 
 
+def _layer_pictures(request: Request, kind: str, pic: Render, size: tuple[int, int]
+                    ) -> list[Picture]:
+    """A slider's layers, each cropped to the box it fills: a Picture each, with the layer's
+    place in the whole picture. The track and the fill stretch along their length: rounded ends
+    (half the height and a little more) apart from the fill's right end, which is cut square."""
+    import numpy
+    whole = _meta(request, kind, pic, size)
+    out: list[Picture] = []
+    for name, (rgba, rect) in (pic.layers or {}).items():
+        x, y, w, h = rect
+        if w < 1 or h < 1 or x < 0 or y < 0 or x + w > pic.width or y + h > pic.height:
+            continue
+        crop = numpy.frombuffer(rgba, numpy.uint8).reshape(pic.height, pic.width, 4)
+        png = png_bytes(crop[y:y + h, x:x + w].tobytes(), w, h)
+        cap = max(1, min(h // 2 + 2, (w - 2) // 2))
+        slice_ = {"track": [cap, 0, cap, 0], "fill": [cap, 0, min(2, cap), 0]}.get(name)
+        layer = Request(request.element, request.state, request.width, request.height,
+                        request.scale, request.params, name)
+        meta = dict(whole, id=layer.key, file=layer.file, layer=name, layer_rect=[x, y, w, h],
+                    picture=[w, h], slice=slice_, text_rect=None)
+        out.append(Picture(layer, png, meta))
+    return out
+
+
 def _draw(design: Design, request: Request) -> tuple[Render, tuple[int, int]]:
     """The request drawn, and the layout size it was really drawn at: a picture that stretches
     is drawn again, bigger, if its corners wouldn't leave a middle to stretch."""
@@ -217,22 +252,39 @@ def bake(design: Design, requests: list[Request], cache: content_cache.DiskCache
         if progress:
             progress(done, len(requests), request.key)
         key = _key(info, request)
+        layered = bool(dict(request.params).get("layers"))
         hit = cache.get(key) if cache else None
-        if hit is not None and "picture.png" in hit[1]:
+        if hit is not None and layered and isinstance(hit[0].get("layers"), list):
+            for i, meta in enumerate(hit[0]["layers"]):
+                png = hit[1].get(f"{i}.png")
+                if png is not None:
+                    result.pictures.append(Picture(
+                        Request(request.element, request.state, request.width, request.height,
+                                request.scale, request.params, meta["layer"]), png, meta))
+            continue
+        if hit is not None and not layered and "picture.png" in hit[1]:
             result.pictures.append(Picture(request, hit[1]["picture.png"], hit[0]))
             continue
         try:
             pic, size = _draw(design, request)
-            png = png_bytes(pic.rgba, pic.width, pic.height)
+            kind = info.elements[request.element]["type"]
+            if layered:
+                made = _layer_pictures(request, kind, pic, size)
+                if not made:
+                    raise DesignError("it gave no layers")
+            else:
+                made = [Picture(request, png_bytes(pic.rgba, pic.width, pic.height),
+                                _meta(request, kind, pic, size))]
         except DesignError as e:
             result.warnings.append(f"Design '{info.name}': {request.key}: {e}")
             continue
-        kind = info.elements[request.element]["type"]
-        meta = _meta(request, kind, pic, size)
-        result.pictures.append(Picture(request, png, meta))
+        result.pictures.extend(made)
         result.drawn += 1
-        if cache:
-            cache.put(key, meta, {"picture.png": png})
+        if cache and layered:
+            cache.put(key, {"layers": [m.meta for m in made]},
+                      {f"{i}.png": m.png for i, m in enumerate(made)})
+        elif cache:
+            cache.put(key, made[0].meta, {"picture.png": made[0].png})
     if progress:
         progress(len(requests), len(requests), "")
     return result

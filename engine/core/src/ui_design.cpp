@@ -49,6 +49,7 @@ Design design_from_json(const std::string& text) {
         pic.element = p.value("element", std::string());
         pic.type = p.value("type", std::string());
         pic.state = p.value("state", std::string());
+        pic.layer = p.value("layer", std::string());
         pic.scale = p.value("scale", 1.0);
         const json size = p.value("picture", json::array());
         if (!size.is_array() || size.size() != 2 || !size[0].is_number() || !size[1].is_number())
@@ -58,6 +59,8 @@ Design design_from_json(const std::string& text) {
         pic.element_rect = rect_of(p.value("element_rect", json()), pic.file, "element_rect");
         if (p.contains("text_rect") && !p.at("text_rect").is_null())
             pic.text_rect = rect_of(p.at("text_rect"), pic.file, "text_rect");
+        if (p.contains("layer_rect") && !p.at("layer_rect").is_null())
+            pic.layer_rect = rect_of(p.at("layer_rect"), pic.file, "layer_rect");
         if (p.contains("slice") && !p.at("slice").is_null())
             pic.slice = rect_of(p.at("slice"), pic.file, "slice");
         if (p.contains("text_colour") && p.at("text_colour").is_array() &&
@@ -74,9 +77,11 @@ Design design_from_json(const std::string& text) {
 }
 
 const DesignPicture* Design::find(const std::string& element, const std::string& state,
-                                  double scale) const {
+                                  double scale, const std::string& layer) const {
     for (const DesignPicture& p : pictures)
-        if (p.element == element && p.state == state && std::abs(p.scale - scale) < 1e-6) return &p;
+        if (p.element == element && p.state == state && p.layer == layer &&
+            std::abs(p.scale - scale) < 1e-6)
+            return &p;
     return nullptr;
 }
 

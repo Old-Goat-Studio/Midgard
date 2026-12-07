@@ -48,9 +48,11 @@ def test_the_plan_bakes_each_state_at_each_scale_and_skips_values(project, tmp_p
     info = project_with(project, tmp_path, GROWS)
     requests, skipped = ui_baker.default_plan(info, (1.0, 2.0))
     keys = {r.key for r in requests}
-    assert "buttons_1/hover/100x30@2" in keys and len(requests) == (2 + 2) * 2   # button + check
+    assert "buttons_1/hover/100x30@2" in keys and len(requests) == (2 + 2 + 1) * 2   # + a slider
     assert "checks_1/selected/40x40@1" in keys     # a box as tall as it is asked, not as wide
-    assert any(s.startswith("sliders_1") and "separately" in s for s in skipped)
+    assert not skipped      # (the slider is baked in layers, below)
+    assert "sliders_1/normal/200x30@1" in keys
+    assert all(dict(r.params).get("layers") for r in requests if r.element == "sliders_1")
     assert ui_baker.clean_scales([2, 2.0, 9, "x"]) == ui_baker.DEFAULT_SCALES
     assert ui_baker.clean_scales([3, 1, 1.5]) == (1.0, 1.5, 3.0)
 
@@ -151,11 +153,29 @@ def test_the_real_first_default_design_bakes_whole(project, tmp_path, qapp):
     info = ui_designs.import_design(project, copy)
     design = ui_designs.load_folder(info)
     requests, skipped = ui_baker.default_plan(info, (1.0,))
-    assert {s.split()[0] for s in skipped} == {"sliders_1", "progress_1"}
+    assert {s.split()[0] for s in skipped} == {"progress_1"}
     baked = ui_baker.bake(design, requests, skipped=skipped)
-    # (7 four-state elements, the tabs' three states and the canvas's one)
-    assert not baked.warnings and len(baked.pictures) == 4 * 7 + 3 + 1
+    # (7 four-state elements, the slider's three layers in four states, the tabs' three states
+    # and the canvas's one)
+    assert not baked.warnings and len(baked.pictures) == 4 * 7 + 3 * 4 + 3 + 1
+    layers = {p.request.layer: p for p in baked.pictures if p.request.element == "sliders_1"
+              and p.request.state == "normal"}
+    assert set(layers) == {"track", "fill", "thumb"}
+    track, fill, thumb = (layers[n].meta for n in ("track", "fill", "thumb"))
+    assert track["slice"][0] > 0 and track["slice"][1] == 0 and fill["slice"][2] <= 2
+    assert thumb["slice"] is None and track["file"].endswith("_track.png")
+    x, y, w, h = thumb["layer_rect"]
+    assert thumb["picture"] == [w, h] and thumb["element_rect"][3] <= h + 2
+    # (the layers come back from the cache the same)
+    cache = content_cache.DiskCache(tmp_path / "cache")
+    sliders = [r for r in requests if r.element == "sliders_1"]
+    first = ui_baker.bake(design, sliders, cache)
+    again = ui_baker.bake(design, sliders, cache)
+    assert first.drawn == 4 and again.drawn == 0 and len(again.pictures) == 12
+    assert again.sidecar() == first.sidecar()
     for p in baked.pictures:
+        if p.request.layer:
+            continue
         left, top, right, bottom = p.meta["slice"] or (0, 0, 0, 0)
         w, h = p.meta["picture"]
         assert left + right < w and top + bottom < h, p.request.key       # a middle to stretch

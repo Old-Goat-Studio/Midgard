@@ -558,6 +558,64 @@ TEST_CASE("an interface design: panels and canvases, one picture each behind wha
     CHECK(std::count(images.begin(), images.end(), "design:walnut/c_normal.png") == 1);
 }
 
+TEST_CASE("an interface design: a slider is its track, fill and thumb, the last two following the value") {
+    // (as the cook bakes them: each layer cropped to its box, with that box in the whole picture)
+    const auto layer = [](const char* name, const char* state, const char* box, const char* size,
+                          const char* slice) {
+        return std::string(R"({"element": "s", "type": "slider", "state": ")") + state +
+               R"(", "scale": 1.0, "layer": ")" + name + R"(", "file": "s_)" + state + "_" + name +
+               R"(.png", "picture": )" + size + R"(, "element_rect": [10, 10, 200, 30], )"
+               R"("layer_rect": )" + box + R"(, "slice": )" + slice + "}";
+    };
+    std::string pictures;
+    for (const char* state : {"normal", "hover", "selected", "disabled"}) {
+        if (!pictures.empty()) pictures += ",";
+        pictures += layer("track", state, "[14, 18, 192, 14]", "[192, 14]", "[9, 0, 9, 0]") + "," +
+                    layer("fill", state, "[14, 19, 100, 12]", "[100, 12]", "[8, 0, 2, 0]") + "," +
+                    layer("thumb", state, "[96, 8, 34, 34]", "[34, 34]", "null");
+    }
+    const auto design = std::make_shared<const midgard::Design>(midgard::design_from_json(
+        R"({"format": 1, "design": "walnut", "name": "Walnut", "scales": [1.0],
+            "defaults": {"slider": "s"}, "pictures": [)" + pictures + "]}"));
+    CHECK(design->find("s", "normal", 1.0) == nullptr);  // (no whole picture: layers)
+    REQUIRE(design->find("s", "hover", 1.0, "thumb") != nullptr);
+    CHECK(*design->find("s", "hover", 1.0, "thumb")->layer_rect == midgard::IntRect{96, 8, 34, 34});
+
+    auto s = midgard::screen_from_json("t", "T", R"({"elements": [
+        {"id": "vol", "kind": "slider", "w": 200, "h": 30, "min": 0, "max": 4, "value": 1},
+        {"id": "own", "kind": "slider", "w": 200, "h": 30, "look": "none"}]})");
+    s.design = design;
+    const std::string rml = midgard::screen_rml(s);
+    const auto has = [&](const std::string& text) { return rml.find(text) != std::string::npos; };
+    // the control over the whole box, then the skin (the track), then the travel with the fill
+    // and the thumb on its mark: the value is a share of the travel
+    CHECK(has("<div class=\"dz-s\" style=\"position: absolute; box-sizing: border-box; "));
+    CHECK(has("<input type=\"range\" id=\"el-vol\" min=\"0\" max=\"4\" step=\"0.04\" "
+              "value=\"1\"/><div class=\"skin\"></div><div class=\"travel\"><div class=\"fill\" "
+              "style=\"right: 75%;\"></div><div class=\"mark\" style=\"left: 25%;\"><div "
+              "class=\"thumb\"></div></div></div></div>"));
+    // the thumb's centre travels the element's width less its height: the control's bar is as wide
+    CHECK(has(".dz-s > input sliderbar { width: 30dp; }"));
+    CHECK(has(".dz-s > .travel { left: 15dp; right: 15dp; }"));
+    // each layer where the design puts it, from the element's centre line
+    CHECK(has(".dz-s > .skin { left: 4dp; right: 4dp; top: 50%; margin-top: -7dp; height: 14dp; }"));
+    CHECK(has(".dz-s .thumb { left: -14dp; width: 34dp; top: 50%; margin-top: -17dp; height: 34dp; }"));
+    // the states are the control's: the pointer on it, a drag, off
+    CHECK(has(".dz-s > .skin { decorator: ninepatch(dz_walnut_s_normal_track_png_o, "
+              "dz_walnut_s_normal_track_png_i); }"));
+    CHECK(has(".dz-s > input:hover ~ .travel > .mark > .thumb { decorator: image(dz_walnut_s_hover_"
+              "thumb_png_o fill); }"));
+    CHECK(has(".dz-s > input:active ~ .travel > .fill { decorator: ninepatch(dz_walnut_s_selected_"
+              "fill_png_o"));
+    CHECK(has(".dz-s > input:disabled ~ .skin { decorator: ninepatch(dz_walnut_s_disabled_track"));
+    // (a look of "none": its own, native slider)
+    CHECK(has("<input type=\"range\" id=\"el-own\""));
+    // all its layers are pictures the screen needs
+    const auto images = midgard::screen_images(s);
+    CHECK(std::count(images.begin(), images.end(), "design:walnut/s_hover_thumb.png") == 1);
+    CHECK(std::count(images.begin(), images.end(), "design:walnut/s_normal_track.png") == 1);
+}
+
 TEST_CASE("an interface design: text boxes, lists and tick boxes, each with a skin that follows it") {
     const auto design = std::make_shared<const midgard::Design>(midgard::design_from_json(R"({
       "format": 1, "design": "walnut", "name": "Walnut", "scales": [1.0],
