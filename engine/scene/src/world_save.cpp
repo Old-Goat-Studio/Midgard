@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <fstream>
 #include <random>
@@ -29,6 +30,10 @@ CREATE TABLE IF NOT EXISTS place (  -- where the player was (version 2)
     scene TEXT  -- the scene they were in (version 3)
 );
 CREATE TABLE IF NOT EXISTS state (  -- the game's own state by name, as JSON (version 4)
+    name  TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS meta (  -- facts about the file itself (save slots, milestone 6.3)
     name  TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
@@ -183,6 +188,8 @@ WorldSave WorldSave::open(const std::filesystem::path& folder, const std::string
         sqlite3_finalize(st);
     }
     if (!has_scene) db.exec("ALTER TABLE place ADD COLUMN scene TEXT");
+    // The save format of what's in it (a world from before slots is the first format).
+    db.exec("INSERT OR IGNORE INTO meta (name, value) VALUES ('save_format', '1')");
     return w;
 }
 
@@ -256,6 +263,19 @@ void WorldSave::set_character(const std::string& id) {
     next.character = id;
     write_info(folder_, next);
     info_ = std::move(next);
+}
+
+int WorldSave::save_format() const {
+    Db db(folder_ / "world.db");
+    sqlite3_stmt* st = nullptr;
+    int format = 1;  // (from before slots)
+    if (sqlite3_prepare_v2(db.db, "SELECT value FROM meta WHERE name = 'save_format'", -1, &st,
+                           nullptr) == SQLITE_OK) {
+        if (sqlite3_step(st) == SQLITE_ROW)
+            format = std::atoi(reinterpret_cast<const char*>(sqlite3_column_text(st, 0)));
+        sqlite3_finalize(st);
+    }
+    return format;
 }
 
 std::optional<WorldClock> WorldSave::clock() const {

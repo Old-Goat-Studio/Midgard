@@ -290,6 +290,7 @@ add_library(midgard_scene STATIC
     scene/src/character_save.cpp
     scene/src/world_home.cpp
     scene/src/world_save.cpp
+    scene/src/save_slots.cpp
     scene/src/validate.cpp
     scene/src/scene_physics.cpp
     scene/src/collider_outlines.cpp
@@ -456,6 +457,7 @@ if(MIDGARD_BUILD_TESTS)
         tests/test_package.cpp
         tests/test_mesh_data.cpp
         tests/test_scene.cpp
+        tests/test_save_slots.cpp
         tests/test_input.cpp
         tests/test_link.cpp
         tests/test_jobs.cpp

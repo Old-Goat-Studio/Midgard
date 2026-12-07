@@ -6,7 +6,8 @@
 //                difficulty, when it was last played, and (a world made by New World, milestone
 //                6.2) the home world the player chose. Read by the world list without opening
 //                a database.
-//   world.db     its state (SQLite). For now the clock (game_time and the time scale, so loading
+//   world.db     its state (SQLite; its `meta` table says the save format, milestone 6.3). For now
+//   the clock (game_time and the time scale, so loading
 //                restores the date to the second), where the player was, and the game's own
 //                state by name (milestone 5.16: the player carried between scenes, each scene
 //                as the player left it, a script's weather). Discovered bodies, quests, banks
@@ -97,6 +98,8 @@ public:
     void set_character(const std::string& id);
 
     const WorldInfo& info() const { return info_; }
+    // The save format of the state in world.db (midgard/save_slots.h's kFormat when it was made).
+    int save_format() const;
     const std::filesystem::path& folder() const { return folder_; }
     // The clock as last saved; none in a new world.
     std::optional<WorldClock> clock() const;

@@ -158,7 +158,7 @@ the world list, New World and character select.
 **Exit:** a player makes two worlds of different shapes and difficulties, plays one, switches to
 the other with the same character, and comes back to find the first as they left it.
 
-#### 6.3 Save and load · M
+#### 6.3 Save and load · M (under way: step 1 built; the three decisions below were agreed 2026-12-07)
 The Save editor (autosave triggers, slots, quicksave), manual save slots with thumbnails in
 single-player, the save/load screen, and save migrations carried in the package.
 **Exit:** autosave on a room change, a manual save with its thumbnail, load it; then a game
@@ -196,7 +196,7 @@ the world. Every write is whole-then-rename, as `world.json` is now, so a crash 
 3. **Slots per world or per player?** My suggestion: per world, as drawn above.
 
 *Steps (planned, about 7 to 9 days).*
-1. **The slot store** (engine, no screens yet): slots written and read whole, the save format
+1. ✅ (built 2026-12-07; `engine/scene/include/midgard/save_slots.h`) **The slot store** (engine, no screens yet): slots written and read whole, the save format
    number in `save.json` and `world.db`, listing slots newest first, a damaged one skipped and
    said, delete, and the `before-load` copy.
 2. **Autosave, quicksave and manual save** in the game: autosave on a room change, on a timer
