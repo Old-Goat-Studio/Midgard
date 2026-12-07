@@ -41,11 +41,14 @@ std::string colour(const Rgba& c) {
 // ---- the interface design (midgard/ui_design.h) -----------------------------------------------
 
 // The design's element an element is drawn as ("" for Midgard's own look): the design has a
-// picture for it that stretches, and the element has no pictures of its own. Buttons so far.
+// picture for it that stretches, and the element has no pictures of its own. Buttons and panels
+// so far; a panel may name a canvas, a panel for a whole screen.
 std::string design_look(const ScreenDef& screen, const ScreenElement& e) {
-    if (!screen.design || e.kind != "button" || !e.image.empty() || !e.images.empty()) return "";
+    if (!screen.design || !e.image.empty() || !e.images.empty()) return "";
+    if (e.kind != "button" && e.kind != "panel") return "";
     const Design& d = *screen.design;
-    const std::string id = d.element_for("button", e.look);
+    std::string id = d.element_for(e.kind, e.look);
+    if (id.empty() && e.kind == "panel" && !e.look.empty()) id = d.element_for("canvas", e.look);
     if (id.empty() || d.scales.empty()) return "";
     const DesignPicture* normal = d.find(id, "normal", d.scales.front());
     return normal && normal->slice ? id : "";
@@ -427,7 +430,11 @@ void write(const ScreenDef& screen, const std::string& parent, std::string& out,
         const std::string style =
             "position: absolute; box-sizing: border-box; " + placement(e) + look(e);
         if (e.kind == "panel") {
-            out += indent + "<div id=\"" + id + "\" class=\"panel\" style=\"" + style + "\">\n";
+            const std::string from = design_look(screen, e);
+            out += indent + "<div id=\"" + id + "\" class=\"panel" +
+                   (from.empty() ? "" : " " + design_class(from)) + "\" style=\"" + style +
+                   "\">\n";
+            if (!from.empty()) out += indent + "    <div class=\"skin\"></div>\n";
             write(screen, e.id, out, indent + "    ");
             out += indent + "</div>\n";
         } else if (e.kind == "image") {
@@ -517,6 +524,10 @@ std::string design_rules(const ScreenDef& screen) {
     std::string out;
     for (const std::string& id : looks) {
         const std::string cls = "." + design_class(id);
+        // (a panel or canvas is a box that holds others: one picture, no text of its own)
+        bool box = false;
+        for (const DesignPicture& p : d.pictures)
+            if (p.element == id) box = p.type == "panel" || p.type == "canvas";
         for (const DesignPicture& p : d.pictures) {
             if (p.element != id) continue;
             const std::string sprite = design_sprite(d, p);
@@ -532,7 +543,8 @@ std::string design_rules(const ScreenDef& screen) {
             out += " }\n";
         }
         // (clear what the base style gives a button in each state: it outranks a class)
-        const std::string bare = " background-color: #00000000; border-width: 0dp;";
+        const std::string bare = " background-color: #00000000; border-width: 0dp;" +
+                                 std::string(box ? " border-radius: 0dp;" : "");
         out += "        " + cls + " {" + bare + " }\n";
         out += "        " + cls + " > .skin { position: absolute; pointer-events: none; }\n";
         out += "        " + cls + " > span { position: relative; z-index: 1; }\n";
@@ -558,22 +570,23 @@ std::string design_rules(const ScreenDef& screen) {
                    "; right: " + length(-(normal->width - er[0] - er[2])) +
                    "; bottom: " + length(-(normal->height - er[1] - er[3])) + "; }\n";
             // (the text: where the design puts it inside the element)
-            if (normal->text_rect) {
+            if (normal->text_rect && !box) {
                 const IntRect& t = *normal->text_rect;
                 out += at + cls + " { padding: " + length(std::max(0, t[1] - er[1])) + " " +
                        length(std::max(0, er[0] + er[2] - t[0] - t[2])) + " " +
                        length(std::max(0, er[1] + er[3] - t[1] - t[3])) + " " +
                        length(std::max(0, t[0] - er[0])) + "; }\n";
             }
-            for (int s = 0; s < 4; ++s) {
+            for (int s = 0; s < (box ? 1 : 4); ++s) {
                 const DesignPicture* p = pick(s);
                 if (!p) continue;
                 const std::string sprite = design_sprite(d, *p);
                 const std::string decorator =
                     " decorator: ninepatch(" + sprite + "_o, " + sprite + "_i);";
                 out += at + cls + selectors[s] + " > .skin {" + decorator + " }\n";
-                out += at + cls + selectors[s] + " { color: " + colour(p->text_colour) + ";" +
-                       bare + (s == 3 ? " opacity: 1;" : "") + " }\n";
+                if (!box)
+                    out += at + cls + selectors[s] + " { color: " + colour(p->text_colour) + ";" +
+                           bare + (s == 3 ? " opacity: 1;" : "") + " }\n";
                 if (s == 1)  // (a key or the gamepad on it: shown as the pointer on it)
                     out += at + cls + ":focus-visible > .skin {" + decorator + " }\n";
             }

@@ -184,3 +184,14 @@ def test_screens_that_ask_for_a_look_the_design_hasnt_are_told_so(project, tmp_p
     assert [p for p in said if "look" in p or "design" in p] == [
         "Screen 'Menu': 'quit' asks for 'wood_9', which the design 'Tiny' doesn't have (or isn't a "
         "kind of element this one can be); it is drawn in Midgard's own look."]
+
+
+def test_a_look_must_suit_the_kind_of_element(project, tmp_path):
+    from midgard_editor import menus
+    info = project_with(project, tmp_path)
+    project.set_config(ui_baker.CONFIG_KEY, info.id)
+    menus.save_all(project, [{"id": "scr_menu", "name": "Menu", "screen": {"elements": [
+        {"id": "box", "kind": "panel", "look": "buttons_1"},
+        {"id": "ok", "kind": "button", "look": "buttons_1"}]}}])
+    said = [p for p in menus.problems(project) if "asks for" in p]
+    assert len(said) == 1 and "'box' asks for 'buttons_1'" in said[0]

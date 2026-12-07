@@ -516,3 +516,44 @@ TEST_CASE("an interface design: buttons drawn as its pictures, with their own te
     CHECK(plain.find("padding: 0dp 8dp;") != std::string::npos);
     CHECK(midgard::screen_images(bare) == std::vector<std::string>{"ui:own.png"});
 }
+
+TEST_CASE("an interface design: panels and canvases, one picture each behind what they hold") {
+    const auto design = std::make_shared<const midgard::Design>(midgard::design_from_json(R"({
+      "format": 1, "design": "walnut", "name": "Walnut", "scales": [1.0],
+      "defaults": {"panel": "panels_1"},
+      "pictures": [
+        {"element": "panels_1", "type": "panel", "state": "normal", "scale": 1.0,
+         "file": "p_normal.png", "picture": [120, 80], "element_rect": [10, 10, 100, 60],
+         "text_rect": [14, 14, 92, 52], "text_colour": [1, 1, 1, 1], "slice": [20, 20, 20, 20]},
+        {"element": "panels_1", "type": "panel", "state": "hover", "scale": 1.0,
+         "file": "p_hover.png", "picture": [120, 80], "element_rect": [10, 10, 100, 60],
+         "text_rect": [14, 14, 92, 52], "text_colour": [1, 1, 1, 1], "slice": [20, 20, 20, 20]},
+        {"element": "canvases_1", "type": "canvas", "state": "normal", "scale": 1.0,
+         "file": "c_normal.png", "picture": [200, 160], "element_rect": [8, 8, 184, 144],
+         "text_rect": null, "text_colour": [1, 1, 1, 1], "slice": [30, 30, 30, 30]}]})"));
+    midgard::ScreenDef s = screen_from_json("s", "S", R"({"elements": [
+        {"id": "box", "kind": "panel", "w": 300, "h": 200},
+        {"id": "in", "kind": "text", "parent": "box", "text": "Inside"},
+        {"id": "wide", "kind": "panel", "look": "canvases_1"},
+        {"id": "plain", "kind": "panel", "look": "none"},
+        {"id": "wrong", "kind": "panel", "look": "buttons_1"}]})");
+    s.design = design;
+    const std::string rml = midgard::screen_rml(s);
+    const auto has = [&](const std::string& text) { return rml.find(text) != std::string::npos; };
+    // the panel is the design's, with the skin first so what it holds is drawn over it
+    CHECK(has("<div id=\"el-box\" class=\"panel dz-panels_1\""));
+    CHECK(has("<div class=\"skin\"></div>\n            <div id=\"el-in\""));
+    CHECK(has("<div id=\"el-wide\" class=\"panel dz-canvases_1\""));
+    CHECK(has("<div id=\"el-plain\" class=\"panel\""));  // (its own look)
+    CHECK(has("<div id=\"el-wrong\" class=\"panel\""));  // (a button isn't a panel)
+    CHECK(has(".dz-panels_1 > .skin { left: -10dp; top: -10dp; right: -10dp; bottom: -10dp; }"));
+    CHECK(has(".dz-canvases_1 > .skin { left: -8dp; top: -8dp; right: -8dp; bottom: -8dp; }"));
+    // a box has one look, no text colour, and keeps no padding or rounded corner of its own
+    CHECK(has(".dz-panels_1 { background-color: #00000000; border-width: 0dp; border-radius: 0dp; }"));
+    CHECK(rml.find(".dz-panels_1:hover") == std::string::npos);
+    CHECK(rml.find(".dz-panels_1 { padding") == std::string::npos);
+    CHECK(rml.find(".dz-panels_1 { color") == std::string::npos);
+    const std::vector<std::string> images = midgard::screen_images(s);
+    CHECK(std::count(images.begin(), images.end(), "design:walnut/p_normal.png") == 1);
+    CHECK(std::count(images.begin(), images.end(), "design:walnut/c_normal.png") == 1);
+}

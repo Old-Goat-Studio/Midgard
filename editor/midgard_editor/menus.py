@@ -797,12 +797,17 @@ def problems_of(screen: Any, screen_ids: set[str] | None = None) -> list[str]:
     return found
 
 
+# The kinds of the design's elements each kind of screen element can be drawn as.
+DESIGN_TYPES = {"button": ("button",), "panel": ("panel", "canvas")}
+
+
 def _look_problems(project: Project, screen: dict[str, Any]) -> list[str]:
     """Elements that name an interface design's element ("look") the project's design doesn't
     have, or that name one when the project uses no design. They are drawn in Midgard's own
     look."""
     from . import ui_baker, ui_designs
-    looks = {e["id"]: e["look"] for e in screen["screen"].get("elements", [])
+    looks = {e["id"]: (e["look"], e.get("kind", "panel"))
+             for e in screen["screen"].get("elements", [])
              if isinstance(e, dict) and isinstance(e.get("look"), str)
              and e["look"] not in ("", "none") and isinstance(e.get("id"), str)}
     if not looks:
@@ -812,7 +817,7 @@ def _look_problems(project: Project, screen: dict[str, Any]) -> list[str]:
     if not design_id:
         return [f"{who}: '{element}' asks for the interface design's '{look}', but the project "
                 "uses no design (its 'ui_design' setting); it is drawn in Midgard's own look."
-                for element, look in looks.items()]
+                for element, (look, _kind) in looks.items()]
     try:
         info = ui_designs.design_info(project, design_id)
     except ui_designs.DesignError:
@@ -821,7 +826,8 @@ def _look_problems(project: Project, screen: dict[str, Any]) -> list[str]:
         return []
     return [f"{who}: '{element}' asks for '{look}', which the design '{info.name}' doesn't have "
             "(or isn't a kind of element this one can be); it is drawn in Midgard's own look."
-            for element, look in looks.items() if look not in info.elements]
+            for element, (look, kind) in looks.items()
+            if info.elements.get(look, {}).get("type") not in DESIGN_TYPES.get(kind, ())]
 
 
 def problems(project: Project) -> list[str]:
