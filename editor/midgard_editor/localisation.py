@@ -30,7 +30,7 @@ from PySide6.QtGui import QUndoCommand
 from . import menus, stats
 from .project import Project
 
-PREFIXES = ("screen.", "stat.", "difficulty.")  # (the rows sync() owns)
+PREFIXES = ("screen.", "stat.", "difficulty.", "action.", "touch.")  # (the rows sync() owns)
 TEXT_KINDS = ("text", "button", "check", "option")
 
 
@@ -50,6 +50,14 @@ def collect(project: Project) -> dict[str, tuple[str, str]]:
     for st in stats.load_all(project):
         if st.get("name"):
             found[f"stat.{st['id']}"] = (st["name"], "A stat's name, on the HUD")
+    from . import input_actions
+    for a in input_actions.load_all(project):
+        if a.get("name"):
+            found[f"action.{a['id']}"] = (a["name"], "A control's name, in a prompt (Press Jump)"
+                                          " when it has no key")
+    for b in input_actions.touch_layout(project):
+        if b.get("id") and b.get("label"):
+            found[f"touch.{b['id']}"] = (str(b["label"]), "A touch button's label")
     for level in menus.game_settings(project).get("difficulties", []):
         if isinstance(level, dict) and level.get("id") and level.get("name"):
             found[f"difficulty.{level['id']}"] = (str(level["name"]), "A difficulty level's name")

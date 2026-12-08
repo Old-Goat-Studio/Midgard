@@ -6546,6 +6546,25 @@ TEST_CASE("text for the player: a language's strings replace the engine's, and t
     CHECK(game.tr("engine.saves.saved") == "Saved.");
 }
 
+TEST_CASE("text for the player: a control's name and a touch button's label are translated") {
+    const auto pkg = two_rooms();
+    midgard::Game game(pkg->dir);
+    CHECK(game.action_name("jump") == "Jump");
+    CHECK(game.action_name("not_an_action") == "not_an_action");
+    const auto label = [&](const std::string& id) {
+        for (const midgard::TouchButton& b : game.touch_layout().buttons)
+            if (b.id == id) return b.label;
+        return std::string("(none)");
+    };
+    CHECK(label("jump") == "Jump");
+    game.set_language_strings({{"action.jump", "Sauter"}, {"touch.jump", "Saut"}});
+    CHECK(game.action_name("jump") == "Sauter");
+    CHECK(label("jump") == "Saut");
+    CHECK(label("use") == "Use");  // (English fills in)
+    game.set_language_strings({});
+    CHECK(game.action_name("jump") == "Jump");
+}
+
 TEST_CASE("languages: a pack in the game's folder or the player's is chosen, kept and used") {
     const auto pkg = two_rooms();
     const auto make = [](const std::filesystem::path& root, const std::string& code) {

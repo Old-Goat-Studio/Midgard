@@ -42,3 +42,18 @@ def test_scripts_that_show_typed_text_are_warned_about(tmp_path):
     f.write_text('notify("You found it")\nnotify(f"{n} left")\nx = 1\n', encoding="utf-8")
     found = localisation.script_problems({"quest": f})
     assert len(found) == 1 and "line 1" in found[0] and "You found it" in found[0]
+
+
+def test_controls_names_and_touch_labels_have_keys(project):
+    from midgard_editor import input_actions
+    got = localisation.collect(project)
+    assert got["action.jump"][0] == "Jump" and got["touch.jump"][0] == "Jump"
+    action = input_actions.load(project, "jump")
+    input_actions.save(project, {**action, "name": "Leap"})
+    assert localisation.collect(project)["action.jump"][0] == "Leap"
+    assert "action.jump" in localisation.sync(project)
+    rows = {r["key"]: r["english"] for r in localisation.table_rows(project)}
+    assert rows["action.jump"] == "Leap" and rows["touch.jump"] == "Jump"
+    input_actions.delete(project, "jump")
+    localisation.sync(project)  # (a removed action's row goes with it)
+    assert "action.jump" not in {r["key"] for r in localisation.table_rows(project)}

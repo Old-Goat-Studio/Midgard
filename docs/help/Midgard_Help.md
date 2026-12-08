@@ -2194,8 +2194,9 @@ Players see their worlds on the **Worlds** screen (the Menu editor's, section 15
 
 Every word the player reads can be translated. The engine's own messages ("Saved.", "Press Delete
 again…") and the text of your screens, stats and difficulty levels each have a **key**
-(`engine.saves.saved`, `screen.<screen>.<element>`, `stat.<id>`, `difficulty.<id>`); the Menu
-editor and the Stats panel keep the English, and the cook puts every key and its English in the
+(`engine.saves.saved`, `screen.<screen>.<element>`, `stat.<id>`, `difficulty.<id>`, a control's
+name `action.<id>` (shown in a prompt such as "Press Jump" when it has no key) and a touch
+button's label `touch.<id>`); the Menu editor, the Stats panel and the Input panel keep the English, and the cook puts every key and its English in the
 project's string table. A **language pack** replaces the English by key:
 
 ```

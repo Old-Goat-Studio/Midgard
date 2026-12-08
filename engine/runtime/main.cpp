@@ -1011,7 +1011,7 @@ public:
         thumbnail_ = std::move(png);
         thumbnail_scene_ = scene;
     }
-    midgard::TouchLayout touch_layout() const override { return game_.game_settings().touch; }
+    midgard::TouchLayout touch_layout() const override { return game_.touch_layout(); }
     bool flying() const override {
         const entt::entity p = game_.camera_rig().player();
         const auto* player =

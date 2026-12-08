@@ -1688,10 +1688,22 @@ std::map<std::string, std::string> Game::player_keys() const {
     return out;
 }
 
+std::string Game::action_name(const std::string& action) const {
+    if (!input_cache_) input_cache_ = input_map();
+    const std::string& english = input_cache_->info(action).name;
+    return translated("action." + action, english.empty() ? action : english);
+}
+
+TouchLayout Game::touch_layout() const {
+    TouchLayout layout = settings_.touch;
+    for (TouchButton& b : layout.buttons) b.label = translated("touch." + b.id, b.label);
+    return layout;
+}
+
 std::string Game::prompt(const std::string& action) const {
     if (!input_cache_) input_cache_ = input_map();
     const InputMap& m = *input_cache_;
-    const std::string name = m.info(action).name.empty() ? action : m.info(action).name;
+    const std::string name = action_name(action);
     std::string control;
     if (input_device_ == "gamepad") {
         control = control_of({"gamepad", action, 0});
@@ -1699,7 +1711,7 @@ std::string Game::prompt(const std::string& action) const {
     }
     if (input_device_ == "touch") {
         control = m.control(action, "touch");
-        for (const TouchButton& b : settings_.touch.buttons)
+        for (const TouchButton& b : touch_layout().buttons)
             if (b.id == control) return b.label;
         return name;
     }

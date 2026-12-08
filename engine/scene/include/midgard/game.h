@@ -462,6 +462,10 @@ public:
     // An action's control on that device as players read it ("E", "X", the touch button's
     // label; the player's own if they rebound it), else its name.
     std::string prompt(const std::string& action) const;
+    // An action's name as the player reads it (the language's "action.<id>", else the
+    // project's), and the touch layout with its buttons' labels the same way ("touch.<id>").
+    std::string action_name(const std::string& action) const;
+    TouchLayout touch_layout() const;
     // Text with prompts: each {action} (one of the game's) its control on the device in use.
     std::string expand_prompts(const std::string& text) const;
     // A screen element's text from a script (midgard.ui.set_text): kept as written, its
