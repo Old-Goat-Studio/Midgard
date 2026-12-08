@@ -41,6 +41,10 @@ public:
     // After an edit: the entity's body is built again (or removed, if it no longer needs one).
     // Throws SceneError like the constructor.
     void rebuild(const Scene& scene, entt::entity e);
+    // A new static instance (the game's placed objects, thousands at a time): its own body and
+    // its parts' made at once, without rebuild's searches over every body and entity. Throws
+    // SceneError (the world is full): what was made stays.
+    void add_instance(const Scene& scene, entt::entity instance);
     void remove(entt::entity e);
     // Bodies whose entities are gone (an object's parts, made again) are removed.
     void prune(const Scene& scene);

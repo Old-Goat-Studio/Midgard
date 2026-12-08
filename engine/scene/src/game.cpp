@@ -2854,6 +2854,10 @@ void Game::update_sounds(double dt) {
     for (std::string& p : sounds_->take_problems()) sound_problems_.push_back(std::move(p));
 }
 
+std::vector<std::string> Game::take_placed_problems() {
+    return std::exchange(placed_problems_, {});
+}
+
 std::vector<std::string> Game::take_sound_problems() {
     return std::exchange(sound_problems_, {});
 }
@@ -3085,7 +3089,16 @@ void Game::update_ground(int max_tiles) {
         placed_->update(
             scene_, at, max_tiles,
             [this](entt::entity e) {
-                physics_->rebuild(scene_, e);
+                try {
+                    physics_->add_instance(scene_, e);
+                } catch (const SceneError& ex) {
+                    // (the physics world is full: this one is drawn but not solid, said once)
+                    if (!placed_unsolid_) {
+                        placed_unsolid_ = true;
+                        placed_problems_.push_back(
+                            std::string("some placed objects have no collision: ") + ex.what());
+                    }
+                }
                 placed_changed_ = true;
             },
             [this, &removed](entt::entity e) {

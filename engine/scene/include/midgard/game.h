@@ -342,6 +342,8 @@ public:
     const audio::SoundPlayer* sounds() const { return sounds_.get(); }
     // Sounds that couldn't be read, events that aren't there (each once), since last asked.
     std::vector<std::string> take_sound_problems();
+    // Placed objects that couldn't be made solid (the physics world was full), once.
+    std::vector<std::string> take_placed_problems();
     // Plays a sound event for a script: from an entity (following it as it moves), from a
     // place, or (neither, or an event that isn't spatial) heard the same everywhere. 0 when it
     // doesn't play (silent game, unknown event, cooling down).
@@ -857,7 +859,9 @@ private:
     // Objects the world type places over the ground, round the player (midgard/placed_objects.h).
     std::unique_ptr<PlacedObjects> placed_;
     bool placed_changed_ = false;  // new instances whose meshes may need uploading
-    void place_again();            // the terrain changed: its placed objects are made again
+    bool placed_unsolid_ = false;  // said that some placed objects have no collision
+    std::vector<std::string> placed_problems_;
+    void place_again();  // the terrain changed: its placed objects are made again
     void update_ground(int max_tiles = 6);
     void put_on_ground(entt::entity e);
     // Moving between scenes.

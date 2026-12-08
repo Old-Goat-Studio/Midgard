@@ -106,7 +106,7 @@ void Viewport::remove_entity(const std::string& entity_id) {
 }
 
 void Viewport::clear() {
-    scene_.registry.clear();
+    scene_.clear_entities();
     nav_stale_ = true;
 }
 

@@ -501,6 +501,7 @@ Scene Scene::load(const std::filesystem::path& database, const std::string& scen
         const entt::entity e = scene.registry.create();
         const std::string id = column_text(s.get(), 0);
         scene.registry.emplace<EntityInfo>(e, id, column_text(s.get(), 1), entt::null);
+        scene.ids_[id] = e;
         if (sqlite3_column_type(s.get(), 2) != SQLITE_NULL)
             parents.emplace_back(e, column_text(s.get(), 2));
         try {
@@ -655,9 +656,27 @@ std::optional<EntityRow> Scene::read_entity(const std::filesystem::path& databas
 }
 
 entt::entity Scene::find(const std::string& entity_id) const {
+    const auto known = [&]() -> entt::entity {
+        const auto it = ids_.find(entity_id);
+        if (it == ids_.end() || !registry.valid(it->second)) return entt::null;
+        const auto* info = registry.try_get<EntityInfo>(it->second);
+        return info && info->id == entity_id ? it->second : entt::null;
+    };
+    if (const entt::entity e = known(); e != entt::null) return e;
+    // Not in the index: either not here, or made by something that didn't tell it (then the
+    // index is behind the registry, and is made whole once).
+    auto& self = const_cast<Scene&>(*this);
+    const auto* all = registry.storage<EntityInfo>();
+    if (!all || all->size() <= ids_.size()) return entt::null;
+    self.ids_.clear();
     for (entt::entity e : registry.view<const EntityInfo>())
-        if (registry.get<EntityInfo>(e).id == entity_id) return e;
-    return entt::null;
+        self.ids_[registry.get<EntityInfo>(e).id] = e;
+    return known();
+}
+
+void Scene::clear_entities() {
+    registry.clear();
+    ids_.clear();
 }
 
 entt::entity Scene::put_entity(const std::string& entity_id, const std::string& name,
@@ -666,6 +685,7 @@ entt::entity Scene::put_entity(const std::string& entity_id, const std::string& 
     if (e == entt::null) {
         e = registry.create();
         registry.emplace<EntityInfo>(e, entity_id, name, entt::null);
+        ids_[entity_id] = e;
     }
     EntityInfo& info = registry.get<EntityInfo>(e);
     info.name = name;
@@ -682,17 +702,49 @@ entt::entity Scene::put_entity(const std::string& entity_id, const std::string& 
     return e;
 }
 
-void Scene::expand(entt::entity e) {
-    // The old parts go (they are made from the template, never edited on their own).
-    std::vector<entt::entity> old;
-    for (entt::entity p : registry.view<const ObjectPart>())
-        if (registry.get<ObjectPart>(p).instance == e) old.push_back(p);
-    for (entt::entity p : old) registry.destroy(p);
+entt::entity Scene::put_new_entity(const std::string& entity_id, const std::string& name,
+                                   const json& components) {
+    const entt::entity e = registry.create();
+    registry.emplace<EntityInfo>(e, entity_id, name, entt::null);
+    ids_[entity_id] = e;
+    try {
+        add_components(registry, e, components);
+    } catch (const SceneError&) {
+        throw;
+    } catch (const std::exception& ex) {
+        throw SceneError("entity '" + entity_id + "': " + ex.what());
+    }
+    expand(e, true);
+    apply_sky(e);
+    return e;
+}
+
+std::vector<entt::entity> Scene::parts_of(entt::entity instance) const {
+    std::vector<entt::entity> out;
+    if (!registry.valid(instance) || !registry.all_of<EntityInfo>(instance)) return out;
+    const std::string id = registry.get<EntityInfo>(instance).id;
+    for (size_t i = 0;; ++i) {
+        const entt::entity p = find(id + "/" + std::to_string(i));
+        if (p == entt::null || !registry.all_of<ObjectPart>(p) ||
+            registry.get<ObjectPart>(p).instance != instance)
+            return out;
+        out.push_back(p);
+    }
+}
+
+void Scene::expand(entt::entity e, bool fresh) {
+    const std::string instance_id = registry.get<EntityInfo>(e).id;  // (a copy: parts go)
+    // The old parts go (they are made from the template, never edited on their own). They are
+    // named after the instance, in order: found by name, not by searching every entity.
+    if (!fresh)
+        for (entt::entity p : parts_of(e)) {
+            ids_.erase(registry.get<EntityInfo>(p).id);
+            registry.destroy(p);
+        }
     const auto* ref = registry.try_get<ObjectRef>(e);
     if (!ref) return;
     const auto it = objects.find(ref->id);
     if (it == objects.end()) return;  // an unknown object: nothing to show (cooking warns)
-    const std::string& instance_id = registry.get<EntityInfo>(e).id;
     json parts;
     try {
         parts = json::parse(it->second);
@@ -705,6 +757,7 @@ void Scene::expand(entt::entity e) {
         const entt::entity p = registry.create();
         registry.emplace<EntityInfo>(p, instance_id + "/" + std::to_string(i),
                                      part.value("name", "part"), e);
+        ids_[instance_id + "/" + std::to_string(i)] = p;
         registry.emplace<ObjectPart>(p, e);
         try {
             add_components(registry, p, part.value("components", json::object()));
@@ -750,14 +803,16 @@ void Scene::apply_sky(entt::entity e) {
     settings.ambient = sky.ambient;
 }
 
-bool Scene::remove_entity(const std::string& entity_id) {
+bool Scene::remove_entity(const std::string& entity_id, bool lone) {
     const entt::entity e = find(entity_id);
     if (e == entt::null) return false;
     registry.remove<ObjectRef>(e);
     expand(e);  // an instance's parts go with it
-    for (entt::entity child : registry.view<EntityInfo>())
-        if (registry.get<EntityInfo>(child).parent == e)
-            registry.get<EntityInfo>(child).parent = entt::null;
+    if (!lone)
+        for (entt::entity child : registry.view<EntityInfo>())
+            if (registry.get<EntityInfo>(child).parent == e)
+                registry.get<EntityInfo>(child).parent = entt::null;
+    ids_.erase(entity_id);
     registry.destroy(e);
     return true;
 }

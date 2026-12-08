@@ -51,7 +51,7 @@ void PlacedObjects::clear(Scene& scene, const std::function<void(entt::entity)>&
     for (const auto& [tile, ids] : tiles_)
         for (const std::string& id : ids) {
             if (removing) removing(scene.find(id));
-            scene.remove_entity(id);
+            scene.remove_entity(id, true);
         }
     tiles_.clear();
 }
@@ -97,7 +97,7 @@ void PlacedObjects::update(Scene& scene, const glm::dvec3& around, int max_tiles
         if (distance({face, l, x, y}) > 1.5 * reach_m) {
             for (const std::string& id : it->second) {
                 if (removing) removing(scene.find(id));
-                scene.remove_entity(id);
+                scene.remove_entity(id, true);
             }
             it = tiles_.erase(it);
         } else {
@@ -109,13 +109,41 @@ void PlacedObjects::update(Scene& scene, const glm::dvec3& around, int max_tiles
     std::sort(wanted.begin(), wanted.end(),
               [](const auto& a, const auto& b) { return a.first < b.first; });
     int made = 0;
+    size_t live = count();
     for (const auto& [d, k] : wanted) {
         const Tile key{k.face, k.level, k.x, k.y};
         if (tiles_.contains(key)) continue;
-        if (made++ >= max_tiles) break;
+        if (made >= max_tiles) break;
+        // Over the limit: a tile farther than this one goes to make room, or this one waits.
+        bool room = true;
+        while (live >= kMaxInstances && room) {
+            auto far = tiles_.end();
+            double far_d = d;
+            for (auto it = tiles_.begin(); it != tiles_.end(); ++it) {
+                const auto [face, l, x, y] = it->first;
+                const double dd = distance({face, l, x, y});
+                if (dd > far_d) {
+                    far_d = dd;
+                    far = it;
+                }
+            }
+            if (far == tiles_.end()) {
+                room = false;
+                break;
+            }
+            for (const std::string& id : far->second) {
+                if (removing) removing(scene.find(id));
+                scene.remove_entity(id, true);
+            }
+            live -= far->second.size();
+            tiles_.erase(far);
+        }
+        if (!room) break;
+        ++made;
         std::vector<std::string>& ids = tiles_[key];
         const std::vector<TerrainPlacement> placed = t.placements_in(k);
         for (size_t i = 0; i < placed.size(); ++i) {
+            if (live >= kMaxInstances + kMaxInstances / 2) break;  // (a tile thicker than that)
             const TerrainPlacement& p = placed[i];
             const PlacementRule& rule = t.settings().placements[size_t(p.rule)];
             const std::string& object = rule.object_at(p.variant);
@@ -134,8 +162,9 @@ void PlacedObjects::update(Scene& scene, const glm::dvec3& around, int max_tiles
                                                  {"scale", {scale, scale, scale}}}},
                                                {"object", {{"id", object}}}};
             const std::string id = tile_name(k.face, k.level, k.x, k.y) + std::to_string(i);
-            const entt::entity e = scene.put_entity(id, object, "", components);
+            const entt::entity e = scene.put_new_entity(id, object, components);
             ids.push_back(id);
+            ++live;
             if (added) added(e);
         }
     }

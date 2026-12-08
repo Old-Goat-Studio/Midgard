@@ -296,6 +296,11 @@ void ScenePhysics::prune(const Scene& scene) {
     for (entt::entity e : gone) remove(e);
 }
 
+void ScenePhysics::add_instance(const Scene& scene, entt::entity instance) {
+    add(scene, instance);
+    for (entt::entity part : scene.parts_of(instance)) add(scene, part);
+}
+
 void ScenePhysics::rebuild(const Scene& scene, entt::entity e) {
     prune(scene);  // e.g. an instance's old parts
     remove(e);

@@ -27,6 +27,10 @@ public:
     // Places what is missing near `around` (at most `max_tiles` tiles this time) and takes away
     // what is well beyond it. `added` is told each new instance (after it is in the scene);
     // `removing` each one about to go.
+    // No more than kMaxInstances are kept: when the point moves, the farthest tiles go to make
+    // room for nearer ones. (Each is drawn and has up to a few solid parts; the physics world
+    // holds 65,536 bodies, and the game would be slow long before.)
+    static constexpr size_t kMaxInstances = 10000;
     void update(Scene& scene, const glm::dvec3& around, int max_tiles,
                 const std::function<void(entt::entity)>& added = {},
                 const std::function<void(entt::entity)>& removing = {});

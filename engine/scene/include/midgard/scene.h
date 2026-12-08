@@ -465,7 +465,17 @@ public:
     entt::entity put_entity(const std::string& entity_id, const std::string& name,
                             const std::string& parent_id, const nlohmann::json& components);
     void set_component(entt::entity e, const std::string& component, const nlohmann::json& value);
-    bool remove_entity(const std::string& entity_id);
+    // `lone`: nothing but its own parts has it as a parent (a placed instance), so the search
+    // for children to let go is skipped.
+    bool remove_entity(const std::string& entity_id, bool lone = false);
+    // Every entity gone (the viewport's scene being reloaded).
+    void clear_entities();
+    // A new entity that is certainly not in the scene yet and has no parent (the game's placed
+    // objects, thousands at a time): put_entity without the searches. The parts are made too.
+    entt::entity put_new_entity(const std::string& entity_id, const std::string& name,
+                                const nlohmann::json& components);
+    // An instance's parts (made from its template), in order.
+    std::vector<entt::entity> parts_of(entt::entity instance) const;
 
     glm::dmat4 local_matrix(entt::entity e) const;
     glm::dmat4 world_matrix(entt::entity e) const;  // includes parents
@@ -513,7 +523,10 @@ private:
     // A Sky component on e becomes the scene's sky and ambient colours.
     void apply_sky(entt::entity e);
     // An instance's parts made again from its template (removed if it isn't one any more).
-    void expand(entt::entity e);
+    void expand(entt::entity e, bool fresh = false);
+    // Every entity by its id (find's answer: kept up to date where entities are made and
+    // destroyed; an entry whose entity has gone or been renumbered is simply not believed).
+    std::unordered_map<std::string, entt::entity> ids_;
 };
 
 glm::mat4 rotation_matrix(const glm::vec3& euler_degrees);

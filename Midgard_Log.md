@@ -324,3 +324,13 @@ All seven steps, in order, each run through the engine and editor suites:
 
 Open items (for the housecleaning): the World Tour's scripts still show typed text (the cook warns); no font fallback chain (a missing character is a box); right-to-left is refused, not supported; a screen element that names its own font keeps it in every language; the Language screen is a template, not looked at in a running window; designer text with a plural has no per-screen way to give the count.
 
+## Housecleaning 1: Ad Astra hung on the splash screen (2026-12-07)
+
+A project with one Skogr biome (spruce every 1.58 m, 70 % cover, 300 m reach: tens of thousands of trees) showed the splash screen for nearly two minutes, then the game exited with "the physics world is full" (the Jolt world holds 65,536 bodies; each tree has up to three).
+
+Two causes, both in the placed objects (world type placements):
+- **Quadratic start-up.** Each placed instance searched every entity (`Scene::find` for its id, `expand` for old parts, `remove_entity` for children) and every body (`ScenePhysics::rebuild` pruned them all). Now `Scene` keeps an id index (`find` is O(1); an instance's parts are found by their `id/N` names), placed instances are made with `put_new_entity`/`ScenePhysics::add_instance`, and removed with `remove_entity(id, true)`. Ad Astra starts in 2 s (it took 1 min 43 s to fail).
+- **No limit.** `PlacedObjects::kMaxInstances` (10,000) now bounds what is kept: nearest tiles first, farther ones leave to make room as the player moves, a very thick tile is cut short at 15,000. A full physics world is no longer fatal: the rest are drawn without collision and the runtime says so once.
+
+Not fixed (for the list): the editor's Import Skogr Biome froze the window for about a minute (`objects.cook_object` on the UI thread while the viewport sent each object); the imported spacing and reach (300 m) are Skogr's, so a forest this thick shows only its nearest ~100 m; the first frame at the start was dark (not looked into).
+

@@ -588,6 +588,7 @@ public:
         if (scripts_) scripts_->update(actions, dt);
 #endif
         for (const std::string& p : game_.take_sound_problems()) warn("%s\n", p.c_str());
+        for (const std::string& p : game_.take_placed_problems()) warn("%s\n", p.c_str());
     }
     void set_audio(midgard::audio::Mixer* mixer) override { game_.set_audio(mixer); }
 

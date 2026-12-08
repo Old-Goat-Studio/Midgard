@@ -2723,6 +2723,78 @@ TEST_CASE("a world type's objects: placed round the player, solid, and following
     CHECK(near_old == 0);
 }
 
+TEST_CASE("a forest too thick for the physics world is kept to a limit, nearest first") {
+    // A post every metre within 120 m: tens of thousands, three solid parts each. The game must
+    // start (quickly), keep to PlacedObjects::kMaxInstances, and follow the player.
+    TestPackage pkg(
+        {{"e1_player", R"(NULL, '{"transform": {"position": [0, 30, 0]}, "player": {}}')"}},
+        R"({"body": {"shape": "bounded_area", "width": 3000, "length": 3000, "seed": 7},
+            "terrain": {"world_type": "wt_thick", "version": 1}})",
+        {{"obj_tree", R"([{"name": "a", "components": {"mesh": {"asset": "builtin:cube"}}},
+                          {"name": "b", "components": {"transform": {"position": [0, 1, 0]},
+                           "collider": {"shape": "box", "size": [0.5, 2, 0.5]}}},
+                          {"name": "c", "components": {"transform": {"position": [0, 3, 0]},
+                           "collider": {"shape": "box", "size": [0.5, 2, 0.5]}}},
+                          {"name": "d", "components": {"transform": {"position": [0, 5, 0]},
+                           "collider": {"shape": "box", "size": [0.5, 2, 0.5]}}}])"}});
+    sqlite3* db = nullptr;
+    sqlite3_open(utf8(pkg.dir / "Game.db").c_str(), &db);
+    exec(db, "INSERT INTO world_type (id, name, version) VALUES ('wt_thick', 'Thick', 1)");
+    exec(db, R"(INSERT INTO world_type_version (world_type, version, recipe) VALUES ('wt_thick', 1,
+        '{"terrain": {"placements": [{"object": "obj_tree", "spacing": 1, "chance": 1.0,
+          "slope": [0, 90], "height": [-1000, 1000], "distance": 120}]}}'))");
+    sqlite3_close(db);
+    const auto begun = std::chrono::steady_clock::now();
+    midgard::Game game(pkg.dir);
+    REQUIRE(game.placed() != nullptr);
+    const double seconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count();
+    CHECK(seconds < 20.0);  // (it took minutes when each placed object searched every other)
+    const size_t kept = game.placed()->count();
+    CHECK(kept > 1000);
+    CHECK(kept <= midgard::PlacedObjects::kMaxInstances * 3 / 2);  // (a thick tile: cut short)
+    CHECK(game.physics().world().body_count() < 60000);
+    CHECK(game.take_placed_problems().empty());
+    // The player moves 200 m on: tiles round the new place come, and the old ones make room.
+    game.put_entity(json::parse(R"({"id": "e1_player", "components": {
+        "transform": {"position": [200, 30, 0]}, "player": {}}})"));
+    midgard::Actions actions(midgard::InputMap::defaults());
+    for (int i = 0; i < 60; ++i) game.update(actions, 1.0f / 60.0f);
+    CHECK(game.placed()->count() <= midgard::PlacedObjects::kMaxInstances * 3 / 2);
+    int near_new = 0;
+    for (entt::entity e : game.scene().registry.view<const midgard::ObjectRef>()) {
+        if (!midgard::PlacedObjects::is_placed(
+                game.scene().registry.get<midgard::EntityInfo>(e).id))
+            continue;
+        const glm::dvec3 p = game.scene().world_position(e);
+        if (glm::length(glm::dvec2(p.x - 200.0, p.z)) < 30.0) ++near_new;
+    }
+    CHECK(near_new > 100);
+}
+
+TEST_CASE("a scene finds entities by id, and an instance's parts by name") {
+    TestPackage pkg({}, R"({"sky": [0.1, 0.2, 0.3]})",
+                    {{"obj_two", R"([{"name": "a", "components": {}},
+                                              {"name": "b", "components": {}}])"}});
+    midgard::Game game(pkg.dir);
+    midgard::Scene& scene = const_cast<midgard::Scene&>(game.scene());
+    scene.objects["obj_two"] =
+        R"([{"name": "a", "components": {}}, {"name": "b", "components": {}}])";
+    const entt::entity e =
+        scene.put_new_entity("thing", "thing", json::parse(R"({"object": {"id": "obj_two"}})"));
+    CHECK(scene.find("thing") == e);
+    CHECK(scene.find("thing/1") != entt::entity(entt::null));
+    CHECK(scene.find("nothing") == entt::entity(entt::null));
+    CHECK(scene.parts_of(e).size() == 2);
+    // Made again (a template changed): the old parts are replaced, none left over.
+    scene.set_object("obj_two", R"([{"name": "a", "components": {}}])");
+    CHECK(scene.parts_of(e).size() == 1);
+    CHECK(scene.find("thing/1") == entt::entity(entt::null));
+    CHECK(scene.remove_entity("thing", true));
+    CHECK(scene.find("thing") == entt::entity(entt::null));
+    CHECK(scene.find("thing/0") == entt::entity(entt::null));
+}
+
 TEST_CASE("scene exits and arrivals: read, outlined, and checked by the cook") {
     TestPackage pkg({
         {"e1_player", R"(NULL, '{"transform": {}, "player": {}}')"},
