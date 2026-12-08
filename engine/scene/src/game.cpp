@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <ctime>
 #include <fstream>
 #include <iterator>
 #include <random>
@@ -2011,6 +2012,37 @@ std::string Game::scene_title(const std::string& scene) const {
     return title.empty() ? scene : title;
 }
 
+namespace {
+
+// UTC fields as a time_t (the calendar maths of timegm, which Windows spells _mkgmtime).
+std::time_t utc_to_time(std::tm tm) {
+#ifdef _WIN32
+    return _mkgmtime(&tm);
+#else
+    return timegm(&tm);
+#endif
+}
+
+// A time as the computer's time zone has it (daylight saving included), or at a fixed offset.
+std::tm local_fields(std::time_t t, std::optional<int> utc_offset_minutes) {
+    std::tm out{};
+    if (utc_offset_minutes) t += std::time_t(*utc_offset_minutes) * 60;
+#ifdef _WIN32
+    if (utc_offset_minutes)
+        gmtime_s(&out, &t);
+    else
+        localtime_s(&out, &t);
+#else
+    if (utc_offset_minutes)
+        gmtime_r(&t, &out);
+    else
+        localtime_r(&t, &out);
+#endif
+    return out;
+}
+
+}  // namespace
+
 std::string Game::when_text(const std::string& iso) const {
     const auto digits = [&](size_t at, size_t n) {
         int v = 0;
@@ -2020,12 +2052,29 @@ std::string Game::when_text(const std::string& iso) const {
         }
         return v;
     };
-    const int year = digits(0, 4), month = digits(5, 2), day = digits(8, 2), hour = digits(11, 2),
-              minute = digits(14, 2);
+    int year = digits(0, 4), month = digits(5, 2), day = digits(8, 2), hour = digits(11, 2),
+        minute = digits(14, 2);
     if (std::min({year, month, day, hour, minute}) < 0) {  // (not a time we know: as it is)
         std::string raw = iso.substr(0, 16);
         if (raw.size() > 10 && raw[10] == 'T') raw[10] = ' ';
         return raw;
+    }
+    {  // (the save's time is UTC: the player reads it in their own)
+        std::tm tm{};
+        tm.tm_year = year - 1900;
+        tm.tm_mon = month - 1;
+        tm.tm_mday = day;
+        tm.tm_hour = hour;
+        tm.tm_min = minute;
+        const std::time_t t = utc_to_time(tm);
+        if (t != std::time_t(-1)) {
+            const std::tm local = local_fields(t, utc_offset_);
+            year = local.tm_year + 1900;
+            month = local.tm_mon + 1;
+            day = local.tm_mday;
+            hour = local.tm_hour;
+            minute = local.tm_min;
+        }
     }
     const auto two = [](int v) { return std::string(v < 10 ? "0" : "") + std::to_string(v); };
     return tr("engine.saves.when", {{"year", std::to_string(year)},

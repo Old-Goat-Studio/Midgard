@@ -466,7 +466,11 @@ public:
     // project's), and the touch layout with its buttons' labels the same way ("touch.<id>").
     std::string action_name(const std::string& action) const;
     // A save's time ("2026-12-08T14:09:18Z") as the language writes dates (engine.saves.when).
+    // in the player's own time (the computer's time zone, daylight saving included).
     std::string when_text(const std::string& iso) const;
+    // Show times at a fixed offset from UTC, in minutes, in place of the computer's zone (tests,
+    // tools); nullopt: the computer's again.
+    void set_utc_offset(std::optional<int> minutes) { utc_offset_ = minutes; }
     TouchLayout touch_layout() const;
     // Text with prompts: each {action} (one of the game's) its control on the device in use.
     std::string expand_prompts(const std::string& text) const;
@@ -965,6 +969,7 @@ private:
     };
     std::optional<Place> respawn_at_;              // where the player arrived in this scene
     mutable std::optional<InputMap> input_cache_;  // the package's controls (read once)
+    std::optional<int> utc_offset_;                // set_utc_offset
     audio::Mixer* mixer_ = nullptr;
     void apply_volumes();
     void save_settings();

@@ -2212,7 +2212,8 @@ if there is a pack for it. A key a pack lacks shows the English; a message the p
 (unreadable, or using a `{name}` the English doesn't) is dropped, and the game's log says which.
 
 A save's date and time on the Saves screen is one such message, `engine.saves.when`
-(`{year}-{month}-{day} {hour}:{minute}` in English; always UTC), which a pack rewrites to its
+(`{year}-{month}-{day} {hour}:{minute}` in English), shown in the player's own time (the
+computer's time zone, daylight saving included; a save keeps UTC), which a pack rewrites to its
 own order: `{day}/{month}/{year} {hour}:{minute}`, or a 12-hour clock with `{hour12}` and
 `{ampm, select, am {AM} pm {PM} other {}}`.
 

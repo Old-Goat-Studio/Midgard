@@ -6568,7 +6568,14 @@ TEST_CASE("text for the player: a control's name and a touch button's label are 
 TEST_CASE("text for the player: a save's date is written as the language writes dates") {
     const auto pkg = two_rooms();
     midgard::Game game(pkg->dir);
+    game.set_utc_offset(0);
     CHECK(game.when_text("2026-12-08T14:09:18Z") == "2026-12-08 14:09");
+    // In the player's own time: ahead of UTC across midnight and into a new year, and behind it.
+    game.set_utc_offset(120);
+    CHECK(game.when_text("2026-12-31T23:30:00Z") == "2027-01-01 01:30");
+    game.set_utc_offset(-300);
+    CHECK(game.when_text("2026-03-01T02:15:00Z") == "2026-02-28 21:15");
+    game.set_utc_offset(0);
     CHECK(game.when_text("2026-03-04T00:05:00Z") == "2026-03-04 00:05");
     CHECK(game.when_text("garbage") == "garbage");
     game.set_language_strings(
@@ -6577,6 +6584,12 @@ TEST_CASE("text for the player: a save's date is written as the language writes 
     CHECK(game.when_text("2026-12-08T14:09:18Z") == "08/12/2026 2:09 PM");
     CHECK(game.when_text("2026-03-04T00:05:00Z") == "04/03/2026 12:05 AM");
     CHECK(game.when_text("2026-03-04T12:30:00Z") == "04/03/2026 12:30 PM");
+    // With no offset set, the computer's own time zone is used: still a date and time.
+    game.set_language_strings({});
+    game.set_utc_offset(std::nullopt);
+    const std::string here = game.when_text("2026-07-04T12:00:00Z");
+    CHECK(here.size() == 16);
+    CHECK(here.substr(0, 4) == "2026");
 }
 
 TEST_CASE("languages: a pack in the game's folder or the player's is chosen, kept and used") {
