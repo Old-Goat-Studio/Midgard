@@ -102,7 +102,9 @@ const stats::StatDef& stat_def(const std::string& stat) {
 
 // Whether a screen isn't there (a game may have deleted a menu it doesn't want): midgard.ui
 // calls on one do nothing, and read nothing, rather than fail.
-bool no_screen(const std::string& screen) { return current_game().screen(screen) == nullptr; }
+bool no_screen(const std::string& screen) {
+    return current_game().screen(screen) == nullptr;
+}
 
 // A screen's element, for midgard.ui (KeyError if there's no such screen or element, or
 // ValueError if it isn't of the kind needed: "" for any).
