@@ -335,7 +335,7 @@ import midgard
 
 def on_trigger_enter(entity, other):
     midgard.stats.add("score", 10)
-    midgard.ui.notify("Picked up a coin (+10)")
+    midgard.ui.notify(midgard.text("tour.coin"))
     x, y, z = entity.position
     entity.position = (x, y - 1000.0, z)
 '''
@@ -362,7 +362,7 @@ def on_update(entity, dt):
     if near["on"] and midgard.pressed("ring"):
         near["rung"] += 1
         midgard.audio.play("Bell", at=entity)
-        midgard.ui.notify(f"Ding! The bell rings ({near['rung']})")
+        midgard.ui.notify(midgard.text("tour.bell_rung", count=near["rung"]))
 '''
 
 FIRE = '''"""The fire pit: standing in it burns Health away (the game over screen shows at none)."""
@@ -373,7 +373,7 @@ burning = {"on": False}
 
 def on_trigger_enter(entity, other):
     burning["on"] = True
-    midgard.ui.notify("Too hot!")
+    midgard.ui.notify(midgard.text("tour.too_hot"))
 
 
 def on_trigger_exit(entity, other):
@@ -880,11 +880,22 @@ class _Builder:
             "transform": {"position": [-12.0, 1.0, 6.0]},
             "trigger": {"size": [4.0, 2.0, 4.0]}, "script": {"module": "bell"}})
 
+    def words(self) -> None:
+        """What the tour's scripts say to the player, as keys in the string table (so a language
+        pack can translate them): midgard.text("tour.coin")."""
+        for key, english, note in (
+                ("tour.coin", "Picked up a coin (+10)", "A note, when a coin is picked up"),
+                ("tour.bell_rung", "Ding! The bell rings ({count})",
+                 "A note, when the bell is rung. {count}: how many times so far"),
+                ("tour.too_hot", "Too hot!", "A note, when the player steps in the fire pit")):
+            self.p.set_string(key, english, note)
+
     def coins_and_fire(self, hub: str) -> None:
         """Five coins round the hub (a score a script raises, a pick-up note) and a fire pit
         (health that runs out: game over, and respawning)."""
         scripts = self.p.root / "scripts"
         scripts.mkdir(exist_ok=True)
+        self.words()
         (scripts / "coin.py").write_text(COIN, encoding="utf-8")
         (scripts / "fire_pit.py").write_text(FIRE, encoding="utf-8")
         for i, (x, z) in enumerate(((-6.0, 2.0), (-3.0, 9.0), (3.0, 9.0), (6.0, 2.0),

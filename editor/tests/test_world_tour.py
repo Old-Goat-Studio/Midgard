@@ -92,9 +92,7 @@ def test_every_door_and_pad_leads_to_an_arrival_there(tour):
 def test_the_tour_cooks_and_the_engine_loads_it(tour, tmp_path):
     result = cook(tour, tmp_path / "pkg")  # (the engine's own check: raises if it can't load)
     # (The hollow world's sample ground is a little over the streaming budget: step 4.)
-    # (And the tour's scripts show some text as typed: they get keys with midgard.text, 6.4 step 2.)
-    assert [w for w in result.warnings
-            if "costs" not in w and "a translation can't change it" not in w] == []
+    assert [w for w in result.warnings if "costs" not in w] == []  # (its scripts' words are keys)
 
 
 def test_a_sample_gets_a_name_not_taken(tmp_path):
@@ -731,3 +729,15 @@ def test_the_exit_of_6_4_the_tour_fits_pseudo_localised_and_a_players_pack_chang
         assert shot.returncode == 0, shot.stderr[-2000:]
         pictures[name] = Image.open(out).convert("RGB")
     assert ImageChops.difference(pictures["fr"], pictures["en"]).getbbox() is not None
+
+
+def test_the_tours_scripts_say_things_by_key_so_a_pack_can_translate_them(tour):
+    from midgard_editor import localisation
+    rows = {r["key"]: r["english"] for r in localisation.table_rows(tour)}
+    assert rows["tour.coin"] == "Picked up a coin (+10)"
+    assert "{count}" in rows["tour.bell_rung"] and rows["tour.too_hot"] == "Too hot!"
+    scripts = {p.stem: p for p in (tour.root / "scripts").glob("*.py")}
+    assert localisation.script_problems(scripts) == []
+    for name, key in (("coin", "tour.coin"), ("bell", "tour.bell_rung"),
+                      ("fire_pit", "tour.too_hot")):
+        assert f'midgard.text("{key}"' in scripts[name].read_text("utf-8")
