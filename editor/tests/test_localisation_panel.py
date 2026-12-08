@@ -115,6 +115,7 @@ def test_the_filter_and_the_search_narrow_the_table(panel):
                for i in range(panel.table.rowCount()))
 
 
+@needs_engine
 def test_po_and_csv_round_trip_and_import_is_one_undo_step(panel, tmp_path, monkeypatch):
     from PySide6.QtWidgets import QMessageBox
     said = []
@@ -149,6 +150,7 @@ def test_po_and_csv_round_trip_and_import_is_one_undo_step(panel, tmp_path, monk
     assert panel.import_file(str(tmp_path / "missing.po")) == 0 and said
 
 
+@needs_engine
 def test_the_assistants_drafts_keep_placeholders_and_come_marked_for_review(panel):
     make(panel)
 
