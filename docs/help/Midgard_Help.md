@@ -1363,6 +1363,16 @@ screens: a title screen, a pause menu, settings, game over. On the left are your
 **canvas**: the screen drawn by the game's own engine, exactly as players will see it. On the
 right are the settings of whatever you've chosen.
 
+**A new project starts with every menu.** File ▸ New Project makes the whole set, wired to each
+other: Splash, Title, Worlds, New World, Characters, Pause, Saves, Settings, Controls, Sounds,
+Language, Game over and the Portal menu (the splash and the title say your game's title). Change
+what you like, and **Delete** any you don't want. A button that opens a deleted menu does
+nothing, a script's `midgard.ui` calls on one do nothing (`show` shows nothing, `value` and
+`text` read as 0 and empty), and Cook doesn't mind. To bring one back, **New** ▸ its template:
+it takes its old name and the buttons that opened it work again. A deleted Title or Pause just
+means the game starts straight in, or Esc does nothing; a deleted Portal menu leaves Midgard's
+own.
+
 **Elements.** Click **Add** for a:
 
 - **Panel**: a box that holds other elements. Move it and everything inside goes with it.
@@ -1627,7 +1637,8 @@ All their pictures come from the **GUI** section of the Asset Library, and the c
 id is under its name). While the game plays under the editor, **Show in Game** shows the chosen
 screen there, and every change you make reaches it at once. Problems (an element too small for a
 finger, a button a controller can't reach, text too long for its box, a button opening a screen
-that's gone) are listed under the canvas, and Cook warns about them too.
+that's gone) are listed under the canvas, and Cook warns about them too. (A button opening one of
+the ready-made menus you deleted isn't counted: it does nothing.)
 
 A recipe: a title screen when the game starts, its Play button closing it (set Play's **Does**
 to **Close this screen**), and a note when it does.

@@ -907,8 +907,7 @@ class _Builder:
         """The ready-made splash, title, pause, settings and game over screens (and the
         Worlds, New World and Characters screens the title's Play leads to); the splash and the
         title say the tour's name."""
-        for kind in ("splash", "title", "pause", "game_over"):
-            menus.save_all(self.p, menus.from_template(self.p, kind))
+        menus.populate(self.p)
         screens = menus.load_all(self.p)
         for screen in screens:
             if screen["screen"].get("role") == "splash":

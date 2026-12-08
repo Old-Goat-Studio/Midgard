@@ -189,7 +189,18 @@ def on_start(entity):
     print("easy", value("scr_pause", "easy"), "hard", value("scr_pause", "hard"))
     midgard.ui.click("scr_pause", "resume")
     print("after click", midgard.ui.screens)
-    for bad in (lambda: midgard.ui.show("scr_nothing"),
+    ui = midgard.ui  # (a screen the game deleted: nothing happens, nothing is read)
+    ui.show("scr_gone")
+    ui.on_click("scr_gone", "a", print)
+    ui.on_change("scr_gone", "a", print)
+    ui.click("scr_gone", "a")
+    ui.set_text("scr_gone", "a", "b")
+    ui.set_list("scr_gone", "l", ["x"])
+    ui.set_value("scr_gone", "a", 1.0)
+    ui.set_enabled("scr_gone", "a", False)
+    print("gone", ui.shown("scr_gone"), repr(ui.text("scr_gone", "a")), ui.value("scr_gone", "a"),
+          ui.enabled("scr_gone", "a"), repr(ui.selected("scr_gone", "l")), ui.screens)
+    for bad in (lambda: midgard.ui.set_text("scr_pause", "nothing", "x"),
                 lambda: midgard.ui.on_click("scr_pause", "volume", print)):
         try:
             bad()
@@ -223,6 +234,7 @@ def test_scripts_show_screens_and_hear_their_buttons(project, tmp_path):
     assert "after click []" in lines
     assert lines.count("enabled True") == 1 and "enabled False" in lines
     assert "hard True" in lines and "easy True hard False" in lines
+    assert "gone False '' 0.0 False '' []" in lines
     assert lines.count("refused KeyError") == 1 and lines.count("refused ValueError") == 1
     assert "clicked resume" in lines
     assert dumped["hud"]["screens"] == []
@@ -883,3 +895,46 @@ def test_every_ready_made_screen_fits_pseudo_localised_at_every_preview_size():
             except RuntimeError as e:
                 pytest.skip(str(e))
             assert checks == [], (kind, label, checks)
+
+
+def test_populate_gives_a_project_every_ready_made_menu_wired_up(project):
+    added = menus.populate(project)
+    screens = menus.load_all(project)
+    roles = {s["screen"].get("role", "") for s in screens}
+    assert roles >= {"splash", "title", "pause", "settings", "game_over", "portal", "worlds",
+                     "new_world", "characters", "saves", "languages"}
+    assert any(menus.is_controls(s["screen"]) for s in screens)
+    assert any(menus.is_sounds(s["screen"]) for s in screens)
+    assert len(added) == len(screens) == 13
+    # (every button that opens a screen opens one that is there, and the game's title shows)
+    assert menus.problems(project) == []
+    ids = {s["id"] for s in screens}
+    opened = {e["action"]["screen"] for s in screens for e in s["screen"]["elements"]
+              if e.get("action", {}).get("do") == "open"}
+    assert opened and opened <= ids
+    title = next(s for s in screens if s["screen"].get("role") == "title")
+    assert next(e for e in title["screen"]["elements"]
+                if e["id"] == "title")["text"] == project.game_title
+    # Doing it again changes nothing.
+    assert menus.populate(project) == []
+    assert len(menus.load_all(project)) == 13
+
+
+def test_populate_keeps_the_screens_a_project_has_and_deleted_ones_are_not_a_problem(project):
+    menus.save_all(project, [{"id": "scr_splash", "name": "Splash",
+                              "screen": {"role": "splash", "elements": [], "seconds": 5}}])
+    added = menus.populate(project)
+    assert "scr_splash" not in added
+    assert menus.load(project, "scr_splash")["screen"]["seconds"] == 5
+    # Delete Characters: Worlds' button that opened it does nothing, and the cook says nothing.
+    menus.save_all(project, [s for s in menus.load_all(project) if s["id"] != "scr_characters"])
+    worlds = menus.load(project, "scr_worlds")["screen"]
+    assert any(e.get("action", {}).get("screen") == "scr_characters"
+               for e in worlds["elements"])
+    assert menus.problems(project) == []
+    # A made-up target is still a mistake.
+    assert menus.problems_of({"elements": [{"id": "a", "kind": "button", "action": {
+        "do": "open", "screen": "scr_nowhere"}}]}, {"scr_menu"})
+    # Adding the menu back wires the button up again.
+    menus.save_all(project, menus.from_template(project, "characters"))
+    assert menus.load(project, "scr_characters") is not None

@@ -285,7 +285,8 @@ def test_the_exit_the_tour_opens_at_its_title_scores_dies_and_respawns(tmp_path)
     assert roles == {"splash": "scr_splash", "title": "scr_title", "settings": "scr_settings",
                      "pause": "scr_pause", "game_over": "scr_game_over", "worlds": "scr_worlds",
                      "new_world": "scr_new_world", "characters": "scr_characters",
-                     "saves": "scr_saves", "languages": "scr_language"}
+                     "saves": "scr_saves", "languages": "scr_language",
+                     "portal": "scr_portal_menu"}
     others = {s["id"] for s in menus.load_all(tour) if not s["screen"].get("role")}
     assert {"scr_controls", "scr_sounds"} <= others  # (Settings' Controls and Sounds)
     assert menus.problems(tour) == []

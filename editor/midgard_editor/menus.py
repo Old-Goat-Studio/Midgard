@@ -431,6 +431,40 @@ def from_template(project: Project, kind: str) -> list[dict[str, Any]]:
     return screens  # (the made screen first, then the settings and controls it brought)
 
 
+def _has_kind(screens: list[dict[str, Any]], kind: str) -> bool:
+    """Whether the project has a screen of a ready-made kind (by its role, or what it holds)."""
+    if kind == "controls":
+        return any(is_controls(s["screen"]) for s in screens)
+    if kind == "sounds":
+        return any(is_sounds(s["screen"]) for s in screens)
+    role = "portal" if kind == "portal" else TEMPLATES[kind][1].get("role", "")
+    return any(s["screen"].get("role") == role for s in screens)
+
+
+def populate(project: Project) -> list[str]:
+    """Gives the project every ready-made screen it doesn't have, wired to each other: splash,
+    title, Worlds, New World, Characters, pause, Saves, Settings, Controls, Sounds, Language,
+    game over and the portal menu. The splash and title say the game's title. Screens it has
+    are left as they are. Returns the ids of the screens added (a new project: all of them).
+    Delete any in the Menu editor: buttons and scripts that open one that isn't there do
+    nothing."""
+    before = {s["id"] for s in load_all(project)}
+    for kind in ("splash", "title", "pause", "game_over", "portal"):
+        if not _has_kind(load_all(project), kind):
+            save_all(project, from_template(project, kind))
+    screens = load_all(project)
+    added = [s["id"] for s in screens if s["id"] not in before]
+    title = project.game_title
+    for s in screens:
+        if s["id"] in added and s["screen"].get("role") in ("splash", "title"):
+            for e in s["screen"].get("elements", []):
+                if e.get("id") == "title":
+                    e["text"] = title
+    if added:
+        save_all(project, screens)
+    return added
+
+
 def is_sounds(screen: dict[str, Any]) -> bool:
     """A screen of the volumes Settings has no room for (the effects', and the rest)."""
     return any(isinstance(e, dict) and e.get("binds") == "volume:effects"
@@ -819,6 +853,12 @@ def _colour(value: Any) -> bool:
         isinstance(v, int | float) and not isinstance(v, bool) for v in value)
 
 
+def standard_ids() -> set[str]:
+    """The ids the ready-made screens get (scr_title, scr_settings...): a button that opens one
+    the game has deleted does nothing, and isn't a problem."""
+    return {new_id(set(), name) for name, _ in TEMPLATES.values()}
+
+
 def problems_of(screen: Any, screen_ids: set[str] | None = None) -> list[str]:
     """What's wrong with a screen, in plain words (as the engine refuses it, and an Open
     button whose screen isn't there)."""
@@ -871,7 +911,8 @@ def problems_of(screen: Any, screen_ids: set[str] | None = None) -> list[str]:
             target = e["action"].get("screen", "")
             if not target:
                 found.append(f"{name} opens a screen but doesn't say which")
-            elif screen_ids is not None and target not in screen_ids:
+            elif (screen_ids is not None and target not in screen_ids and
+                  target not in standard_ids()):  # (a menu of the game's own, deleted: inert)
                 found.append(f"{name} opens '{target}', which isn't a screen")
         if kind == "slider" and isinstance(e.get("max", 1), int | float) and \
                 isinstance(e.get("min", 0), int | float) and e.get("max", 1) <= e.get("min", 0):

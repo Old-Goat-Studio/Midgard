@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import vcs
+from . import menus, vcs
 from .project import NAME_PATTERN, WORLD_MODES, Project, ProjectError
 from .settings import Settings, projects_dir
 from .vcs import Identity
@@ -86,6 +86,7 @@ class NewProjectDialog(QDialog):
             Path(self.location.text()).mkdir(parents=True, exist_ok=True)
             self.project = Project.create(Path(self.location.text()), name,
                                           self.world_mode.currentData(), self.title.text())
+            menus.populate(self.project)  # (every ready-made menu, wired; delete the unwanted)
         except (ProjectError, OSError) as e:
             QMessageBox.warning(self, "New Project", str(e))
             return

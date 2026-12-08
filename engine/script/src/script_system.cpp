@@ -100,6 +100,10 @@ const stats::StatDef& stat_def(const std::string& stat) {
     return *d;
 }
 
+// Whether a screen isn't there (a game may have deleted a menu it doesn't want): midgard.ui
+// calls on one do nothing, and read nothing, rather than fail.
+bool no_screen(const std::string& screen) { return current_game().screen(screen) == nullptr; }
+
 // A screen's element, for midgard.ui (KeyError if there's no such screen or element, or
 // ValueError if it isn't of the kind needed: "" for any).
 const ScreenElement& check_element(const std::string& screen, const std::string& element,
@@ -1829,12 +1833,12 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
         .def(
             "show",
             [](const UiHandle&, const std::string& screen) {
-                if (!current_game().screen(screen))
-                    throw py::key_error("there is no screen '" + screen + "'");
+                if (no_screen(screen)) return;
                 current_game().hud().show_screen(screen);
             },
             py::arg("screen"),
-            "Shows a screen made in the Menu editor (by its id), on top of any others.")
+            "Shows a screen made in the Menu editor (by its id), on top of any others. A screen "
+            "that isn't there (one the game deleted) is not shown: nothing happens.")
         .def(
             "hide",
             [](const UiHandle&, const std::string& screen) {
@@ -1854,6 +1858,7 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
             "on_click",
             [](const UiHandle&, const std::string& screen, const std::string& element,
                py::object callback) {
+                if (no_screen(screen)) return;
                 check_element(screen, element, "button");
                 if (!PyCallable_Check(callback.ptr()))
                     throw py::type_error("midgard.ui.on_click needs a function to call");
@@ -1866,6 +1871,7 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
             "on_change",
             [](const UiHandle&, const std::string& screen, const std::string& element,
                py::object callback) {
+                if (no_screen(screen)) return;
                 check_element(screen, element, "");
                 if (!PyCallable_Check(callback.ptr()))
                     throw py::type_error("midgard.ui.on_change needs a function to call");
@@ -1878,6 +1884,7 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
         .def(
             "click",
             [](const UiHandle&, const std::string& screen, const std::string& element) {
+                if (no_screen(screen)) return;
                 check_element(screen, element, "button");
                 current_game().ui_click(screen, element);
             },
@@ -1888,6 +1895,7 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
             "set_text",
             [](const UiHandle&, const std::string& screen, const std::string& element,
                const std::string& text) {
+                if (no_screen(screen)) return;
                 check_element(screen, element, "");
                 current_game().set_screen_text(screen, element, text);
             },
@@ -1896,6 +1904,7 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
         .def(
             "text",
             [](const UiHandle&, const std::string& screen, const std::string& element) {
+                if (no_screen(screen)) return std::string();
                 const ScreenElement& e = check_element(screen, element, "");
                 const auto& texts = current_game().hud().texts;
                 const auto it = texts.find(screen + "/" + element);
@@ -1907,6 +1916,7 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
             "set_list",
             [](const UiHandle&, const std::string& screen, const std::string& element,
                const py::list& rows) {
+                if (no_screen(screen)) return;
                 check_element(screen, element, "list");
                 std::vector<hud::ListRow> out;
                 for (const py::handle row : rows) {
@@ -1927,6 +1937,7 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
         .def(
             "selected",
             [](const UiHandle&, const std::string& screen, const std::string& element) {
+                if (no_screen(screen)) return std::string();
                 check_element(screen, element, "list");
                 const auto& chosen = current_game().hud().selected;
                 const auto it = chosen.find(screen + "/" + element);
@@ -1938,6 +1949,7 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
             "value",
             [](const UiHandle&, const std::string& screen,
                const std::string& element) -> py::object {
+                if (no_screen(screen)) return py::float_(0.0);
                 const ScreenElement& e = check_element(screen, element, "");
                 const auto& values = current_game().hud().values;
                 const auto it = values.find(screen + "/" + element);
@@ -1951,6 +1963,7 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
             "set_value",
             [](const UiHandle&, const std::string& screen, const std::string& element,
                double value) {
+                if (no_screen(screen)) return;
                 const ScreenElement& e = check_element(screen, element, "");
                 if (e.kind == "slider") value = std::clamp(value, e.min, e.max);
                 if (e.kind == "check" || e.kind == "option") value = value != 0.0 ? 1.0 : 0.0;
@@ -1966,6 +1979,7 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
         .def(
             "set_enabled",
             [](const UiHandle&, const std::string& screen, const std::string& element, bool on) {
+                if (no_screen(screen)) return;
                 check_element(screen, element, "");
                 current_game().hud().enabled[screen + "/" + element] = on;
             },
@@ -1975,6 +1989,7 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
         .def(
             "enabled",
             [](const UiHandle&, const std::string& screen, const std::string& element) {
+                if (no_screen(screen)) return false;
                 const ScreenElement& e = check_element(screen, element, "");
                 const auto& on = current_game().hud().enabled;
                 const auto it = on.find(screen + "/" + element);
