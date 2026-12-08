@@ -32,6 +32,13 @@ std::string check(const std::string& message);
 // The names a message uses ({count}, {who}): to compare a translation with its English.
 std::map<std::string, int> placeholders(const std::string& message);
 
+// Pseudo-localisation: the message as a stand-in for a longer, accented language, to see how a
+// screen copes before anyone translates it. Letters get accents, the text is lengthened by about
+// 40 % (with ~ marks) and wrapped in [ ], so what isn't translated stands out and what doesn't fit
+// shows. {placeholders}, plural and select keys and escapes are kept: "Save {name}" becomes
+// "[Šàvé {name} ~~~]", and the message still works.
+std::string pseudo(const std::string& message);
+
 // The message with its arguments in. If it can't be read, `error` (when given) says why and the
 // message is returned unchanged.
 std::string format(const std::string& message, const std::string& language, const Args& args,

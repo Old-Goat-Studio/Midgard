@@ -338,8 +338,12 @@ profile      language = "fr"                         the player's choice; defaul
    apply_profile_language` (profile `language`, else the system's by its base code), the
    `midgard.text/language/languages/set_language` calls with stubs and Help. *Not yet:* the
    pack's font in use (step 6), screens redrawn by the Settings screen (step 5).
-3. **Pseudo-localisation.** The built-in language, the runtime flag, the Menu editor's checkbox,
+3. ✅ **Pseudo-localisation.** The built-in language, the runtime flag, the Menu editor's checkbox,
    and every ready-made screen checked pseudo-localised at the preview sizes.
+   *Built:* `messages::pseudo` (accents, +40 %, `[ ~~ ]`, placeholders and plural keys kept),
+   `Game::set_language("pseudo")` (built in; not in the player's list), `--language`, the Menu
+   editor's checkbox, and a test over every template at every size; it found three buttons too
+   narrow (Delete on Worlds and Saves, Back on Saves), now widened.
 4. **The Localisation editor.** The table, statuses, filter, import and export, notes, undo; the
    assistant's drafts.
 5. **In the game and in the export.** The Settings screen's Language list and *Export strings*,

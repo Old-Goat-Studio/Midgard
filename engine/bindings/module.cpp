@@ -37,6 +37,7 @@
 #include "midgard/gltf_skin.h"
 #include "midgard/humanoid.h"
 #include "midgard/link.h"
+#include "midgard/messages.h"
 #include "midgard/model.h"
 #include "midgard/pak.h"
 #include "midgard/render/ktx.h"
@@ -300,6 +301,9 @@ PYBIND11_MODULE(_midgard, m) {
                 return py::make_tuple(xyz(f.up), xyz(f.east), xyz(f.north));
             },
             py::arg("x"), py::arg("y"), py::arg("z"), "(up, east, north) at a point.");
+    m.def("pseudo", &midgard::messages::pseudo, py::arg("message"),
+          "A message as the built-in pseudo-language: accented, about 40 % longer, wrapped in "
+          "[ ] (its {placeholders} kept).");
     m.def("shape_fingerprint", &midgard::shape_fingerprint,
           "The shapes' fingerprint (equal to schema/tests/shape_fingerprint.json everywhere).");
     // A map's terrain, from scene settings with a body and the ground's settings themselves.

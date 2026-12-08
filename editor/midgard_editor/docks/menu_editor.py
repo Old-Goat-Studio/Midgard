@@ -326,12 +326,18 @@ class MenuEditor(QWidget):
         for label, *_rest in menus.PREVIEWS:
             self.size_box.addItem(label)
         self.size_box.currentIndexChanged.connect(lambda _i: self.render())
+        self.pseudo_box = QCheckBox("Pseudo-localised")
+        self.pseudo_box.setToolTip(
+            "Shows the text as a stand-in language: accented and about 40 % longer, so you see "
+            "what a translation would not fit. The checks below run on it.")
+        self.pseudo_box.toggled.connect(lambda _on: self.render())
         self.show_button = QPushButton("Show in Game")
         self.show_button.setToolTip("Shows this screen in the game playing now (Play first)")
         self.show_button.clicked.connect(self._show_in_game)
         top = QHBoxLayout()
         top.addWidget(QLabel("Preview"))
         top.addWidget(self.size_box)
+        top.addWidget(self.pseudo_box)
         top.addStretch(1)
         top.addWidget(self.show_button)
         self.canvas = Canvas()
@@ -920,6 +926,8 @@ class MenuEditor(QWidget):
             for e in screen.get("elements", []):
                 if isinstance(e.get("text"), str):
                     e["text"] = input_actions.expand_prompts(self.project, e["text"])
+        if self.pseudo_box.isChecked():  # (after the prompts: {use} stays for the game to fill)
+            screen = menus.pseudo_screen(screen)
         w, h, scale, safe = self.preview_size()
         try:
             images = menus.image_files(self.project, [{"screen": screen}])

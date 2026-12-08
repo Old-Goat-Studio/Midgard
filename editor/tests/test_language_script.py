@@ -47,3 +47,23 @@ def on_start(entity):
     assert lines["FR"].startswith("FR fr 0 wolf Sauvegard")  # (the é: the console's codepage)
     assert lines["NOLANG"].startswith("NOLANG ")
     assert lines["EN"] == "EN en Saved."
+
+
+@needs_scripting
+def test_the_runtime_can_run_in_the_pseudo_language(project, tmp_path):
+    write_script(project, "pseudo", '''
+import midgard
+
+def on_start(entity):
+    print("PSEUDO", midgard.language(), midgard.text("engine.saves.saved"),
+          midgard.text("{n, plural, one {# wolf} other {# wolves}}", n=2))
+''')
+    project.put_entity(Entity(project.next_entity_id(), "Speaker", None, {
+        "transform": {}, "script": {"module": "pseudo"}}))
+    package = cook(project, tmp_path / "pkg").out_dir
+    _scene, run = simulate(package, 4, "--world", str(tmp_path / "world"),
+                           "--language", "pseudo")
+    assert run.returncode == 0, run.stderr
+    line = next(x for x in run.stdout.splitlines() if x.startswith("PSEUDO"))
+    assert line.startswith("PSEUDO pseudo ")
+    assert line.count("[") == 2 and line.count("~") >= 2  # (both: the engine's, and in place)

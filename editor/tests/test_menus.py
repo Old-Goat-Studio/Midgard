@@ -858,3 +858,22 @@ def test_the_default_fonts_are_set_on_the_project_page_and_travel_with_the_game(
     said = menus.settings_problems(project)
     assert any("menu text" in p and "gone" in p for p in said)
     assert any("entry boxes" in p and "Comic Sans" in p for p in said)
+
+
+def test_every_ready_made_screen_fits_pseudo_localised_at_every_preview_size():
+    from midgard_editor import engine
+    if engine.module() is None:
+        pytest.skip("needs the engine")
+    from midgard_editor.docks.menu_editor import screen_preview
+    assert menus.pseudo_screen({"elements": [{"text": "Save"}]})["elements"][0]["text"] == \
+        "[Šàvé ~~]"
+    for kind, (_name, screen) in menus.TEMPLATES.items():
+        made = menus.pseudo_screen(
+            json.loads(json.dumps(screen).replace("{settings}", "scr_settings")))
+        for label, w, h, scale, safe in menus.PREVIEWS:
+            try:
+                _pixels, _boxes, checks = screen_preview().render(
+                    json.dumps(made), w, h, scale, list(safe), scale > 1.0)
+            except RuntimeError as e:
+                pytest.skip(str(e))
+            assert checks == [], (kind, label, checks)

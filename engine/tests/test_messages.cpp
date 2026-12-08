@@ -138,3 +138,24 @@ TEST_CASE("language packs: a folder loads, and the check says what's missing, un
     CHECK(pack.strings.contains("k.one"));
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("messages: pseudo-localisation lengthens and accents, and keeps the message working") {
+    using messages::pseudo;
+    CHECK(pseudo("Save") == "[Šàvé ~~]");
+    CHECK(pseudo("").empty());
+    CHECK(pseudo("42") == "42");  // (nothing to stand in for)
+    const std::string plain = "Press {use} to open {name}";
+    const std::string p = pseudo(plain);
+    CHECK(p.find("{use}") != std::string::npos);
+    CHECK(p.find("{name}") != std::string::npos);
+    CHECK(p.size() > plain.size() * 12 / 10);
+    const std::string wolves = "{count, plural, one {# wolf} other {# wolves}} left";
+    const std::string pw = pseudo(wolves);
+    CHECK(messages::check(pw).empty());
+    CHECK(messages::placeholders(pw) == messages::placeholders(wolves));
+    CHECK(messages::format(pw, "en", {{"count", "1"}}).starts_with("[1 "));
+    CHECK(messages::format(pw, "en", {{"count", "3"}}).find("3 ") != std::string::npos);
+    CHECK(pseudo("a \{b\}").find("\{b\}") != std::string::npos);
+    // The words in a plural or select are changed, its keys are not.
+    CHECK(pseudo("{w, select, she {her} other {them}}").find("other {") != std::string::npos);
+}

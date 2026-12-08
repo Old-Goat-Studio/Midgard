@@ -241,6 +241,126 @@ std::map<std::string, int> placeholders(const std::string& message) {
     return out;
 }
 
+namespace {
+
+struct Pseudo {
+    const std::string& s;
+    size_t at = 0;
+    int letters = 0;
+
+    static const char* accent(char c) {
+        switch (c) {
+            case 'a':
+                return "\xC3\xA0";  // à
+            case 'e':
+                return "\xC3\xA9";  // é
+            case 'i':
+                return "\xC3\xAF";  // ï
+            case 'o':
+                return "\xC3\xB4";  // ô
+            case 'u':
+                return "\xC3\xBB";  // û
+            case 'c':
+                return "\xC3\xA7";  // ç
+            case 'n':
+                return "\xC3\xB1";  // ñ
+            case 's':
+                return "\xC5\xA1";  // š
+            case 'y':
+                return "\xC3\xBD";  // ý
+            case 'z':
+                return "\xC5\xBE";  // ž
+            case 'A':
+                return "\xC3\x85";  // Å
+            case 'E':
+                return "\xC3\x89";  // É
+            case 'I':
+                return "\xC3\x8E";  // Î
+            case 'O':
+                return "\xC3\x96";  // Ö
+            case 'U':
+                return "\xC3\x9B";  // Û
+            case 'S':
+                return "\xC5\xA0";  // Š
+            case 'C':
+                return "\xC3\x87";  // Ç
+            case 'N':
+                return "\xC3\x91";  // Ñ
+            default:
+                return nullptr;
+        }
+    }
+
+    // Text up to a } (when nested) or the end. A placeholder's head is copied as it is; the text
+    // in a plural's or select's choices is changed like any other.
+    std::string text(bool nested) {
+        std::string out;
+        while (at < s.size()) {
+            const char c = s[at];
+            if (c == '\\' && at + 1 < s.size()) {
+                out += s.substr(at, 2);
+                at += 2;
+            } else if (c == '{') {
+                size_t head = at;
+                while (head < s.size() && s[head] != '}' && s[head] != ',') ++head;
+                if (head >= s.size() || s[head] == '}') {  // {name}
+                    out += s.substr(at, (head < s.size() ? head + 1 : head) - at);
+                    at = head < s.size() ? head + 1 : head;
+                    continue;
+                }
+                // {name, kind, key {text} key {text}}
+                size_t second = s.find(',', head + 1);
+                if (second == std::string::npos) {
+                    out += s.substr(at);
+                    at = s.size();
+                    break;
+                }
+                out += s.substr(at, second + 1 - at);
+                at = second + 1;
+                while (at < s.size() && s[at] != '}') {
+                    const size_t open = s.find('{', at);
+                    const size_t close = s.find('}', at);
+                    if (open == std::string::npos || (close != std::string::npos && close < open)) {
+                        out += s.substr(
+                            at, close == std::string::npos ? std::string::npos : close - at);
+                        at = close == std::string::npos ? s.size() : close;
+                        break;
+                    }
+                    out += s.substr(at, open + 1 - at);  // the key and its {
+                    at = open + 1;
+                    out += text(true);
+                    if (at < s.size()) out += s[at++];  // the }
+                }
+                if (at < s.size()) out += s[at++];  // the placeholder's }
+            } else if (c == '}') {
+                if (nested) return out;
+                out += c;
+                ++at;
+            } else {
+                if (const char* a = accent(c)) {
+                    out += a;
+                } else {
+                    out += c;
+                }
+                if (std::isalpha(static_cast<unsigned char>(c))) ++letters;
+                ++at;
+            }
+        }
+        return out;
+    }
+};
+
+}  // namespace
+
+std::string pseudo(const std::string& message) {
+    if (message.empty()) return message;
+    Pseudo p{message};
+    std::string out = p.text(false);
+    if (p.letters == 0) return out;  // (a number, a symbol: nothing to stand in for)
+    const int extra = std::max(1, (p.letters * 2 + 4) / 5);  // about 40 %
+    return "[" + out + " " + std::string(static_cast<size_t>(extra), '~') + "]";
+}
+
 std::string format(const std::string& message, const std::string& language, const Args& args,
                    std::string* error) {
     if (message.find_first_of("{}\\") == std::string::npos) {

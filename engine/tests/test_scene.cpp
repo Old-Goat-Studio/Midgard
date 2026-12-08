@@ -6346,6 +6346,16 @@ TEST_CASE("languages: a pack in the game's folder or the player's is chosen, kep
               "2 loups");
     }
     {
+        // The built-in pseudo language: every string, and not kept in the profile.
+        midgard::Game game(pkg->dir);
+        CHECK(game.set_language("pseudo", false));
+        CHECK(game.tr("engine.saves.saved") == "[Šàvéd. ~~]");
+        CHECK(game.tr("engine.worlds.deleted", {{"name", "Home"}}).find("Home") !=
+              std::string::npos);
+        CHECK(game.language() == "pseudo");
+        CHECK(game.languages().size() == 1);  // (the one pack: the list doesn't show pseudo)
+    }
+    {
         // A new run: the profile's choice is back, and a system language is used only when
         // nothing was ever chosen.
         midgard::Game game(pkg->dir);

@@ -258,7 +258,7 @@ TEMPLATES: dict[str, tuple[str, dict]] = {
             _at(_button("characters", "Characters", 0, {"do": "open",
                                                         "screen": "{characters}"}),
                 16, 284, 140, 44),
-            _at(_button("delete", "Delete", 0, {"do": "delete_world"}), 164, 284, 80, 44),
+            _at(_button("delete", "Delete", 0, {"do": "delete_world"}), 160, 284, 88, 44),
             _at(_button("back", "Back", 0, {"do": "close"}), 252, 284, 72, 44)]}),
     # (6.3) The player's saves: the chosen one's picture and details, the list, a name to save
     # under, and Save, Load, Delete and Back; 340 by 330 dp like the others.
@@ -276,9 +276,9 @@ TEMPLATES: dict[str, tuple[str, dict]] = {
             _field("name", "save:name", 16, 190, 308, 40),
             _said("said", "saves:said", 234, 308),
             _at(_button("save", "Save", 0, {"do": "save_slot"}), 16, 270, 68, 44),
-            _at(_button("load", "Load", 0, {"do": "load_slot"}), 92, 270, 68, 44),
-            _at(_button("delete", "Delete", 0, {"do": "delete_slot"}), 168, 270, 84, 44),
-            _at(_button("back", "Back", 0, {"do": "close"}), 260, 270, 64, 44)]}),
+            _at(_button("load", "Load", 0, {"do": "load_slot"}), 88, 270, 68, 44),
+            _at(_button("delete", "Delete", 0, {"do": "delete_slot"}), 160, 270, 88, 44),
+            _at(_button("back", "Back", 0, {"do": "close"}), 252, 270, 68, 44)]}),
     "new_world": ("New World", {
         "role": "new_world", "modal": True, "pauses": True,
         "background": [0.03, 0.04, 0.08, 0.9],
@@ -502,6 +502,21 @@ PREVIEWS = [
     ("Phone, sideways", 1170, 540, 1.5, (90, 0, 90, 40)),
     ("Phone, upright", 540, 1170, 1.5, (0, 90, 0, 60)),
 ]
+
+
+def pseudo_screen(screen: dict[str, Any]) -> dict[str, Any]:
+    """The screen with its text as the built-in pseudo-language (milestone 6.4 step 3): accented
+    and about 40 % longer, so the preview shows what a translation would not fit. A copy; the
+    screen itself when the engine isn't here."""
+    from . import engine
+    module = engine.module()
+    if module is None:
+        return screen
+    out = copy.deepcopy(screen)
+    for e in out.get("elements", []):
+        if isinstance(e, dict) and isinstance(e.get("text"), str) and e["text"]:
+            e["text"] = module.pseudo(e["text"])
+    return out
 
 
 def image_ref(project: Project, file: Path) -> str:

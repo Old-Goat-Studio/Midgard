@@ -2197,6 +2197,13 @@ other {# wolves}}` picks by the number, by the language's own plural rules (`=0 
 exactly; `#` is the number); `{who, select, she {her} he {him} other {them}}` picks by text.
 Write `\{`, `\}` or `\#` for the characters themselves.
 
+**Pseudo-localisation** shows what a translation would not fit before anyone makes one. The
+Menu editor's **Pseudo-localised** box (beside the preview size) draws the screen with every text
+accented and about 40 % longer (`Save` becomes `[Šàvé ~~]`); the layout checks then run on that.
+A running game does the same with `midgard_runtime --language pseudo` (every string, the engine's
+included; nothing is kept in the profile). The ready-made screens are checked this way at every
+preview size.
+
 In a script, `midgard.text(key)` is the text for a key; `midgard.text("{count} wolves",
 count=3)` is a message written in place (what a translation can't change is only what you pass
 to `notify` or `set_text` as a plain string: the cook warns about those). `midgard.language()`

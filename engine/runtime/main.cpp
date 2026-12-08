@@ -47,6 +47,9 @@
 //                                       --show puts the results
 //                                       on screen.
 //   any of these with --profile trace.json   timed zones, for ui.perfetto.dev or chrome://tracing
+//   --language <code>                   use a language pack for this run ("fr"), or "pseudo",
+//                                       the built-in stand-in (accented, 40 % longer) that
+//                                       shows what a translation would not fit. Not kept.
 //   --player-profile <dir>              keep the player's profile (its last camera view) in
 //                                       <dir>/profile.json. An exported game in a window keeps
 //                                       it in the user's data folder without this; under the
@@ -156,7 +159,8 @@ struct Options {
     std::optional<std::string> overlay_text;    // fixed overlay lines, separated by '|'
     std::optional<std::string> profile;         // where to write the profiling trace
     std::optional<std::string> player_profile;  // the player's profile folder
-    std::optional<std::string> world;           // the world's folder
+    std::string language;  // --language: the language for this run (not kept in the profile)
+    std::optional<std::string> world;  // the world's folder
     bool selftest = false;
     bool show = false;              // the self-test's results in a window
     glm::dvec3 origin_offset{0.0};  // where the demo scene is placed (precision tests)
@@ -184,6 +188,7 @@ int usage() {
         "                       [--screenshot out.png [--overlay-text \"a|b\"]]\n"
         "                       [--editor-link host:port] [--debug-overlay] [--debug-physics]\n"
         "                       [--profile out.json] [--player-profile <dir>] [--world <dir>]\n"
+        "                       [--language <code>|pseudo]\n"
         "                       [--quality desktop|phone] [--ui-test [--ui-touch]]\n"
         "                       [--ui-scale S] [--safe-area l,t,r,b] [--hud-test [--hud-design "
         "dir]]\n"
@@ -416,6 +421,8 @@ public:
     }
     // The world's folder: its clock is restored now and saved when the game ends.
     virtual void use_world(const std::filesystem::path&) {}
+    // The language for this run only (--language).
+    virtual void set_language_now(const std::string&) {}
     // A message from the editor's live link (entity edits and the like).
     virtual void apply(const nlohmann::json& message, render::Renderer*) {
         warn("live link: '%s' needs a game package\n", message.value("type", "").c_str());
@@ -528,6 +535,10 @@ public:
         } catch (const midgard::WorldError& e) {
             warn("%s; playing without saving\n", e.what());
         }
+    }
+    void set_language_now(const std::string& code) override {
+        if (!game_.set_language(code, false)) warn("language: no language '%s'\n", code.c_str());
+        for (const std::string& p : game_.language_problems()) warn("language: %s\n", p.c_str());
     }
     void use_profile(const std::filesystem::path& file) override {
         try {
@@ -2931,6 +2942,8 @@ int main(int argc, char** argv) {
             opt.overlay_text = argv[++i];
         } else if (arg == "--profile" && has_value) {
             opt.profile = argv[++i];
+        } else if (arg == "--language" && has_value) {
+            opt.language = argv[++i];
         } else if (arg == "--player-profile" && has_value) {
             opt.player_profile = argv[++i];
         } else if (arg == "--world" && has_value) {
@@ -3012,6 +3025,7 @@ int main(int argc, char** argv) {
                     game->use_profile(*folder / "profile.json");
                 if (const auto folder = world_dir(opt, windowed, game->title()))
                     game->use_world(*folder);
+                if (!opt.language.empty()) game->set_language_now(opt.language);
                 return game;
             };
             const bool splash = opt.simulate < 0 && !opt.headless && !opt.screenshot;

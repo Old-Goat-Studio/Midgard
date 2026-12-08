@@ -152,7 +152,9 @@ std::string Game::tr(const std::string& key,
 
 std::string Game::format_message(const std::string& message,
                                  const std::map<std::string, std::string>& values) const {
-    return messages::format(message, language_code_.empty() ? "en" : language_code_, values);
+    // (A message written in place has no key to translate by: pseudo shows it as it would be.)
+    return messages::format(language_code_ == "pseudo" ? messages::pseudo(message) : message,
+                            language_code_.empty() ? "en" : language_code_, values);
 }
 
 std::vector<language_pack::Info> Game::languages() const {
@@ -168,6 +170,18 @@ bool Game::set_language(const std::string& code, bool keep) {
         language_font_.clear();
         set_language_strings({});
         if (keep) remember_language("");
+        return true;
+    }
+    if (code == "pseudo") {  // (built in: every string, as the pseudo-language)
+        std::map<std::string, std::string> all(strings_.begin(), strings_.end());
+        for (const strings::Entry& e : strings::engine_table()) all[e.key] = e.english;
+        for (auto& [key, message] : all) message = messages::pseudo(message);
+        language_code_ = "pseudo";
+        language_font_.clear();
+        language_missing_.clear();
+        language_unused_.clear();
+        set_language_strings(std::move(all));
+        if (keep) remember_language(code);
         return true;
     }
     std::optional<language_pack::Pack> pack;
