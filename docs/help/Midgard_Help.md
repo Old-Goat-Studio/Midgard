@@ -663,6 +663,13 @@ Terrain is the ground of a large world. It's made in three layers:
    depth. If the world type has a biome of the same name, they grow only there. Importing the
    biome again replaces its objects and rules and leaves your own alone. Its trees' leaves are
    cut out, so they draw and cast shadows as leaves, not squares.
+   The biome's **ground** comes in too: its colour and normal pictures are copied into
+   `textures/skogr/<biome>/` and become the ground texture (the **Tile** is Skogr's, in metres),
+   on the biome of the same name if the world type has one (lush and dry), otherwise on the
+   **Grass** layer, and **Dry grass** if it has no texture of its own. Skogr's tint, normal
+   strength and normal flip are worked into the copies. Rock, sand and snow keep theirs; give
+   them the same texture set in **Ground Textures** if you want the whole floor to match. The
+   message after the import says where it went.
    The 3D view is drawn in the background: on a big world it can take a moment to change,
    and you can carry on meanwhile.
 3. **Terrain brushes** (the **Terrain** panel): your own hand-made changes on top.

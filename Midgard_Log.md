@@ -334,3 +334,9 @@ Two causes, both in the placed objects (world type placements):
 
 Not fixed (for the list): the editor's Import Skogr Biome froze the window for about a minute (`objects.cook_object` on the UI thread while the viewport sent each object); the imported spacing and reach (300 m) are Skogr's, so a forest this thick shows only its nearest ~100 m; the first frame at the start was dark (not looked into).
 
+## Housecleaning 2: Skogr biome ground import (2026-12-07)
+
+- **The editor freeze on Import Skogr Biome** (the viewport made every placed object on the UI thread): objects are now made on a worker thread and sent as they are ready; `ObjectCache` is safe to fill from a thread.
+- **CI failures** of the last two pushes: two Localisation panel tests need the engine's string table and CI's editor job has no built engine; marked `needs_engine`. Lesson: run the editor suite with `engine.module` forced to None (it takes two minutes) before pushing.
+- **Skogr `ground` block** is now imported: colour and normal pictures copied into `textures/skogr/<biome>/` (tint, normal strength and green flip worked into the copies with Pillow), set as the ground texture on a world-type biome of the same name, else on the Grass layer (and Dry grass if it has no texture), with Skogr's tile size. Checked end to end on a scratch copy of Ad Astra: a checker as the ground picture shows on the forest floor. Rock, sand and snow are left alone (the note says so).
+

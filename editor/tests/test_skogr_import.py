@@ -151,3 +151,70 @@ def test_imported_skogr_objects_cook_with_their_colliders_and_cut_out_leaves(pro
     hull = [p["components"]["collider"] for p in rock.parts if "collider" in p["components"]]
     assert hull == [{"shape": "convex", "mesh": "obj:obj_skogr_forest_boulder_0/hull0"}]
     assert "obj:obj_skogr_forest_boulder_0/hull0" in rock.files
+
+
+def ground_package(folder, **ground):
+    """The package, with a 2 x 2 colour map (mid grey, opaque) and a normal map (a tilted one)."""
+    from PIL import Image
+    package(folder)
+    (folder / "textures").mkdir()
+    Image.new("RGB", (2, 2), (200, 100, 50)).save(folder / "textures" / "ground_colour.png")
+    Image.new("RGB", (2, 2), (160, 100, 255)).save(folder / "textures" / "ground_normal.png")
+    doc = json.loads((folder / "biome.json").read_text())
+    doc["ground"] = {"colour": "textures/ground_colour.png", "normal": "textures/ground_normal.png",
+                     "tint": [1.0, 1.0, 1.0], "tile": 2.5, "normal_strength": 1.0,
+                     "normal_flip": False, **ground}
+    (folder / "biome.json").write_text(json.dumps(doc))
+    return folder
+
+
+def test_a_biomes_ground_pictures_go_onto_the_grass_layers(project, tmp_path):
+    from PIL import Image
+
+    from midgard_editor import textures
+    result = import_biome(project, ground_package(tmp_path / "pkg"), {"terrain": {}})
+    ground = result.recipe["terrain"]["ground"]
+    grass = ground["grass"]
+    assert grass["tile"] == 2.5 and set(grass["textures"]) == {"base_color", "normal"}
+    relative, srgb = textures.parse(grass["textures"]["base_color"])
+    assert relative == "textures/skogr/forest/ground_colour.png" and srgb
+    assert textures.parse(grass["textures"]["normal"])[1] is False  # (linear)
+    assert (project.root / relative).is_file()
+    assert ground["dry_grass"] == grass  # (it had none)
+    assert Image.open(project.root / relative).getpixel((0, 0)) == (200, 100, 50)  # (as it was)
+    assert any("Grass ground layer" in w for w in result.warnings)
+    # The world type's ground textures include them (so they are cooked and drawn).
+    assert set(world_types.ground_textures(result.recipe)) == set(grass["textures"].values())
+
+
+def test_the_tint_normal_strength_and_green_flip_are_worked_into_the_pictures(project, tmp_path):
+    from PIL import Image
+    result = import_biome(project, ground_package(
+        tmp_path / "pkg", tint=[0.5, 1.0, 0.0], normal_strength=0.5, normal_flip=True),
+        {"terrain": {}})
+    assert result.recipe["terrain"]["ground"]["grass"]["tile"] == 2.5
+    folder = project.root / "textures" / "skogr" / "forest"
+    assert Image.open(folder / "ground_colour.png").getpixel((0, 0)) == (100, 100, 0)
+    # x: 128 + (160 - 128) / 2 = 144; y flipped (100 -> 155) about flat 128 at half strength:
+    # 128 + (100 - 128) / 2 = 114, then 255 - 114 = 141; z untouched.
+    assert Image.open(folder / "ground_normal.png").getpixel((0, 0)) == (144, 141, 255)
+
+
+def test_ground_pictures_go_on_the_biome_of_the_same_name_and_keep_other_layers(project, tmp_path):
+    recipe = {"terrain": {"biomes": [{"name": "Forest"}, {"name": "Desert"}],
+                          "ground": {"grass": {"textures": {"base_color": "tex:mine.png"}}}}}
+    result = import_biome(project, ground_package(tmp_path / "pkg"), recipe)
+    terrain = result.recipe["terrain"]
+    assert terrain["biomes"][0]["texture"]["tile"] == 2.5
+    assert terrain["biomes"][0]["dry_texture"] == terrain["biomes"][0]["texture"]
+    assert "texture" not in terrain["biomes"][1]
+    assert terrain["ground"]["grass"]["textures"] == {"base_color": "tex:mine.png"}  # (untouched)
+    assert any("biome 'Forest'" in w for w in result.warnings)
+
+
+def test_a_missing_or_outside_ground_picture_is_said_and_skipped(project, tmp_path):
+    result = import_biome(project, ground_package(
+        tmp_path / "pkg", colour="textures/nope.png", normal="../outside.png"), {"terrain": {}})
+    assert "ground" not in result.recipe["terrain"]
+    assert sum("isn't in the package" in w for w in result.warnings) == 2
+    assert not (project.root / "textures" / "skogr").exists()

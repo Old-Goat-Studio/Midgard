@@ -17,6 +17,11 @@ vines and grass let the player through). Each item's population rule becomes a p
     height window (a share of the terrain's height range) -> height above the sea, from the world
                               type's base and height scale (approximate: a note says so)
     grass coverage         -> a 2 x 2 m patch of clumps per cell of 2 m, chance = the coverage
+    ground (colour and normal map, tile size, tint, normal strength and flip)
+                           -> the world type's ground texture: copied into textures/skogr/<biome>/
+                              (the tint, strength and flip worked into the pictures), set on the
+                              biome of the same name (lush and dry), else the Grass layer
+                              (and Dry grass, if that has none)
 
 Rules come in with salts "skogr:<biome>:<item>": importing the biome again replaces them (and
 its objects), leaving the world type's other rules alone. A world-type biome of the same name, if
@@ -92,6 +97,77 @@ def _heights(rules: dict[str, Any], terrain: dict[str, Any], notes: list[str],
     if lo > hi:
         lo, hi = hi, lo
     return [round(lo, 3), round(hi, 3)]
+
+
+def _bake(src: Path, dest: Path, tint: list[float] | None = None, strength: float = 1.0,
+          flip_green: bool = False) -> None:
+    """A picture copied, with a colour map's tint multiplied in, or a normal map's strength and
+    green flip (DirectX to OpenGL) worked in; copied as it is when nothing changes."""
+    changed = (tint is not None and any(abs(c - 1.0) > 1e-3 for c in tint)
+               or abs(strength - 1.0) > 1e-3 or flip_green)
+    if not changed:
+        shutil.copy2(src, dest)
+        return
+    from PIL import Image
+    image = Image.open(src)
+    image.load()
+    bands = list(image.split())
+    for i in range(min(3, len(bands))):
+        if tint is not None:
+            k = max(float(tint[i]), 0.0)
+            bands[i] = bands[i].point([min(255, round(v * k)) for v in range(256)])
+        if abs(strength - 1.0) > 1e-3 and i < 2:  # (the x and y of the normal, about flat)
+            bands[i] = bands[i].point(
+                [min(255, max(0, round(128 + (v - 128) * strength))) for v in range(256)])
+        if flip_green and i == 1:
+            bands[i] = bands[i].point([255 - v for v in range(256)])
+    Image.merge(image.mode, bands).save(dest)
+
+
+def _import_ground(project, folder: Path, bslug: str, name: str, ground: dict[str, Any],
+                   terrain: dict[str, Any], on_biome: bool, notes: list[str]) -> None:
+    """The biome's ground pictures into the project, and onto the world type's ground."""
+    from . import textures
+    dest = Path(project.root) / "textures" / "skogr" / bslug
+    maps: dict[str, str] = {}
+    for slot, key in (("base_color", "colour"), ("normal", "normal")):
+        rel = ground.get(key)
+        if not rel:
+            continue
+        src = (folder / str(rel)).resolve()
+        if not src.is_file() or not src.is_relative_to(folder.resolve()):
+            notes.append(f"its ground {key} picture '{rel}' isn't in the package")
+            continue
+        dest.mkdir(parents=True, exist_ok=True)
+        out = dest / f"ground_{key}{src.suffix.lower()}"
+        try:
+            if slot == "base_color":
+                _bake(src, out, tint=[float(c) for c in ground.get("tint", [1, 1, 1])])
+            else:
+                _bake(src, out, strength=float(ground.get("normal_strength", 1.0)),
+                      flip_green=bool(ground.get("normal_flip", False)))
+        except (OSError, ValueError) as e:
+            notes.append(f"its ground {key} picture can't be read: {e}")
+            continue
+        maps[slot] = textures.ref(out.relative_to(project.root).as_posix(), slot)
+    if not maps:
+        return
+    layer = {"textures": maps, "tile": max(float(ground.get("tile", 4.0)), 0.1)}
+    biomes = terrain.get("biomes", [])
+    if on_biome:
+        for b in biomes:
+            if b.get("name") == name:
+                b["texture"] = dict(layer)
+                b["dry_texture"] = dict(layer)
+        notes.append(f"its ground pictures are on the biome '{name}' (lush and dry)")
+        return
+    layers = terrain.setdefault("ground", {})
+    layers["grass"] = dict(layer)
+    note = "its ground pictures are on the Grass ground layer"
+    if not (layers.get("dry_grass") or {}).get("textures"):
+        layers["dry_grass"] = dict(layer)
+        note += " and Dry grass"
+    notes.append(note + " (World types > Ground Textures changes that)")
 
 
 def import_biome(project, folder, recipe: dict[str, Any]) -> ImportResult:
@@ -227,6 +303,9 @@ def import_biome(project, folder, recipe: dict[str, Any]) -> ImportResult:
                 del rule["near"]
                 notes.append(f"{rule['salt'][len(prefix):]}: nothing in the biome to climb, so it "
                              "grows anywhere")
+    if isinstance(doc.get("ground"), dict):
+        _import_ground(project, folder, bslug, name, doc["ground"], terrain, bool(in_biome),
+                       notes)
     if len(kept) + len(rules) > MAX_RULES:
         raise SkogrError(f"'{name}' has {len(rules)} rules and this world type {len(kept)} others: "
                          f"at most {MAX_RULES} in all. Remove some rules first.")
