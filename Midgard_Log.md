@@ -340,3 +340,8 @@ Not fixed (for the list): the editor's Import Skogr Biome froze the window for a
 - **CI failures** of the last two pushes: two Localisation panel tests need the engine's string table and CI's editor job has no built engine; marked `needs_engine`. Lesson: run the editor suite with `engine.module` forced to None (it takes two minutes) before pushing.
 - **Skogr `ground` block** is now imported: colour and normal pictures copied into `textures/skogr/<biome>/` (tint, normal strength and green flip worked into the copies with Pillow), set as the ground texture on a world-type biome of the same name, else on the Grass layer (and Dry grass if it has no texture), with Skogr's tile size. Checked end to end on a scratch copy of Ad Astra: a checker as the ground picture shows on the forest floor. Rock, sand and snow are left alone (the note says so).
 
+## Build 98 (2026-12-07)
+
+- Packaged (`tools/package.py --installer`) and installed over build 97 (silent; 0.1.0.98 in the uninstall list; Midgard wasn't running). It holds all of 6.4 Localisation, the placed-objects fix (a thick Skogr forest starts in seconds and keeps to 10,000 instances), Import Skogr Biome no longer freezing the editor, and the Skogr ground pictures.
+- CI: `1140d7b` (the test fix) green on all eight jobs. The run for `8c7c497` (the ground import) was still to report when this was written.
+
