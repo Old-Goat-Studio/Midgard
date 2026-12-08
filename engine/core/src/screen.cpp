@@ -1099,8 +1099,11 @@ std::string text_style_css(const ScreenStyle& s) {
     if (s.bold) out += "font-weight: bold; ";
     if (s.italic) out += "font-style: italic; ";
     if (!s.font.empty())
-        out += "font-family: " + (s.font.starts_with("ui:") ? screen_font_family(s.font) : s.font) +
-               "; ";
+        out +=
+            "font-family: " +
+            (s.font.starts_with("ui:") || s.font.starts_with("lang:") ? screen_font_family(s.font)
+                                                                      : s.font) +
+            "; ";
     return out;
 }
 

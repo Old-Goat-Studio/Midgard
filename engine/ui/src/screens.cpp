@@ -278,10 +278,13 @@ void load_fonts(Ui& ui, const ScreenDef& screen, const Screens::FontLoader& font
             has_italic = has_italic || italic;
             if (!italic && (plain.empty() || lower.find("bold") == std::string::npos))
                 plain = bytes;
-            ui.add_font(screen_font_family(font), std::move(bytes), italic);
+            // (a language's font is a fallback too: its characters show in any element)
+            ui.add_font(screen_font_family(font), std::move(bytes), italic,
+                        font.starts_with("lang:"));
         }
         if (!has_italic && !plain.empty())
-            ui.add_font(screen_font_family(font), std::move(plain), true);
+            ui.add_font(screen_font_family(font), std::move(plain), true,
+                        font.starts_with("lang:"));
     }
 }
 

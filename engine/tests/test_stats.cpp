@@ -180,6 +180,12 @@ TEST_CASE("a stat's looks and group: read, said as CSS, a bad look refused by na
     CHECK(value.find("font-family: OpenDyslexic") != std::string::npos);
     CHECK(value.find("font-style: italic") != std::string::npos);
     CHECK(midgard::text_style_css(StatDef{}.label_style).empty());
+    // A language pack's font and a Library font go by the family name the UI loaded them under.
+    midgard::ScreenStyle pack_font;
+    pack_font.font = "lang:ko";
+    CHECK(midgard::text_style_css(pack_font) == "font-family: font_lang_ko; ");
+    pack_font.font = "ui:fonts/Fancy";
+    CHECK(midgard::text_style_css(pack_font) == "font-family: font_ui_fonts_Fancy; ");
     // A clock (no numbers) keeps its looks too.
     CHECK(stat_from_json("c", "Clock", R"({"kind": "clock", "label_style": {"bold": true}})")
               .label_style.bold);

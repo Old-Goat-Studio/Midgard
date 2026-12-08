@@ -159,8 +159,11 @@ public:
     bool set_image_file(const std::string& name, const std::vector<uint8_t>& encoded);
     bool has_image(const std::string& name) const;
     // A font face (a .ttf or .otf file's bytes) for text that names `family` (its weight read
-    // from the file; italic as said). False if it can't be read.
-    bool add_font(const std::string& family, std::vector<uint8_t> bytes, bool italic);
+    // from the file; italic as said). False if it can't be read. A `fallback` face is also tried,
+    // in the order they were added, for a character the text's own font doesn't have (a
+    // language's font: its characters show in any element, whatever font it names).
+    bool add_font(const std::string& family, std::vector<uint8_t> bytes, bool italic,
+                  bool fallback = false);
     // A direction key ("Up", "Down", "Left", "Right" as RmlUi's key) to the focused screen, as
     // the d-pad and arrow keys move: into and out of scrolling lists too.
     void navigate(int rml_key);

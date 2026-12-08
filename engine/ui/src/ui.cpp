@@ -747,13 +747,14 @@ bool Ui::set_image_file(const std::string& name, const std::vector<uint8_t>& enc
     return set_image(name, uint32_t(w), uint32_t(h), rgba);
 }
 
-bool Ui::add_font(const std::string& family, std::vector<uint8_t> bytes, bool italic) {
+bool Ui::add_font(const std::string& family, std::vector<uint8_t> bytes, bool italic,
+                  bool fallback) {
     if (bytes.empty()) return false;
     impl_->fonts.push_back(std::move(bytes));
     const std::vector<uint8_t>& kept = impl_->fonts.back();
     return Rml::LoadFontFace({reinterpret_cast<const Rml::byte*>(kept.data()), kept.size()}, family,
                              italic ? Rml::Style::FontStyle::Italic : Rml::Style::FontStyle::Normal,
-                             Rml::Style::FontWeight::Auto, false);
+                             Rml::Style::FontWeight::Auto, fallback);
 }
 
 bool Ui::has_image(const std::string& name) const {

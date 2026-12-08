@@ -369,3 +369,9 @@ Not fixed (for the list): the editor's Import Skogr Biome froze the window for a
 
 - Both ready-made screens drawn by the runtime itself (`--screen-test`, over the World Tour's cooked package) at desktop 1280x720 and phone sideways 1170x540: nothing overlaps or is clipped, the panels are centred, buttons are finger-sized. Not done: a click-through in a real window (no GUI driver here); the Language screen's list and the Saves screen's thumbnail and details were empty in the test, since the test fills no data.
 - Finding (not changed): the Saves list is 72 dp high and shows about one and a half saves at a time (it scrolls). A taller list would need the thumbnail row or the name field made smaller; left for whoever redesigns the screen with the Menus work.
+
+## Housecleaning 7: a language's font is a fallback (2026-12-08)
+
+- A pack's font is now also registered with the UI as a **fallback face** (`Ui::add_font(..., fallback)`, set for `lang:` fonts in `load_fonts`), so an element or stat that names its own font (Inconsolata, OpenDyslexic, a Library font) still shows the pack's characters where its font has none, in place of a box. Checked by eye with a Korean pack (Malgun Gothic): before, three lines (default, OpenDyslexic, Inconsolata) were all boxes in a screen-test; in the game, with the pack, all three show Hangul.
+- Found on the way: the HUD's number text asked RmlUi for the family `lang:ko` (`text_style_css` only turned `ui:` fonts into the loaded family name), so a pack's font was never used on the HUD and RmlUi logged "No font face defined". `lang:` fonts now map to their family too (test in `test_stats`).
+- Not a full chain: the faces tried, in order, are the element's, then Inconsolata, then each language font loaded this run; a second language chosen in the same run adds its font after the first.

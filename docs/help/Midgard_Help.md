@@ -2249,7 +2249,9 @@ alphabets (and their accents) and not Cyrillic in every weight, Greek, Chinese, 
 Korean, Thai and the like. A language pack can bring its own font: put a `.ttf` or `.otf` file
 in the pack's folder and name it in `pack.json` (`"font": "NotoSansJP-Regular.otf"`). The game
 then draws that language's text, in every screen and on the HUD, in that font in place of the
-game's default fonts (a screen element or stat that names a font of its own keeps it). When a
+game's default fonts. A screen element or stat that names a font of its own keeps it for the
+characters that font has, and the pack's font fills in the rest: Korean text in an element set
+to OpenDyslexic shows in the pack's font where OpenDyslexic has no glyph, not as a box. When a
 language is chosen, and in the Localisation panel and the cook, every character of the pack's
 text is checked against the font it will be drawn in, and the ones it can't draw are listed (the
 game would show an empty box). Midgard bundles no CJK font: they are 10 MB or more, and a game
