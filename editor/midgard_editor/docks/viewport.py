@@ -14,9 +14,11 @@ The toolbar along its top holds the view's switches (Colliders: the physics shap
 Gizmos: the Move, Rotate and Scale controls in the top-right corner, see gizmos.py). Its actions
 are the panel's, so menus can share them.
 """
+import contextlib
 import json
 import logging
 import math
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
@@ -40,7 +42,7 @@ from .. import (
     world_types,
 )
 from ..cook import BUILTIN_PREFIX, character_assets_used, mesh_asset_data
-from ..objects import ObjectError, object_content
+from ..objects import CACHE, ObjectError, object_content
 from ..project import Project
 from ..scene_model import parents_first
 from .gizmos import GizmoPanel
@@ -189,6 +191,7 @@ class ViewportWindow(QWindow):
 
 class ViewportPanel(QWidget):
     preview_ended = Signal()  # the Camera editor's preview gave the view back
+    _object_done = Signal(str)  # an object made aside is ready (from the worker thread)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -201,6 +204,12 @@ class ViewportPanel(QWidget):
         self._sent_meshes: set[str] = set()
         self._sent_content: dict[str, int] = {}  # object content id -> hash of what was sent
         self._sent_objects: dict[str, str] = {}  # object id -> the parts JSON sent
+        # Imported objects are made (a model read, its textures compressed) on a worker thread
+        # of their own, one at a time: the window stays live, and they appear as they are ready.
+        self._object_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="objects")
+        self._preparing: set[str] = set()  # object ids being made
+        self._prepared: set[str] = set()  # made (or failed): sent as they are, not waited for
+        self._object_done.connect(self._object_made)
         self._render_pending = False
         self.message = QLabel()
         self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -317,6 +326,7 @@ class ViewportPanel(QWidget):
         self.project = project
         self.preview_view = None  # (the Camera editors close with the old project)
         self._sent_objects.clear()
+        self._prepared.clear()
         self.set_selected(None)
         if project is not None:
             project.entities_changed.connect(self._entities_changed)
@@ -519,10 +529,43 @@ class ViewportPanel(QWidget):
             except RuntimeError as e:
                 log.warning("Viewport: environment %s: %s", env["name"], e)
 
+    def _prepare_object(self, object_id: str, obj) -> None:
+        """An imported object not made yet: made aside, then sent (and the ground's placed
+        objects made again, which went without it)."""
+        if object_id in self._preparing:
+            return
+        self._preparing.add(object_id)
+        objects_dir = self.project.objects_dir
+
+        def work() -> None:
+            try:
+                CACHE.cooked(objects_dir, obj)
+            except Exception as e:  # noqa: BLE001 (sent as it is: the warning says why)
+                log.warning("Viewport: object %s: %s", obj.name, e)
+            with contextlib.suppress(RuntimeError):  # (the view has gone)
+                self._object_done.emit(object_id)
+
+        self._object_pool.submit(work)
+
+    def _object_made(self, object_id: str) -> None:
+        self._preparing.discard(object_id)
+        self._prepared.add(object_id)
+        if self.project is None or self.view is None:
+            return
+        self._send_object(object_id)
+        if not self._preparing:  # all that were wanted: the ground's objects come again
+            self._settings_changed(self.project.scene)
+        self.request_render()
+
     def _send_object(self, object_id: str) -> None:
         """An object's template, with its meshes and textures, for the instances that place
         it (an unknown object, or one that can't be imported, shows nothing)."""
         obj = self.project.object(object_id)
+        unmade = (obj is not None and obj.source and object_id not in self._prepared
+                  and not CACHE.ready(self.project.objects_dir, obj))
+        if unmade:
+            self._prepare_object(object_id, obj)  # (sent when it is made)
+            return
         parts: list = []
         if obj is not None:
             try:
@@ -566,6 +609,10 @@ class ViewportPanel(QWidget):
         """An object changed (or objects came or went): the instances in view follow."""
         if self.project is None:
             return
+        if object_id:
+            self._prepared.discard(object_id)  # (made again if its files or settings changed)
+        else:
+            self._prepared.clear()
         if object_id:
             wanted = [object_id] if object_id in self._sent_objects else []
         else:  # one may have been deleted, or come back with Undo

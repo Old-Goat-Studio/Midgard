@@ -18,6 +18,7 @@ import json
 import math
 import re
 import shutil
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -291,7 +292,13 @@ class ObjectCache:
     def __init__(self, size: int = 32):
         self.size = size
         self._items: dict[tuple, CookedObject] = {}
+        self._lock = threading.Lock()  # (the cache is filled from a worker thread too)
         self.imports = 0  # models actually imported (for tests)
+
+    def ready(self, objects_dir: Path, obj: ObjectDef) -> bool:
+        """Whether `cooked` would answer at once, from memory (no import, no disk)."""
+        with self._lock:
+            return self.key(objects_dir, obj) in self._items
 
     def key(self, objects_dir: Path, obj: ObjectDef) -> tuple:
         return (str(objects_dir), obj.id, json.dumps(_import_settings(obj), sort_keys=True),
@@ -305,16 +312,20 @@ class ObjectCache:
 
     def cooked(self, objects_dir: Path, obj: ObjectDef) -> CookedObject:
         key = self.key(objects_dir, obj)
-        if key not in self._items:
-            result = self._from_disk(objects_dir, obj)
-            if result is None:
-                result = cook_object(objects_dir, obj)  # raises ObjectError
+        with self._lock:
+            if key in self._items:
+                return self._items[key]
+        result = self._from_disk(objects_dir, obj)  # (the slow parts are outside the lock)
+        if result is None:
+            result = cook_object(objects_dir, obj)  # raises ObjectError
+            with self._lock:
                 self.imports += 1
-                self._to_disk(objects_dir, obj, result)
+            self._to_disk(objects_dir, obj, result)
+        with self._lock:
             if len(self._items) >= self.size:
                 self._items.pop(next(iter(self._items)))
             self._items[key] = result
-        return self._items[key]
+        return result
 
     def _disk(self, objects_dir: Path) -> content_cache.DiskCache:
         return content_cache.DiskCache(content_cache.cache_dir(objects_dir.parent, "objects"))

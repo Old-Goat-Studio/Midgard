@@ -227,3 +227,41 @@ def test_the_viewport_sends_objects_its_instances_place(qtbot, project):
     project.delete_object("obj_bench")
     assert [c[:3] for c in view.calls if c[0] == "set_object"] == [
         ("set_object", "obj_bench", "[]")]
+
+
+@needs_import
+def test_an_imported_object_is_made_aside_and_sent_when_ready(qtbot, project, monkeypatch):
+    """Importing a model (reading it, compressing its textures) can take a minute for a biome's
+    worth of objects: the viewport doesn't wait for it, it sends each object as it is made."""
+    import threading
+    import time
+
+    from midgard_editor import objects as objects_module
+    from midgard_editor.docks.viewport import ViewportPanel
+    from midgard_editor.scene_model import Entity
+
+    write_crate(project.objects_dir / "crate")
+    project.put_object(ObjectDef("obj_crate", "Crate", "crate/crate.gltf", {}, []))
+    panel = ViewportPanel()
+    qtbot.addWidget(panel)
+    view = panel.view = RecordingView()
+    panel.set_project(project)
+
+    real = objects_module.CACHE.cooked
+    made_on = []
+
+    def slow(objects_dir, obj):
+        made_on.append(threading.current_thread())
+        time.sleep(0.8)
+        return real(objects_dir, obj)
+
+    monkeypatch.setattr(objects_module.CACHE, "cooked", slow)
+    objects_module.CACHE._items.clear()
+    started = time.monotonic()
+    project.put_entity(Entity("e000051", "Crate", None, {"object": {"id": "obj_crate"}}))
+    assert time.monotonic() - started < 0.5  # (the window isn't held up by the import)
+    assert not [c for c in view.calls if c[0] == "set_object"]
+    qtbot.waitUntil(lambda: any(c[0] == "set_object" for c in view.calls), timeout=20000)
+    assert made_on and made_on[0] is not threading.main_thread()
+    sent = [c for c in view.calls if c[0] == "set_object" and c[1] == "obj_crate"]
+    assert sent and sent[-1][2] != "[]"  # (its parts)
