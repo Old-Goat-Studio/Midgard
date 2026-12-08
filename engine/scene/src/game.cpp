@@ -2011,6 +2011,32 @@ std::string Game::scene_title(const std::string& scene) const {
     return title.empty() ? scene : title;
 }
 
+std::string Game::when_text(const std::string& iso) const {
+    const auto digits = [&](size_t at, size_t n) {
+        int v = 0;
+        for (size_t i = at; i < at + n; ++i) {
+            if (i >= iso.size() || iso[i] < '0' || iso[i] > '9') return -1;
+            v = v * 10 + (iso[i] - '0');
+        }
+        return v;
+    };
+    const int year = digits(0, 4), month = digits(5, 2), day = digits(8, 2), hour = digits(11, 2),
+              minute = digits(14, 2);
+    if (std::min({year, month, day, hour, minute}) < 0) {  // (not a time we know: as it is)
+        std::string raw = iso.substr(0, 16);
+        if (raw.size() > 10 && raw[10] == 'T') raw[10] = ' ';
+        return raw;
+    }
+    const auto two = [](int v) { return std::string(v < 10 ? "0" : "") + std::to_string(v); };
+    return tr("engine.saves.when", {{"year", std::to_string(year)},
+                                    {"month", two(month)},
+                                    {"day", two(day)},
+                                    {"hour", two(hour)},
+                                    {"minute", two(minute)},
+                                    {"hour12", std::to_string(hour % 12 == 0 ? 12 : hour % 12)},
+                                    {"ampm", hour < 12 ? "am" : "pm"}});
+}
+
 void Game::show_slot(const ScreenDef& s, const std::string& row, bool with_name) {
     std::string details, picture;
     std::string name;
@@ -2026,10 +2052,9 @@ void Game::show_slot(const ScreenDef& s, const std::string& row, bool with_name)
                     ? tr("engine.saves.played_hours", {{"hours", std::to_string(minutes / 60)},
                                                        {"minutes", std::to_string(minutes % 60)}})
                     : tr("engine.saves.played_minutes", {{"minutes", std::to_string(minutes)}});
-            details = tr("engine.saves.details",
-                         {{"when", std::string(i.saved.substr(0, 16)).replace(10, 1, " ")},
-                          {"played", played},
-                          {"place", scene_title(i.scene)}});
+            details = tr("engine.saves.details", {{"when", when_text(i.saved)},
+                                                  {"played", played},
+                                                  {"place", scene_title(i.scene)}});
             if (!i.character_name.empty()) details += "  ·  " + i.character_name;
             if (i.format > settings_.saves.format)
                 details += "  ·  " + tr("engine.saves.newer_details");
@@ -2141,8 +2166,7 @@ void Game::fill_menu(const ScreenDef& s, bool fresh) {
             if (world_)
                 for (const save_slots::Slot& slot : save_slots::list(world_->folder(), &problems)) {
                     const save_slots::SlotInfo& i = slot.info;
-                    rows.push_back({i.id, i.name + "  ·  " +
-                                              i.saved.substr(0, 16).replace(10, 1, " ") +
+                    rows.push_back({i.id, i.name + "  ·  " + when_text(i.saved) +
                                               (i.format > settings_.saves.format
                                                    ? "  ·  " + tr("engine.saves.newer_game_mark")
                                                    : std::string())});

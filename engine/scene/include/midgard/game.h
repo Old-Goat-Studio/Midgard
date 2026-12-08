@@ -465,6 +465,8 @@ public:
     // An action's name as the player reads it (the language's "action.<id>", else the
     // project's), and the touch layout with its buttons' labels the same way ("touch.<id>").
     std::string action_name(const std::string& action) const;
+    // A save's time ("2026-12-08T14:09:18Z") as the language writes dates (engine.saves.when).
+    std::string when_text(const std::string& iso) const;
     TouchLayout touch_layout() const;
     // Text with prompts: each {action} (one of the game's) its control on the device in use.
     std::string expand_prompts(const std::string& text) const;

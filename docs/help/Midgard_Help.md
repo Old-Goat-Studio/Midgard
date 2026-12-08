@@ -2211,6 +2211,11 @@ The player's choice is kept in their profile; with no choice yet, their system's
 if there is a pack for it. A key a pack lacks shows the English; a message the pack gets wrong
 (unreadable, or using a `{name}` the English doesn't) is dropped, and the game's log says which.
 
+A save's date and time on the Saves screen is one such message, `engine.saves.when`
+(`{year}-{month}-{day} {hour}:{minute}` in English; always UTC), which a pack rewrites to its
+own order: `{day}/{month}/{year} {hour}:{minute}`, or a 12-hour clock with `{hour12}` and
+`{ampm, select, am {AM} pm {PM} other {}}`.
+
 A translation is a **message**: `{name}` is replaced by a value; `{count, plural, one {# wolf}
 other {# wolves}}` picks by the number, by the language's own plural rules (`=0 {none}` matches
 exactly; `#` is the number); `{who, select, she {her} he {him} other {them}}` picks by text.

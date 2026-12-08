@@ -359,3 +359,7 @@ Not fixed (for the list): the editor's Import Skogr Biome froze the window for a
 
 - A control's name (`action.<id>`) and a touch button's label (`touch.<id>`) now have keys: `localisation.collect`/`sync` list them (prefixes owned by sync), and the game uses them where the player reads them: `Game::action_name` (a prompt with no key: "Press Jump") and `Game::touch_layout` (labels through `translated`, so the touch buttons follow a language change at once; the runtime sets the layout every frame).
 - Not needing keys: HUD group names (the engine never shows them, only the editor does) and the templates' text (it becomes a screen's text, keyed as `screen.<id>.<element>` once the screen is made). The Controls screen's row labels stay keyed as screen text.
+
+## Housecleaning 5: the Saves date is a message (2026-12-08)
+
+- A save's date and time (the Saves screen's details and its list) came from a fixed `YYYY-MM-DD HH:MM`. They now come from the engine message `engine.saves.when` (`{year}-{month}-{day} {hour}:{minute}`, plus `{hour12}` and `{ampm}` am/pm for a 12-hour clock) through `Game::when_text`, so a pack can write dates its own way; the English is unchanged and an unreadable time is shown as it is. Still UTC (a local time would need the player's time zone; not done).

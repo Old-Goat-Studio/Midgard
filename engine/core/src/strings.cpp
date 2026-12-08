@@ -55,6 +55,11 @@ const std::vector<Entry>& engine_table() {
         {"engine.saves.deleted", "Deleted '{name}'.", "Saves screen. {name}: the save's name"},
         {"engine.saves.newer_game_mark", "newer game",
          "Saves list: after a save made by a newer version of the game"},
+        {"engine.saves.when", "{year}-{month}-{day} {hour}:{minute}",
+         "Saves screen: a save's date and time (UTC). {year}, {month}, {day}, {hour} (24-hour) and "
+         "{minute} are numbers, two digits where they are short; {hour12} is 1 to 12 and {ampm} is "
+         "am or pm, for a 12-hour clock: {hour12}:{minute} {ampm, select, am {AM} pm {PM} other "
+         "{}}"},
         {"engine.saves.details", "Saved {when} UTC  \xC2\xB7  played {played}  \xC2\xB7  {place}",
          "Saves screen, the chosen save. {when}: date and time, {played}: time played (see "
          "played_hours, played_minutes), {place}: the scene's name"},

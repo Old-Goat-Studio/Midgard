@@ -6565,6 +6565,20 @@ TEST_CASE("text for the player: a control's name and a touch button's label are 
     CHECK(game.action_name("jump") == "Jump");
 }
 
+TEST_CASE("text for the player: a save's date is written as the language writes dates") {
+    const auto pkg = two_rooms();
+    midgard::Game game(pkg->dir);
+    CHECK(game.when_text("2026-12-08T14:09:18Z") == "2026-12-08 14:09");
+    CHECK(game.when_text("2026-03-04T00:05:00Z") == "2026-03-04 00:05");
+    CHECK(game.when_text("garbage") == "garbage");
+    game.set_language_strings(
+        {{"engine.saves.when",
+          "{day}/{month}/{year} {hour12}:{minute} {ampm, select, am {AM} pm {PM} other {}}"}});
+    CHECK(game.when_text("2026-12-08T14:09:18Z") == "08/12/2026 2:09 PM");
+    CHECK(game.when_text("2026-03-04T00:05:00Z") == "04/03/2026 12:05 AM");
+    CHECK(game.when_text("2026-03-04T12:30:00Z") == "04/03/2026 12:30 PM");
+}
+
 TEST_CASE("languages: a pack in the game's folder or the player's is chosen, kept and used") {
     const auto pkg = two_rooms();
     const auto make = [](const std::filesystem::path& root, const std::string& code) {
