@@ -319,10 +319,16 @@ profile      language = "fr"                         the player's choice; defaul
    rather the engine bundle one, Noto Sans CJK would cost about that much in every export.
 
 *Steps (planned, about 12 to 15 days).*
-1. **Keys everywhere (data and cook).** The migration of decision 1: element text, stat and
+1. ✅ **Keys everywhere (data and cook).** The migration of decision 1: element text, stat and
    difficulty names, action names, HUD group names, the templates; the engine's own strings in
    a compiled table with notes; `Game::text` resolves keys through the chosen language; the cook
    warns about text left literal (scripts' too, where it can see them).
+   *Built:* `strings.h` (60 engine strings with notes, `{name}` placeholders), `Game::tr`/`translated`/
+   `set_language_strings`, screens' text and stat and difficulty names resolved by key
+   (`screen.<screen>.<element>`, `stat.<id>`, `difficulty.<id>`), the portal menu's words, and the
+   editor's `localisation.sync` (run at cook) keeping the string table in step with the data;
+   the cook warns about scripts' typed `notify`/`set_text` text. *Left for later steps:* action
+   names, HUD group names and the pack-owned templates' text (they come with the packs).
 2. **Packs and messages in the engine.** Loading packs (PO and CSV), the three-part message
    reader and plural rules, fallback and the missing/unused reports, the language in the player's
    profile, `midgard.text`, `midgard.language` and `midgard.languages()` with stubs and Help.

@@ -2,6 +2,7 @@
 #include "midgard/game.h"
 
 #include "midgard/scene_nav.h"
+#include "midgard/strings.h"
 #include "midgard/world_home.h"
 
 #include <algorithm>
@@ -127,6 +128,38 @@ std::string Game::text(const std::string& key) const {
     return it != strings_.end() ? it->second : key;
 }
 
+std::string Game::tr(const std::string& key,
+                     const std::map<std::string, std::string>& values) const {
+    std::string message;
+    if (const auto it = language_.find(key); it != language_.end() && !it->second.empty())
+        message = it->second;
+    else if (const char* english = strings::engine_english(key))
+        message = english;
+    else if (const auto s = strings_.find(key); s != strings_.end())
+        message = s->second;
+    else
+        message = key;
+    return values.empty() ? message : strings::substitute(message, values);
+}
+
+std::string Game::translated(const std::string& key, const std::string& english) const {
+    const auto it = language_.find(key);
+    return it != language_.end() && !it->second.empty() ? it->second : english;
+}
+
+std::string Game::stat_name(const stats::StatDef& stat) const {
+    return translated("stat." + stat.id, stat.name);
+}
+
+std::string Game::difficulty_name(const Difficulty& level) const {
+    return translated("difficulty." + level.id, level.name);
+}
+
+void Game::set_language_strings(std::map<std::string, std::string> strings) {
+    language_ = std::move(strings);
+    attach_design();  // (the screens' text again)
+}
+
 void Game::advance_time(std::int64_t game_seconds, SkipPolicy policy) {
     const std::vector<TimeEvent>& passed = time_.advance(game_seconds, policy);
     skipped_.insert(skipped_.end(), passed.begin(), passed.end());
@@ -163,13 +196,13 @@ bool Game::prepare_world(const std::filesystem::path& folder) {
         const WorldSave w = WorldSave::open(folder, package_.manifest.game_name, format);
         const int have = w.save_format();
         if (have > format) {
-            save_error_ = "'" + w.info().name + "' was saved by a newer version of the game";
+            save_error_ = tr("engine.saves.newer_version", {{"name", w.info().name}});
             return false;
         }
         if (have == format) return true;
         if (!save_migrate::gaps(have, format, settings_.saves.migrations).empty()) {
-            save_error_ = "'" + w.info().name + "' is from an older version of the game (save " +
-                          "format " + std::to_string(have) + ") that can't be brought forward";
+            save_error_ = tr("engine.saves.too_old",
+                             {{"name", w.info().name}, {"format", std::to_string(have)}});
             return false;
         }
         // (a copy of the world as it was, kept once)
@@ -178,7 +211,7 @@ bool Game::prepare_world(const std::filesystem::path& folder) {
                                    folder / ("world-before-" + std::to_string(have) + ".db"),
                                    std::filesystem::copy_options::skip_existing, ec);
         if (ec) {
-            save_error_ = "can't keep a copy of '" + w.info().name + "' before changing it";
+            save_error_ = tr("engine.saves.no_copy", {{"name", w.info().name}});
             return false;
         }
         save_migrate::upgrade_database(folder / "world.db", have, format,
@@ -578,18 +611,18 @@ std::string Game::write_slot(save_slots::Kind kind, const std::string& name,
                              const std::string& replace) {
     save_error_.clear();
     if (!world_) {
-        save_error_ = "there is no world to save";
+        save_error_ = tr("engine.saves.no_world_to_save");
         return {};
     }
     const SaveSettings& rules = settings_.saves;
     try {
         if (kind == save_slots::Kind::Quick && !rules.quicksave) {
-            save_error_ = "this game has no quicksave";
+            save_error_ = tr("engine.saves.no_quicksave");
             return {};
         }
         if (kind == save_slots::Kind::Manual) {
             if (rules.manual_slots <= 0) {
-                save_error_ = "this game has no named save slots";
+                save_error_ = tr("engine.saves.no_slots");
                 return {};
             }
             if (replace.empty()) {
@@ -597,8 +630,8 @@ std::string Game::write_slot(save_slots::Kind kind, const std::string& name,
                 for (const save_slots::Slot& s : save_slots::list(world_->folder()))
                     if (s.info.kind == save_slots::Kind::Manual) ++used;
                 if (used >= rules.manual_slots) {
-                    save_error_ = "all " + std::to_string(rules.manual_slots) +
-                                  " save slots are used: write over one, or delete one";
+                    save_error_ = tr("engine.saves.slots_full",
+                                     {{"count", std::to_string(rules.manual_slots)}});
                     return {};
                 }
             }
@@ -644,23 +677,22 @@ void Game::autosave_on_quit() {
 bool Game::load_slot(const std::string& id) {
     save_error_.clear();
     if (!world_) {
-        save_error_ = "there is no world to load into";
+        save_error_ = tr("engine.saves.no_world_to_load");
         return false;
     }
     const auto slot = save_slots::find(world_->folder(), id);
     if (!slot) {
-        save_error_ = "there is no slot '" + id + "' (or it is damaged)";
+        save_error_ = tr("engine.saves.no_such_slot", {{"id", id}});
         return false;
     }
     if (slot->info.format > settings_.saves.format) {
-        save_error_ = "'" + slot->info.name + "' was saved by a newer version of the game";
+        save_error_ = tr("engine.saves.newer_version", {{"name", slot->info.name}});
         return false;
     }
     if (!save_migrate::gaps(slot->info.format, settings_.saves.format, settings_.saves.migrations)
              .empty()) {
-        save_error_ = "'" + slot->info.name + "' is from an older version of the game (save " +
-                      "format " + std::to_string(slot->info.format) + ") that can't be brought " +
-                      "forward";
+        save_error_ = tr("engine.saves.too_old", {{"name", slot->info.name},
+                                                  {"format", std::to_string(slot->info.format)}});
         return false;
     }
     slot_wanted_ = id;
@@ -1302,6 +1334,15 @@ ScreenDef Game::portal_screen() const {
     ScreenDef screen = own ? *own : default_portal_screen();
     screen.design = design_;  // (Midgard's own isn't one of the scene's screens: no design yet)
     screen.fonts = settings_.fonts;
+    if (own) {
+        localise(screen, own->id);
+    } else {  // (Midgard's own: its words are the engine's)
+        for (ScreenElement& e : screen.elements) {
+            if (e.english.empty()) e.english = e.text;
+            if (e.id == "title" || e.id == "rename" || e.id == "travel" || e.id == "close")
+                e.text = tr("engine.portal." + e.id);
+        }
+    }
     return screen;
 }
 
@@ -1587,6 +1628,15 @@ void Game::attach_design() {
     for (ScreenDef& s : scene_.screens) {
         s.design = design_;
         s.fonts = settings_.fonts;
+        localise(s, s.id);
+    }
+}
+
+void Game::localise(ScreenDef& s, const std::string& key_of) const {
+    // The text as the designer wrote it stays in `english`; a language's replaces it by key.
+    for (ScreenElement& e : s.elements) {
+        if (e.english.empty()) e.english = e.text;
+        if (!e.english.empty()) e.text = translated("screen." + key_of + "." + e.id, e.english);
     }
 }
 
@@ -1718,19 +1768,23 @@ void Game::show_slot(const ScreenDef& s, const std::string& row, bool with_name)
             const save_slots::SlotInfo& i = slot->info;
             name = i.name;
             const long minutes = long(i.seconds_played / 60.0);
-            details = "Saved " + std::string(i.saved.substr(0, 16)).replace(10, 1, " ") +
-                      " UTC  ·  played " +
-                      (minutes >= 60 ? std::to_string(minutes / 60) + " h " : std::string()) +
-                      std::to_string(minutes % 60) + " min  ·  " + scene_title(i.scene);
+            const std::string played =
+                minutes >= 60
+                    ? tr("engine.saves.played_hours", {{"hours", std::to_string(minutes / 60)},
+                                                       {"minutes", std::to_string(minutes % 60)}})
+                    : tr("engine.saves.played_minutes", {{"minutes", std::to_string(minutes)}});
+            details = tr("engine.saves.details",
+                         {{"when", std::string(i.saved.substr(0, 16)).replace(10, 1, " ")},
+                          {"played", played},
+                          {"place", scene_title(i.scene)}});
             if (!i.character_name.empty()) details += "  ·  " + i.character_name;
             if (i.format > settings_.saves.format)
-                details += "  ·  saved by a newer version of the game: it can't be loaded";
+                details += "  ·  " + tr("engine.saves.newer_details");
             if (i.has_thumbnail) picture = i.id + "@" + std::to_string(i.seq);
         }
     if (!found && damaged_slots_ > 0)
-        details = std::to_string(damaged_slots_) +
-                  (damaged_slots_ == 1 ? " save is" : " saves are") +
-                  " damaged and can't be shown.";
+        details = tr(damaged_slots_ == 1 ? "engine.saves.damaged_one" : "engine.saves.damaged_many",
+                     {{"count", std::to_string(damaged_slots_)}});
     for (const ScreenElement& f : s.elements) {
         if (f.binds == "save:details") hud_.texts[s.id + "/" + f.id] = details;
         if (f.binds == "save:thumbnail") hud_.texts[s.id + "/" + f.id] = picture;
@@ -1739,15 +1793,6 @@ void Game::show_slot(const ScreenDef& s, const std::string& row, bool with_name)
 }
 
 namespace {
-
-const char* shape_label(const std::string& shape) {
-    if (shape == "bounded_area") return "Bounded area";
-    if (shape == "flat_cylinder") return "Flat-wrap cylinder";
-    if (shape == "curved_cylinder") return "Inside a cylinder";
-    if (shape == "sphere_outside") return "Planet";
-    if (shape == "sphere_inside") return "Hollow world";
-    return "The game's own";
-}
 
 std::string size_text(double metres) {
     char out[32];
@@ -1781,6 +1826,10 @@ std::uint64_t random_seed() {
 }
 
 }  // namespace
+
+std::string Game::shape_label(const std::string& shape) const {
+    return tr(shape.empty() ? "engine.shape.own" : "engine.shape." + shape);
+}
 
 void Game::fill_menus() {
     const std::vector<std::string>& shown = hud_.screens();
@@ -1822,8 +1871,9 @@ void Game::fill_menu(const ScreenDef& s, bool fresh) {
             for (const WorldEntry& w : worlds()) {
                 std::string text = w.info.name;
                 if (!settings_.difficulties.empty())
-                    text += "  ·  " + settings_.difficulty_for(w.info.difficulty).name;
-                if (world_ && world_->info().id == w.info.id) text += "  ·  playing now";
+                    text += "  ·  " + difficulty_name(settings_.difficulty_for(w.info.difficulty));
+                if (world_ && world_->info().id == w.info.id)
+                    text += "  ·  " + tr("engine.worlds.playing_suffix");
                 rows.push_back({w.info.id, text});
             }
             const std::string chosen = choose(std::move(rows), world_ ? world_->info().id : "");
@@ -1834,9 +1884,11 @@ void Game::fill_menu(const ScreenDef& s, bool fresh) {
             if (world_)
                 for (const save_slots::Slot& slot : save_slots::list(world_->folder(), &problems)) {
                     const save_slots::SlotInfo& i = slot.info;
-                    rows.push_back(
-                        {i.id, i.name + "  ·  " + i.saved.substr(0, 16).replace(10, 1, " ") +
-                                   (i.format > settings_.saves.format ? "  ·  newer game" : "")});
+                    rows.push_back({i.id, i.name + "  ·  " +
+                                              i.saved.substr(0, 16).replace(10, 1, " ") +
+                                              (i.format > settings_.saves.format
+                                                   ? "  ·  " + tr("engine.saves.newer_game_mark")
+                                                   : std::string())});
                 }
             damaged_slots_ = int(problems.size());
             const std::string chosen = choose(std::move(rows), "");
@@ -1845,7 +1897,7 @@ void Game::fill_menu(const ScreenDef& s, bool fresh) {
             std::vector<hud::ListRow> rows;
             for (const CharacterInfo& c : player_characters())
                 rows.push_back({c.id, character_ && character_->id == c.id
-                                          ? c.name + "  ·  playing now"
+                                          ? c.name + "  ·  " + tr("engine.worlds.playing_suffix")
                                           : c.name});
             const std::string chosen = choose(std::move(rows), character_ ? character_->id : "");
             if (fresh) show_chosen(s, e, chosen);
@@ -1853,14 +1905,16 @@ void Game::fill_menu(const ScreenDef& s, bool fresh) {
             // (no home world, a scene a new game starts in without a World Type: nothing to
             // choose, the game's own)
             std::vector<hud::ListRow> rows;
-            if (allowed.shapes.empty() || home_type_.empty()) rows.push_back({"", shape_label("")});
+            if (allowed.shapes.empty() || home_type_.empty())
+                rows.push_back({"", tr("engine.shape.own")});
             if (!home_type_.empty())
                 for (const std::string& shape : allowed.shapes)
                     rows.push_back({shape, shape_label(shape)});
             choose(std::move(rows), "");
         } else if (e.binds == "world:difficulties") {
             std::vector<hud::ListRow> rows;
-            for (const Difficulty& d : settings_.difficulties) rows.push_back({d.id, d.name});
+            for (const Difficulty& d : settings_.difficulties)
+                rows.push_back({d.id, difficulty_name(d)});
             if (rows.empty()) rows.push_back({"", "Normal"});
             choose(std::move(rows),
                    settings_.difficulties.empty() ? "" : settings_.difficulty_for("").id);
@@ -1875,7 +1929,7 @@ void Game::fill_menu(const ScreenDef& s, bool fresh) {
             if (fresh) hud_.values[k] = (e.min + e.max) * 0.5;
             hud_.enabled[k] = !home_type_.empty();  // (greyed: no home world to size)
         } else if (e.binds == "world:size" && e.kind == "text" && home_type_.empty()) {
-            hud_.texts[k] = "Fixed";
+            hud_.texts[k] = tr("engine.worlds.fixed_size");
         } else if (e.binds == "world:size" && e.kind == "text") {
             double share = 0.5;
             for (const ScreenElement& slider : s.elements)
@@ -1886,7 +1940,9 @@ void Game::fill_menu(const ScreenDef& s, bool fresh) {
                 }
             hud_.texts[k] = size_text(std::round((least + share * (most - least)) / 100.0) * 100.0);
         } else if (e.binds == "characters:current") {
-            hud_.texts[k] = character_ ? "Playing as " + character_->name : "No character chosen";
+            hud_.texts[k] = character_
+                                ? tr("engine.characters.playing_as", {{"name", character_->name}})
+                                : tr("engine.characters.none");
         } else if (fresh && e.binds.ends_with(":said")) {
             hud_.texts[k] = "";
         }
@@ -1938,7 +1994,7 @@ bool Game::menu_action(const ScreenDef& s, const ScreenElement& button) {
                 return true;
             }
             if (name.empty()) {
-                say("Choose a world first.");
+                say(tr("engine.worlds.choose_first"));
                 return true;
             }
             const bool playing = world_ && world_->info().id == id;
@@ -1951,15 +2007,15 @@ bool Game::menu_action(const ScreenDef& s, const ScreenElement& button) {
                     if (w.info.id == id) about = w.info.description;
                 rename_world(id, text("world:name"),
                              bound("world:description") ? text("world:description") : about);
-                say("Renamed.");
+                say(tr("engine.worlds.renamed"));
             } else if (playing) {
-                say("That's the world being played: play another first.");
+                say(tr("engine.worlds.playing_now"));
             } else if (asked != "world:" + id) {
                 armed_ = "world:" + id;
-                say("Press Delete again to delete '" + name + "' for good.");
+                say(tr("engine.worlds.delete_again", {{"name", name}}));
             } else {
                 delete_world(id);
-                say("Deleted '" + name + "'.");
+                say(tr("engine.worlds.deleted", {{"name", name}}));
             }
             return true;
         }
@@ -1990,7 +2046,8 @@ bool Game::menu_action(const ScreenDef& s, const ScreenElement& button) {
         }
         if (action == "quicksave") {
             const std::string id = quicksave();
-            say(id.empty() ? "Couldn't save: " + save_error_ : "Quicksaved.");
+            say(id.empty() ? tr("engine.saves.couldnt_save", {{"why", save_error_}})
+                           : tr("engine.saves.quicksaved"));
             return true;
         }
         if (action == "save_slot" || action == "load_slot" || action == "delete_slot") {
@@ -2004,22 +2061,22 @@ bool Game::menu_action(const ScreenDef& s, const ScreenElement& button) {
                                   (name.empty() || name == slot->info.name);
                 const std::string made = save_game(name, over ? id : std::string());
                 if (made.empty()) {
-                    say("Couldn't save: " + save_error_);
+                    say(tr("engine.saves.couldnt_save", {{"why", save_error_}}));
                 } else {
                     if (const ScreenElement* list = bound("saves:list"))
                         hud_.selected[s.id + "/" + list->id] = made;
-                    say("Saved.");
+                    say(tr("engine.saves.saved"));
                     show_slot(s, made, true);
                 }
                 return true;
             }
             if (!slot) {
-                say("Choose a save first.");
+                say(tr("engine.saves.choose_first"));
                 return true;
             }
             if (action == "load_slot") {
                 if (!load_slot(id)) {
-                    say("Couldn't load: " + save_error_);
+                    say(tr("engine.saves.couldnt_load", {{"why", save_error_}}));
                     return true;
                 }
                 for (const std::string& shown : std::vector(hud_.screens()))
@@ -2030,11 +2087,11 @@ bool Game::menu_action(const ScreenDef& s, const ScreenElement& button) {
             }
             if (asked != "slot:" + id) {
                 armed_ = "slot:" + id;
-                say("Press Delete again to delete '" + slot->info.name + "' for good.");
+                say(tr("engine.saves.delete_again", {{"name", slot->info.name}}));
             } else if (delete_slot(id)) {
-                say("Deleted '" + slot->info.name + "'.");
+                say(tr("engine.saves.deleted", {{"name", slot->info.name}}));
             } else {
-                say("Couldn't delete: " + save_error_);
+                say(tr("engine.saves.couldnt_delete", {{"why", save_error_}}));
             }
             return true;
         }
@@ -2044,7 +2101,7 @@ bool Game::menu_action(const ScreenDef& s, const ScreenElement& button) {
             const std::string id = create_character(name, "{}");
             if (const ScreenElement* list = bound("characters:list"))
                 hud_.selected[s.id + "/" + list->id] = id;
-            say("Made " + name + ".");
+            say(tr("engine.characters.made", {{"name", name}}));
             return true;
         }
         if (action == "choose_character" || action == "rename_character" ||
@@ -2054,7 +2111,7 @@ bool Game::menu_action(const ScreenDef& s, const ScreenElement& button) {
             for (const CharacterInfo& c : player_characters())
                 if (c.id == id) name = c.name;
             if (name.empty()) {
-                say("Choose a character first.");
+                say(tr("engine.characters.choose_first"));
                 return true;
             }
             const bool playing = character_ && character_->id == id;
@@ -2063,15 +2120,15 @@ bool Game::menu_action(const ScreenDef& s, const ScreenElement& button) {
                 hud_.hide_screen(s.id);
             } else if (action == "rename_character") {
                 rename_character(id, text("character:name"));
-                say("Renamed.");
+                say(tr("engine.characters.renamed"));
             } else if (playing) {
-                say("That's the character being played: choose another first.");
+                say(tr("engine.characters.playing_now"));
             } else if (asked != "character:" + id) {
                 armed_ = "character:" + id;
-                say("Press Delete again to delete " + name + " for good.");
+                say(tr("engine.characters.delete_again", {{"name", name}}));
             } else {
                 delete_character(id);
-                say("Deleted " + name + ".");
+                say(tr("engine.characters.deleted", {{"name", name}}));
             }
             return true;
         }

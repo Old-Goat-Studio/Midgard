@@ -36,6 +36,7 @@ struct PortalMenu::Impl : Rml::EventListener {
     std::optional<Choice> chosen;
     std::string name;  // as the game has it
     bool editing = false;
+    std::string save_text = "Save";      // ... and while it is edited
     std::string rename_text = "Rename";  // the Rename button's own text
 
     explicit Impl(Ui& u) : ui(u) {}
@@ -66,7 +67,7 @@ struct PortalMenu::Impl : Rml::EventListener {
         f->Focus();
         if (auto* input = dynamic_cast<Rml::ElementFormControlInput*>(f))
             input->SetSelectionRange(0, int(name.size()) + 64);  // (the whole name)
-        set_button_text("Save");
+        set_button_text(save_text);
     }
     void finish(const std::string& shown) {
         editing = false;
@@ -119,11 +120,12 @@ struct PortalMenu::Impl : Rml::EventListener {
 };
 
 PortalMenu::PortalMenu(Ui& ui, const ScreenDef& screen, const std::string& name,
-                       const std::vector<Destination>& destinations)
+                       const std::vector<Destination>& destinations, const std::string& save_text)
     : impl_(std::make_unique<Impl>(ui)) {
     Impl& m = *impl_;
     m.screen = screen;
     m.name = name;
+    m.save_text = save_text;
     if (const ScreenElement* b = m.rename_button()) m.rename_text = b->text;
     m.document = ui.open_text(screen_rml(screen), "midgard://screen/" + screen.id, true);
     if (!m.document) throw UiError("The portal menu's screen couldn't be read");

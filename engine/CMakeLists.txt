@@ -43,6 +43,7 @@ add_library(midgard_core STATIC
     core/src/sky.cpp
     core/src/hud.cpp
     core/src/screen.cpp
+    core/src/strings.cpp
     core/src/ui_design.cpp
     core/src/touch_layout.cpp
     core/src/compass.cpp
@@ -458,6 +459,7 @@ if(MIDGARD_BUILD_TESTS)
         tests/test_package.cpp
         tests/test_mesh_data.cpp
         tests/test_scene.cpp
+        tests/test_strings.cpp
         tests/test_save_migrate.cpp
         tests/test_save_slots.cpp
         tests/test_input.cpp

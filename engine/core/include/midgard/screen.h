@@ -135,7 +135,8 @@ struct ScreenElement {
     std::string anchor = "top_left";
     double x = 0.0, y = 0.0, w = 100.0, h = 40.0;
     std::string text;
-    std::string image;                          // a "ui:" content id ("": none)
+    std::string english;  // the text as the designer wrote it, kept when a language replaces `text`
+    std::string image;    // a "ui:" content id ("": none)
     std::map<std::string, std::string> images;  // by state (screen_image_states)
     std::string look;  // an interface design's element ("": the kind's own, "none": none)
     bool enabled = true;

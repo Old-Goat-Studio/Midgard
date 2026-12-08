@@ -38,8 +38,9 @@ public:
     };
     // Opens the menu (modal: it takes the input) as `screen` lays it out, for the portal named
     // `name`, listing `destinations`. Throws UiError if its screen can't be read.
+    // `save_text` is the Rename button's text while the name is edited.
     PortalMenu(Ui& ui, const ScreenDef& screen, const std::string& name,
-               const std::vector<Destination>& destinations);
+               const std::vector<Destination>& destinations, const std::string& save_text = "Save");
     ~PortalMenu();
     PortalMenu(const PortalMenu&) = delete;
     PortalMenu& operator=(const PortalMenu&) = delete;

@@ -221,6 +221,17 @@ public:
     bool load_slot(const std::string& id);
     // Deletes a slot (any kind); false if there is none.
     bool delete_slot(const std::string& id);
+    // Text for the player (milestone 6.4). tr(): an engine message by key ("engine.saves.saved"),
+    // with its {placeholders} filled; the chosen language's text if it has the key, else the
+    // English. translated(): the designer's own text, as they wrote it (the English) unless the
+    // language has it under its key (screen.<screen>.<element>, stat.<id>, difficulty.<id>).
+    std::string tr(const std::string& key,
+                   const std::map<std::string, std::string>& values = {}) const;
+    std::string translated(const std::string& key, const std::string& english) const;
+    std::string stat_name(const stats::StatDef& stat) const;
+    std::string difficulty_name(const Difficulty& level) const;
+    // The chosen language's strings by key (empty: English); screens are made again with them.
+    void set_language_strings(std::map<std::string, std::string> strings);
     // The game's migrations.py (the runtime's scripts set it; none: a "script" step fails).
     void set_migration_script(save_migrate::Script script) { migrate_script_ = std::move(script); }
     // A slot's picture (PNG bytes; empty: none), for the Saves screen.
@@ -753,7 +764,11 @@ private:
     // its name in the name field.
     void show_slot(const ScreenDef& screen, const std::string& row, bool with_name);
     std::string scene_title(const std::string& scene) const;
-    int damaged_slots_ = 0;  // slots the Saves screen's last list skipped
+    int damaged_slots_ = 0;
+    std::map<std::string, std::string> language_;  // the language's strings by key (none: English)
+    void localise(ScreenDef& screen, const std::string& key_of) const;
+    std::string shape_label(
+        const std::string& shape) const;  // slots the Saves screen's last list skipped
     void close_menus();
     void use_difficulty();       // (the world's, or the game's default, as the settings have them)
     bool remember_left_ = true;  // load_scene keeps the scene left as it was

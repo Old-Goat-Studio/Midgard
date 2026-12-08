@@ -6268,6 +6268,40 @@ TEST_CASE("difficulty and New World options: the levels, damage, draining, and w
     CHECK(game.stats().drain_scale() == doctest::Approx(0.5));
 }
 
+TEST_CASE("text for the player: a language's strings replace the engine's, and the designer's") {
+    const auto pkg = two_rooms();
+    sqlite3* db = nullptr;
+    sqlite3_open(utf8(pkg->dir / "Game.db").c_str(), &db);
+    exec(db, R"(INSERT INTO screen (id, name, position, screen) VALUES
+        ('scr_title', 'Title', 0, '{"role": "title", "elements": [
+            {"id": "play", "kind": "button", "text": "Play"},
+            {"id": "said", "kind": "text", "text": "", "binds": "saves:said"}]}'))");
+    sqlite3_close(db);
+    midgard::Game game(pkg->dir);
+    // English: the engine's own words, with their placeholders filled; a key nobody has is itself.
+    CHECK(game.tr("engine.saves.saved") == "Saved.");
+    CHECK(game.tr("engine.worlds.deleted", {{"name", "Home"}}) == "Deleted 'Home'.");
+    CHECK(game.tr("no.such.key") == "no.such.key");
+    CHECK(game.screen("scr_title")->find("play")->text == "Play");
+    CHECK(game.translated("stat.health", "Health") == "Health");
+    // A language: its text by key, for the engine's messages, the screens' text and the stats'.
+    game.set_language_strings({{"engine.saves.saved", "Gespeichert."},
+                               {"engine.worlds.deleted", "'{name}' gelöscht."},
+                               {"screen.scr_title.play", "Spielen"},
+                               {"stat.health", "Leben"}});
+    CHECK(game.tr("engine.saves.saved") == "Gespeichert.");
+    CHECK(game.tr("engine.worlds.deleted", {{"name", "Heim"}}) == "'Heim' gelöscht.");
+    CHECK(game.tr("engine.saves.choose_first") == "Choose a save first.");  // (English fills in)
+    const midgard::ScreenElement* play = game.screen("scr_title")->find("play");
+    CHECK(play->text == "Spielen");
+    CHECK(play->english == "Play");  // (as the designer wrote it)
+    CHECK(game.translated("stat.health", "Health") == "Leben");
+    // Back to English: the designer's text again.
+    game.set_language_strings({});
+    CHECK(game.screen("scr_title")->find("play")->text == "Play");
+    CHECK(game.tr("engine.saves.saved") == "Saved.");
+}
+
 TEST_CASE("the Saves screen: slots listed with their details, saved, loaded and deleted") {
     const auto pkg = two_rooms();
     sqlite3* db = nullptr;

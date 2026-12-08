@@ -92,7 +92,9 @@ def test_every_door_and_pad_leads_to_an_arrival_there(tour):
 def test_the_tour_cooks_and_the_engine_loads_it(tour, tmp_path):
     result = cook(tour, tmp_path / "pkg")  # (the engine's own check: raises if it can't load)
     # (The hollow world's sample ground is a little over the streaming budget: step 4.)
-    assert [w for w in result.warnings if "costs" not in w] == []
+    # (And the tour's scripts show some text as typed: they get keys with midgard.text, 6.4 step 2.)
+    assert [w for w in result.warnings
+            if "costs" not in w and "a translation can't change it" not in w] == []
 
 
 def test_a_sample_gets_a_name_not_taken(tmp_path):

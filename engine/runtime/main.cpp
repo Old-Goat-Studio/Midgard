@@ -293,6 +293,11 @@ public:
     virtual bool flying() const { return false; }
     // The input context the actions are in this frame (midgard/input.h).
     virtual std::string input_context() const { return "on_foot"; }
+    // An engine message by key (the game's language; the English without a game).
+    virtual std::string tr(const std::string& key) const {
+        const char* english = midgard::strings::engine_english(key);
+        return english ? english : key;
+    }
     // Pictures for save slots (milestone 6.3): whether the player is looking at the world (so a
     // picture of the screen is of it), the scene they are in, and a small picture taken (PNG
     // bytes), with the scene it was of. Without a game: never in view.
@@ -768,7 +773,7 @@ public:
             if (!s.hud) continue;
             std::string text = game_.stat_text(s);
             if (s.display() && text.empty()) continue;  // (a clock that shows nothing)
-            d.stats.push_back({s.id, s.name, s.kind == midgard::stats::Kind::stat,
+            d.stats.push_back({s.id, game_.stat_name(s), s.kind == midgard::stats::Kind::stat,
                                game_.stats().get(s.id).value_or(0.0), s.capped() ? s.max : 0.0,
                                std::move(text), s.group, midgard::text_style_css(s.label_style),
                                midgard::text_style_css(value_look(s.value_style))});
@@ -951,6 +956,7 @@ public:
     }
     std::string input_context() const override { return game_.input_context(); }
     bool world_in_view() const override { return game_.world_in_view(); }
+    std::string tr(const std::string& key) const override { return game_.tr(key); }
     std::string scene_id() const override { return game_.scene().id; }
     void set_thumbnail(std::vector<uint8_t> png, const std::string& scene) override {
         thumbnail_ = std::move(png);
@@ -1657,8 +1663,8 @@ int run_screenshot(const Options& opt, Source& source) {
             std::fprintf(stderr, "error: there is no portal '%s'\n", opt.show_portal->c_str());
             return 1;
         }
-        portal_menu = std::make_unique<midgard::ui::PortalMenu>(*ui, info->screen, info->name,
-                                                                info->destinations);
+        portal_menu = std::make_unique<midgard::ui::PortalMenu>(
+            *ui, info->screen, info->name, info->destinations, source.tr("engine.portal.save"));
         ui->update(0.0);
         const auto problems = ui->check(portal_menu->document(), false);
         for (const auto& p : problems)
@@ -2442,7 +2448,8 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
                                 [&source](const std::string& f) { return source.ui_fonts(f); },
                                 portal_tried);
                             portal_menu = std::make_unique<midgard::ui::PortalMenu>(
-                                *ui, info->screen, info->name, info->destinations);
+                                *ui, info->screen, info->name, info->destinations,
+                                source.tr("engine.portal.save"));
                         } catch (const std::exception& e) {
                             warn("%s\n", e.what());
                             source.portal_close();
@@ -2455,9 +2462,9 @@ int run_window(const Options& opt, std::unique_ptr<Source>& owned,
                         if (choice->kind == Kind::Rename) {
                             if (source.portal_rename(choice->value)) {
                                 portal_menu->set_name(source.portal_name());
-                                portal_menu->say("Renamed.");
+                                portal_menu->say(source.tr("engine.portal.renamed"));
                             } else {
-                                portal_menu->say("A portal's name can't be empty.");
+                                portal_menu->say(source.tr("engine.portal.name_empty"));
                             }
                         } else if (choice->kind == Kind::Travel) {
                             source.portal_travel(choice->value);

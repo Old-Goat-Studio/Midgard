@@ -32,6 +32,7 @@ from . import (
     engine,
     gltf_pack,
     input_actions,
+    localisation,
     menus,
     meshes,
     model_materials,
@@ -477,6 +478,7 @@ def cook(project: Project, out_dir: Path | None = None,
         shutil.rmtree(out)
     out.mkdir(parents=True)
     warnings: list[str] = []
+    localisation.sync(project)  # (6.4: the keys for the text the player reads)
     schema_version = _cook_database(project, out)
     cooked = _cook_objects(project, warnings)
     _write_object_parts(project, out, cooked)
@@ -489,6 +491,7 @@ def cook(project: Project, out_dir: Path | None = None,
     from .docks import saves_editor  # (the save options: its checks are with it)
     warnings += saves_editor.problems(project)  # (6.3: saves and their migrations)
     warnings += stats.script_problems(project, script_files(project.root / "scripts"))
+    warnings += localisation.script_problems(script_files(project.root / "scripts"))
     warnings += input_actions.script_problems(
         project, script_files(project.root / "scripts"))
     warnings += [f"Input: {p}." for p in input_actions.problems(project)]
