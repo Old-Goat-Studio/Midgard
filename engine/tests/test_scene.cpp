@@ -6143,6 +6143,104 @@ TEST_CASE("saving: the quick keys (F5, F9) write and load the quicksave, and say
                       glm::dvec3(1, 0.5, 1)) < 1e-6);
 }
 
+TEST_CASE("saving: a character made by an older game is brought forward when they are played") {
+    const auto pkg = two_rooms();
+    const fs::path worlds = pkg->dir / "worlds";
+    // A character saved by format 1 (stats under the old name "hp", a look with a hat).
+    const fs::path characters = pkg->dir / "profile" / "characters";
+    midgard::CharacterInfo old;
+    old.name = "Astrid";
+    old.id = "00000000000000000000000000000001";
+    old.look = R"({"hat": {"size": 2}})";
+    old.stats = R"({"hp": {"value": 5, "max": 10}})";
+    old.format = 1;
+    midgard::character_save::save(characters, old);
+    midgard::Game game(pkg->dir);
+    // Format 2: "hp" is "health", and a default look piece; a world-only step changes nothing here.
+    game.set_game_settings(nlohmann::json::parse(R"({"saves": {"format": 2, "migrations": [
+        {"from": 1, "steps": [
+          {"do": "rename", "name": "character/stats/hp", "to": "character/stats/health"},
+          {"do": "default", "name": "character/look", "value": "{\"hat\": {\"size\": 3}}"},
+          {"do": "rename", "name": "gold", "to": "coins"}]}]}})"));
+    midgard::Actions actions(midgard::InputMap::defaults());
+    game.set_worlds_folder(worlds);
+    game.use_profile(pkg->dir / "profile" / "profile.json");
+    REQUIRE(game.choose_character(old.id));
+    game.use_world(worlds / game.create_world({}));
+    game.update(actions, 1.0f / 60.0f);
+    REQUIRE(game.character() != nullptr);
+    CHECK(game.character()->format == 2);
+    const nlohmann::json stats = nlohmann::json::parse(game.character()->stats);
+    CHECK(stats.contains("health"));
+    CHECK_FALSE(stats.contains("hp"));
+    CHECK(stats.at("health").at("value") == 5);
+    CHECK(nlohmann::json::parse(game.character()->look) ==
+          nlohmann::json::parse(old.look));  // (they had a look: the default doesn't replace it)
+    // Their file is in the new format, and the one as it was is kept beside it.
+    CHECK(midgard::character_save::load(characters, old.id).format == 2);
+    CHECK(fs::is_regular_file(characters / (old.id + ".before-1.json")));
+    CHECK(midgard::character_save::list(characters).size() == 1);  // (the copy isn't a character)
+    // A new character is made in the game's format.
+    const std::string fresh = game.create_character("Bjorn", "{}");
+    CHECK(midgard::character_save::load(characters, fresh).format == 2);
+    // One made by a newer game isn't played, and not changed; one with no way forward, the same.
+    midgard::CharacterInfo future = old;
+    future.id = "00000000000000000000000000000002";
+    future.name = "Future";
+    future.format = 3;
+    midgard::character_save::save(characters, future);
+    REQUIRE(game.choose_character(future.id));
+    game.update(actions, 1.0f / 60.0f);
+    CHECK(game.hud().notes().back().text.find("newer version") != std::string::npos);
+    CHECK(midgard::character_save::load(characters, future.id).format == 3);
+    CHECK(game.character()->id == old.id);  // (still them)
+    game.set_game_settings(nlohmann::json::parse(R"({"saves": {"format": 4, "migrations": []}})"));
+    midgard::CharacterInfo stuck = old;
+    stuck.id = "00000000000000000000000000000003";
+    stuck.format = 1;
+    midgard::character_save::save(characters, stuck);
+    REQUIRE(game.choose_character(stuck.id));
+    game.update(actions, 1.0f / 60.0f);
+    CHECK(game.hud().notes().back().text.find("can't be brought forward") != std::string::npos);
+    CHECK(midgard::character_save::load(characters, stuck.id).format == 1);
+    CHECK_FALSE(fs::exists(characters / (stuck.id + ".before-1.json")));
+}
+
+TEST_CASE("saving: a slot's character from an older game is brought forward with the slot") {
+    const auto pkg = two_rooms();
+    const fs::path world = pkg->dir / "worlds" / "old";
+    midgard::CharacterInfo old;
+    old.name = "Astrid";
+    old.id = "00000000000000000000000000000001";
+    old.stats = R"({"hp": {"value": 7, "max": 10}})";
+    old.format = 1;
+    {
+        midgard::WorldSave::open(world, "Game").save_values({{"gold", "1"}});
+        midgard::save_slots::SlotRequest r;
+        r.kind = midgard::save_slots::Kind::Manual;
+        r.name = "Early";
+        r.character = old;
+        midgard::save_slots::write(world, r);
+    }
+    midgard::Game game(pkg->dir);
+    game.set_game_settings(nlohmann::json::parse(R"({"saves": {"format": 2, "migrations": [
+        {"from": 1, "steps": [{"do": "rename", "name": "character/stats/hp",
+                               "to": "character/stats/health"}]}]}})"));
+    midgard::Actions actions(midgard::InputMap::defaults());
+    game.use_profile(pkg->dir / "profile" / "profile.json");
+    game.use_world(world);
+    REQUIRE(game.load_slot("manual-000001"));
+    game.update(actions, 1.0f / 60.0f);
+    CHECK(game.save_error().empty());
+    REQUIRE(game.character() != nullptr);
+    CHECK(game.character()->format == 2);
+    CHECK(nlohmann::json::parse(game.character()->stats).contains("health"));
+    // Written back to the player's own characters, in the new format.
+    const auto kept = midgard::character_save::load(game.characters_folder(), old.id);
+    CHECK(kept.format == 2);
+    CHECK(nlohmann::json::parse(kept.stats).contains("health"));
+}
+
 TEST_CASE("saving: a load whose migration fails says why, on the HUD and in the shown screen") {
     const auto pkg = two_rooms();
     const fs::path worlds = pkg->dir / "worlds";

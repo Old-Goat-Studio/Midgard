@@ -70,14 +70,17 @@ CharacterInfo read(const std::filesystem::path& file) {
     if (const auto it = j.find("stats"); it != j.end() && !it->is_null()) c.stats = it->dump();
     c.created = text_of("created", "");
     c.played = text_of("played", "");
+    if (const auto it = j.find("format"); it != j.end() && it->is_number_integer())
+        c.format = std::max(1, it->get<int>());
     return c;
 }
 
 }  // namespace
 
 CharacterInfo create(const std::filesystem::path& folder, const std::string& name,
-                     const std::string& look) {
+                     const std::string& look, int format) {
     CharacterInfo c;
+    c.format = format;
     c.id = new_id();
     if (!name.empty()) c.name = name;
     c.look = object_or_empty(look).dump();
@@ -120,7 +123,7 @@ void save(const std::filesystem::path& folder, const CharacterInfo& c) {
     const std::filesystem::path file = file_of(folder, c.id);
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);
-    nlohmann::json j = {{"format", 1},
+    nlohmann::json j = {{"format", c.format},
                         {"id", c.id},
                         {"name", c.name},
                         {"look", object_or_empty(c.look)},

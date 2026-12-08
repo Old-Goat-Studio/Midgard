@@ -509,6 +509,41 @@ void Game::make_home_of(Scene& scene) const {
         make_home(scene, *home_);
 }
 
+void Game::bring_character_forward(CharacterInfo& c, const std::filesystem::path& folder) {
+    const int format = settings_.saves.format;
+    if (c.format > format)
+        throw CharacterError(tr("engine.saves.newer_version", {{"name", c.name}}));
+    if (c.format == format) return;
+    if (!save_migrate::gaps(c.format, format, settings_.saves.migrations).empty())
+        throw CharacterError(
+            tr("engine.saves.too_old", {{"name", c.name}, {"format", std::to_string(c.format)}}));
+    if (!folder.empty()) {  // (a copy of them as they were, kept once)
+        std::error_code ec;
+        std::filesystem::copy_file(
+            folder / (c.id + ".json"),
+            folder / (c.id + ".before-" + std::to_string(c.format) + ".json"),
+            std::filesystem::copy_options::skip_existing, ec);
+        if (ec) throw CharacterError(tr("engine.saves.no_copy", {{"name", c.name}}));
+    }
+    try {
+        save_migrate::upgrade_character(c, format, settings_.saves.migrations, migrate_script_);
+    } catch (const save_migrate::MigrationError& e) {
+        throw CharacterError(c.name + ": " + e.what());
+    }
+    if (!folder.empty()) character_save::save(folder, c);
+}
+
+CharacterInfo Game::load_character(const std::string& id) {
+    CharacterInfo c = character_save::load(characters_folder_, id);
+    try {
+        bring_character_forward(c, characters_folder_);
+    } catch (const CharacterError& e) {
+        tell(tr("engine.saves.couldnt_load", {{"why", e.what()}}), 8.0);
+        throw;
+    }
+    return c;
+}
+
 void Game::pick_character() {
     if (characters_folder_.empty()) {
         character_.reset();
@@ -517,14 +552,19 @@ void Game::pick_character() {
     std::optional<CharacterInfo> who;
     try {  // the one chosen (the same from world to world), else who played this world last
         if (character_chosen_ && character_)
-            who = character_save::load(characters_folder_, character_->id);
+            who = load_character(character_->id);
         else if (!character_chosen_ && !world_->info().character.empty())
-            who = character_save::load(characters_folder_, world_->info().character);
+            who = load_character(world_->info().character);
     } catch (const CharacterError&) {  // (deleted since)
     }
     if (!who && !character_chosen_) {  // else the one played last
-        std::vector<CharacterInfo> all = character_save::list(characters_folder_);
-        if (!all.empty()) who = std::move(all.front());
+        for (const CharacterInfo& listed : character_save::list(characters_folder_)) {
+            try {
+                who = load_character(listed.id);
+                break;
+            } catch (const CharacterError&) {  // (said; the next one is tried)
+            }
+        }
     }
     character_ = std::move(who);
     character_chosen_ = true;
@@ -579,7 +619,7 @@ std::vector<CharacterInfo> Game::player_characters() const {
 
 std::string Game::create_character(const std::string& name, const std::string& look) {
     if (characters_folder_.empty()) throw CharacterError("this game keeps no characters");
-    return character_save::create(characters_folder_, name, look).id;
+    return character_save::create(characters_folder_, name, look, settings_.saves.format).id;
 }
 
 bool Game::choose_character(const std::string& id) {
@@ -897,15 +937,20 @@ void Game::tell(const std::string& words, double seconds) {
 void Game::do_load_slot(const std::string& id) {
     try {
         const std::filesystem::path folder = world_->folder();
+        // The character in the slot, brought forward first: if they can't be, nothing is changed.
+        std::optional<CharacterInfo> who;
+        if (const auto found = save_slots::find(folder, id)) {
+            who = save_slots::character(*found);
+            if (who) bring_character_forward(*who, {});
+        }
         save_world();  // (so what is kept as "before-load" is the world as it is now)
-        const save_slots::Slot slot = save_slots::restore(
+        save_slots::restore(
             folder, id, slot_request(save_slots::Kind::BeforeLoad), settings_.saves.format,
             [this](const std::filesystem::path& db, int from) {
                 save_migrate::upgrade_database(db, from, settings_.saves.format,
                                                settings_.saves.migrations, migrate_script_);
             });
         // The character is as they were in the slot: their file written back, and they play on.
-        const std::optional<CharacterInfo> who = save_slots::character(slot);
         if (!characters_folder_.empty()) {
             try {
                 if (who) character_save::save(characters_folder_, *who);
@@ -974,8 +1019,8 @@ void Game::update(const Actions& actions, float dt) {
         character_wanted_.reset();
         std::optional<CharacterInfo> who;
         try {
-            if (!id.empty()) who = character_save::load(characters_folder_, id);
-        } catch (const CharacterError&) {
+            if (!id.empty()) who = load_character(id);
+        } catch (const CharacterError&) {  // (deleted, or can't be brought forward: said)
         }
         if (id.empty() || who) {
             if (world_) save_world();  // (the one before keeps what they had)

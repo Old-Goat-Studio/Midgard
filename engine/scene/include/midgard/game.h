@@ -821,6 +821,12 @@ private:
     save_migrate::Script migrate_script_;
     bool prepare_world(const std::filesystem::path& folder);
     void do_load_slot(const std::string& id);
+    // A character read from `folder` and brought forward to the game's save format (their file
+    // kept as <id>.before-<format>.json first); CharacterError, said to the player, if they were
+    // made by a newer game or can't be. bring_character_forward does the work on one in hand
+    // (`folder` empty: not kept in a folder, so no copy and no writing).
+    CharacterInfo load_character(const std::string& id);
+    void bring_character_forward(CharacterInfo& c, const std::filesystem::path& folder);
     // Words for the player now: a note on the HUD, and the line a shown screen keeps for them
     // (its text bound to ":said"), as a menu's own actions give.
     void tell(const std::string& words, double seconds = 5.0);

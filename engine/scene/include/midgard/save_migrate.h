@@ -24,6 +24,8 @@
 #include <string>
 #include <vector>
 
+#include "midgard/character_save.h"
+
 namespace midgard::save_migrate {
 
 class MigrationError : public std::runtime_error {
@@ -62,5 +64,14 @@ void apply(std::map<std::string, std::string>& state, int from, int format,
 // `meta.save_format` set to `format`, or nothing changed if anything fails.
 void upgrade_database(const std::filesystem::path& world_db, int from, int format,
                       const std::vector<Migration>& migrations, const Script& script);
+
+// A character made by an older game, brought forward by the same steps as a world's state. The
+// state its steps see is "character/look" (the look, a JSON object) and "character/stats/<stat
+// id>" (that stat's saved JSON, {"value": ..., "max": ...}); a step on any other name (the
+// world's) does nothing to it, and a "script" step is given only these names. The character's
+// look, stats and `format` are set from what comes out, or nothing changes if a step fails
+// (MigrationError).
+void upgrade_character(CharacterInfo& character, int format,
+                       const std::vector<Migration>& migrations, const Script& script);
 
 }  // namespace midgard::save_migrate

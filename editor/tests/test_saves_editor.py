@@ -114,3 +114,13 @@ def test_the_migrations_the_game_reads_are_the_ones_the_editor_wrote(project):
         menus.game_settings(project)), thumbnails=False))
     assert page_settings["saves"]["migrations"] == [
         {"from": 1, "steps": [{"do": "drop", "name": "x"}]}]
+
+
+def test_steps_on_a_characters_data_are_sound_and_the_cook_has_nothing_to_say(project):
+    settings = menus.game_settings(project)
+    settings["saves"] = {"format": 2, "migrations": [{"from": 1, "steps": [
+        {"do": "rename", "name": "character/stats/hp", "to": "character/stats/health"},
+        {"do": "drop", "name": "character/stats/old"},
+        {"do": "default", "name": "character/look", "value": {"hat": {"size": 3}}}]}]}
+    menus.save_game_settings(project, settings)
+    assert se.problems(project) == []

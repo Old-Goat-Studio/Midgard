@@ -2321,6 +2321,20 @@ there up that has no migration, and about steps that are missing a name or a scr
 by a *newer* version of the game is never loaded or changed: the Saves screen lists it, marked,
 and says so when it is chosen.
 
+**Characters** are brought forward the same way, by the same steps. A character's file records the
+format of the game that last wrote it, and when an older character is chosen (or comes back with
+a slot) the game keeps a copy of their file (`<id>.before-<format>.json`, beside it in the
+characters folder) and runs your steps over their own data, which the steps see as these names:
+
+- `character/stats/<stat id>`: that stat's saved value, `{"value": 5, "max": 10}`. Renaming
+  `character/stats/hp` to `character/stats/health` moves a stat's value to its new id;
+  **Remove** drops a stat's saved value (the stat then starts as the game defines it).
+- `character/look`: their look, a JSON object (the merge patch over the player's components).
+
+Steps on other names (the world's) do nothing to a character, and a *Run migrations.py* step is
+given only the `character/` names when it runs for a character. A character made by a newer game,
+or one with no way forward, isn't played and isn't changed; the game says why.
+
 ### The Saves screen and the pause menu
 
 The ready-made **Saves** screen (Menu editor, New screen, Saves; its role is "Saves") lists the

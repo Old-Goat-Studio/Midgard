@@ -32,6 +32,7 @@ struct CharacterInfo {
     std::string stats;        // JSON (midgard/stats.h's save); empty: as the world has them
     std::string created;      // when, UTC (ISO 8601)
     std::string played;       // when it was last played, UTC (empty: never)
+    int format = 1;           // the game's save format when it was last written (6.3's migrations)
 };
 
 namespace character_save {
@@ -39,7 +40,7 @@ namespace character_save {
 // Makes a new character in `folder` (made if it isn't there): its name and look (anything but a
 // JSON object: none); returns it. Throws CharacterError.
 CharacterInfo create(const std::filesystem::path& folder, const std::string& name,
-                     const std::string& look);
+                     const std::string& look, int format = 1);
 // The characters in `folder` (those whose file can be read), the last played first.
 std::vector<CharacterInfo> list(const std::filesystem::path& folder);
 // One of them; throws CharacterError if it isn't there or is damaged.

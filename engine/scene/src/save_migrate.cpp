@@ -157,4 +157,25 @@ void upgrade_database(const std::filesystem::path& world_db, int from, int forma
     sqlite3_close(db);
 }
 
+void upgrade_character(CharacterInfo& character, int format,
+                       const std::vector<Migration>& migrations, const Script& script) {
+    const std::string stats_at = "character/stats/";
+    std::map<std::string, std::string> state;
+    state["character/look"] = character.look.empty() ? "{}" : character.look;
+    const nlohmann::json stats = nlohmann::json::parse(character.stats, nullptr, false);
+    if (stats.is_object())
+        for (const auto& [id, value] : stats.items()) state[stats_at + id] = value.dump();
+    apply(state, character.format, format, migrations, script);
+    nlohmann::json look = nlohmann::json::parse(state["character/look"], nullptr, false);
+    nlohmann::json out = nlohmann::json::object();
+    for (const auto& [name, value] : state) {
+        if (!name.starts_with(stats_at) || value.empty()) continue;
+        nlohmann::json v = nlohmann::json::parse(value, nullptr, false);
+        if (!v.is_discarded()) out[name.substr(stats_at.size())] = std::move(v);
+    }
+    character.look = look.is_object() ? look.dump() : "{}";
+    if (!out.empty() || !character.stats.empty()) character.stats = out.dump();
+    character.format = format;
+}
+
 }  // namespace midgard::save_migrate
