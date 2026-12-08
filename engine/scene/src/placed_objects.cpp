@@ -148,6 +148,10 @@ void PlacedObjects::update(Scene& scene, const glm::dvec3& around, int max_tiles
             const PlacementRule& rule = t.settings().placements[size_t(p.rule)];
             const std::string& object = rule.object_at(p.variant);
             if (d > rule.distance || !scene.objects.contains(object)) continue;
+            if (std::any_of(clearings_.begin(), clearings_.end(), [&](const auto& c) {
+                    return glm::length(p.position - c.first) < c.second;
+                }))
+                continue;  // (the player's start: left clear)
             // Upright along its up, turned about it.
             const glm::quat lean = from_to(glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(p.up));
             const glm::quat turn =

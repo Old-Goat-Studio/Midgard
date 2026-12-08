@@ -653,7 +653,9 @@ Terrain is the ground of a large world. It's made in three layers:
    third buried, for rocks half in the earth or trees with their roots hidden; bigger and
    smaller ones in the same rule sink in proportion). **Choose Object** (or a
    double-click on a rule's object) changes what it places; **Remove Rule** takes it out. The
-   3D view, the Viewport and the game show them.
+   3D view, the Viewport and the game show them. In the game, nothing is placed within 4 m of
+   where the player starts or of an Arrival (the clearing lets the camera and the player stand
+   in a forest, not inside a trunk); the editor's views show the rules as they are.
    **Import Skogr Biome…** brings in a biome made in Skogr (its **File ▸ Export for game
    engines**: choose the exported folder). Each variant of its trees, plants and rocks becomes
    one of your objects (in `objects/skogr/<biome>/`, with a simpler version drawn far off and its

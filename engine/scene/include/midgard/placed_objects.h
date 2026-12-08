@@ -34,6 +34,10 @@ public:
     void update(Scene& scene, const glm::dvec3& around, int max_tiles,
                 const std::function<void(entt::entity)>& added = {},
                 const std::function<void(entt::entity)>& removing = {});
+    // Nothing is placed within `radius` metres of `at` (where the player starts, or arrives): a
+    // dense forest would otherwise grow round them, and a third-person camera starts inside a
+    // trunk. Set before the first update (what is placed already stays).
+    void keep_clear(const glm::dvec3& at, double radius) { clearings_.push_back({at, radius}); }
     // Takes them all away (the terrain or its rules changed).
     void clear(Scene& scene, const std::function<void(entt::entity)>& removing = {});
     size_t count() const;  // instances in the scene
@@ -46,6 +50,7 @@ private:
     double reach() const;                         // the furthest rule's distance
     Terrain terrain_;
     std::map<Tile, std::vector<std::string>> tiles_;
+    std::vector<std::pair<glm::dvec3, double>> clearings_;
 };
 
 }  // namespace midgard

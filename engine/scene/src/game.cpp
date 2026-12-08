@@ -3186,6 +3186,12 @@ void Game::rebuild_terrain() {
     if (player != entt::null && scene_.registry.valid(player) &&
         terrain_->terrain().above_ground(scene_.world_position(player)) < 0.0)
         put_on_ground(player);
+    keep_clear_.clear();
+    // (the ground below each, so a player who starts in the air has their clearing too)
+    if (player != entt::null && scene_.registry.valid(player))
+        keep_clear_.push_back(terrain_->terrain().ground(scene_.world_position(player)));
+    for (const entt::entity a : scene_.registry.view<const Arrival>())
+        keep_clear_.push_back(terrain_->terrain().ground(scene_.world_position(a)));
     place_again();
     update_ground(1000);  // everything within reach of the start, now
     nav_world_ = std::make_unique<NavWorld>(terrain_->terrain(), jobs_.get());
@@ -3200,6 +3206,8 @@ void Game::place_again() {
     }
     if (terrain_ && !terrain_->terrain().settings().placements.empty())
         placed_ = std::make_unique<PlacedObjects>(terrain_->terrain());
+    if (placed_)
+        for (const glm::dvec3& at : keep_clear_) placed_->keep_clear(at, kStartClearing);
 }
 
 void Game::put_on_ground(entt::entity e) {

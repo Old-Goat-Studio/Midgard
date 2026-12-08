@@ -881,6 +881,9 @@ private:
     bool placed_unsolid_ = false;  // said that some placed objects have no collision
     std::vector<std::string> placed_problems_;
     void place_again();  // the terrain changed: its placed objects are made again
+    // Where the player starts and arrives: nothing is placed (a forest) within kStartClearing.
+    static constexpr double kStartClearing = 4.0;
+    std::vector<glm::dvec3> keep_clear_;
     void update_ground(int max_tiles = 6);
     void put_on_ground(entt::entity e);
     // Moving between scenes.

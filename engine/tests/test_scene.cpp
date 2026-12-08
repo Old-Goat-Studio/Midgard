@@ -2772,6 +2772,44 @@ TEST_CASE("a forest too thick for the physics world is kept to a limit, nearest 
     CHECK(near_new > 100);
 }
 
+TEST_CASE("a forest leaves a clearing where the player starts and where they arrive") {
+    // A post every metre within 60 m of the start: none within 4 m of the player, or of the
+    // scene's arrival, many just beyond.
+    TestPackage pkg(
+        {{"e1_player", R"(NULL, '{"transform": {"position": [0, 30, 0]}, "player": {}}')"},
+         {"e2_arrival",
+          R"(NULL, '{"transform": {"position": [30, 30, 0]}, "arrival": {"name": "far"}}')"}},
+        R"({"body": {"shape": "bounded_area", "width": 3000, "length": 3000, "seed": 7},
+            "terrain": {"world_type": "wt_clear", "version": 1}})",
+        {{"obj_tree", R"([{"name": "a", "components": {"mesh": {"asset": "builtin:cube"}}}])"}});
+    sqlite3* db = nullptr;
+    sqlite3_open(utf8(pkg.dir / "Game.db").c_str(), &db);
+    exec(db, "INSERT INTO world_type (id, name, version) VALUES ('wt_clear', 'Clear', 1)");
+    exec(db, R"(INSERT INTO world_type_version (world_type, version, recipe) VALUES ('wt_clear', 1,
+        '{"terrain": {"placements": [{"object": "obj_tree", "spacing": 1, "chance": 1.0,
+          "slope": [0, 90], "height": [-1000, 1000], "distance": 60}]}}'))");
+    sqlite3_close(db);
+    midgard::Game game(pkg.dir);
+    REQUIRE(game.placed() != nullptr);
+    int near_start = 0, near_arrival = 0, ring = 0, total = 0;
+    for (entt::entity e : game.scene().registry.view<const midgard::ObjectRef>()) {
+        if (!midgard::PlacedObjects::is_placed(
+                game.scene().registry.get<midgard::EntityInfo>(e).id))
+            continue;
+        const glm::dvec3 p = game.scene().world_position(e);
+        const double from_start = glm::length(glm::dvec2(p.x, p.z));
+        const double from_arrival = glm::length(glm::dvec2(p.x - 30.0, p.z));
+        ++total;
+        if (from_start < 3.5) ++near_start;
+        if (from_arrival < 3.5) ++near_arrival;
+        if (from_start > 5.0 && from_start < 9.0) ++ring;
+    }
+    CHECK(total > 500);
+    CHECK(near_start == 0);
+    CHECK(near_arrival == 0);
+    CHECK(ring > 20);  // (the forest begins just beyond the clearing)
+}
+
 TEST_CASE("a scene finds entities by id, and an instance's parts by name") {
     TestPackage pkg({}, R"({"sky": [0.1, 0.2, 0.3]})",
                     {{"obj_two", R"([{"name": "a", "components": {}},
