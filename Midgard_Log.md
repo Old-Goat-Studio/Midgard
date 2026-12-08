@@ -364,3 +364,8 @@ Not fixed (for the list): the editor's Import Skogr Biome froze the window for a
 
 - A save's date and time (the Saves screen's details and its list) came from a fixed `YYYY-MM-DD HH:MM`. They now come from the engine message `engine.saves.when` (`{year}-{month}-{day} {hour}:{minute}`, plus `{hour12}` and `{ampm}` am/pm for a 12-hour clock) through `Game::when_text`, so a pack can write dates its own way; the English is unchanged and an unreadable time is shown as it is. (First written as UTC, saying a time zone needed more work: wrong, see below.)
 - **Local time:** the date is now shown in the player's own time zone, asked of the operating system (`localtime_s`/`localtime_r` on the save's UTC stamp, so daylight saving is right; saves still store UTC). The Saves details no longer say "UTC". `Game::set_utc_offset` fixes an offset for tests (across midnight and a new year, ahead and behind).
+
+## Housecleaning 6: the Language and Saves screens, looked at (2026-12-08)
+
+- Both ready-made screens drawn by the runtime itself (`--screen-test`, over the World Tour's cooked package) at desktop 1280x720 and phone sideways 1170x540: nothing overlaps or is clipped, the panels are centred, buttons are finger-sized. Not done: a click-through in a real window (no GUI driver here); the Language screen's list and the Saves screen's thumbnail and details were empty in the test, since the test fills no data.
+- Finding (not changed): the Saves list is 72 dp high and shows about one and a half saves at a time (it scrolls). A taller list would need the thumbnail row or the name field made smaller; left for whoever redesigns the screen with the Menus work.
