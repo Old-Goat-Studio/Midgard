@@ -45,6 +45,7 @@
 #include "midgard/render/ktx.h"
 #include "midgard/scene.h"
 #include "midgard/survival.h"
+#include "midgard/ui/fonts.h"
 #include "midgard/validate.h"
 #include "midgard/world_home.h"
 #include "midgard/world_light.h"
@@ -6346,6 +6347,50 @@ TEST_CASE("languages: a pack in the game's folder or the player's is chosen, kep
               "2 loups");
     }
     {
+        // A pack's own font: in place of the game's default fonts, and its text checked against
+        // it (or the default font) for characters it can't draw.
+        const auto jp = pkg->dir / "languages" / "ja";
+        std::filesystem::create_directories(jp);
+        std::ofstream(jp / "pack.json") << R"({"code": "ja", "name": "Nihongo"})";
+        std::ofstream(jp / "strings.po", std::ios::binary)
+            << "msgctxt \"engine.saves.saved\"\nmsgid \"x\"\nmsgstr \"\xE4\xBF\x9D\xE5\xAD\x98\"\n";
+        const auto face = midgard::ui::fonts::inconsolata();
+        midgard::Game game(pkg->dir);
+        game.set_builtin_font(std::vector<std::uint8_t>(face.begin(), face.end()));
+        CHECK(game.default_fonts().text.empty());
+        // No font file yet: the game's font can't draw it, and says so.
+        CHECK(game.set_language("ja", false));
+        CHECK(game.language_font().empty());
+        bool said = false;
+        for (const std::string& p : game.language_problems())
+            said = said || (p.find("can't draw 2") != std::string::npos &&
+                            p.find("pack can bring its own font") != std::string::npos);
+        CHECK(said);
+        // With a font file that has them (Inconsolata stands in: it has the Latin only, so
+        // still reported, but as the pack's font).
+        std::ofstream(jp / "pack.json") << R"({"code": "ja", "name": "Nihongo", "font": "f.otf"})";
+        std::ofstream(jp / "f.otf", std::ios::binary)
+            .write(reinterpret_cast<const char*>(face.data()), std::streamsize(face.size()));
+        CHECK(game.set_language("ja", false));
+        CHECK(game.language_font().filename() == "f.otf");
+        CHECK(game.default_fonts().text == "lang:ja");
+        CHECK(game.default_fonts().values == "lang:ja");
+        bool pack_font = false;
+        for (const std::string& p : game.language_problems())
+            pack_font = pack_font || p.find("the pack's font can't draw 2") != std::string::npos;
+        CHECK(pack_font);
+        CHECK(game.set_language("en"));
+        CHECK(game.default_fonts().text.empty());
+        // Right to left: refused, and the game stays as it was.
+        const auto ar = pkg->dir / "languages" / "ar";
+        std::filesystem::create_directories(ar);
+        std::ofstream(ar / "pack.json") << R"({"code": "ar", "name": "Arabic"})";
+        std::ofstream(ar / "strings.po") << "msgctxt \"engine.saves.saved\"\nmsgstr \"x\"\n";
+        CHECK(!game.set_language("ar", false));
+        CHECK(game.language().empty());
+        CHECK(game.language_problems().front().find("right-to-left") != std::string::npos);
+    }
+    {
         // The built-in pseudo language: every string, and not kept in the profile.
         midgard::Game game(pkg->dir);
         CHECK(game.set_language("pseudo", false));
@@ -6353,7 +6398,7 @@ TEST_CASE("languages: a pack in the game's folder or the player's is chosen, kep
         CHECK(game.tr("engine.worlds.deleted", {{"name", "Home"}}).find("Home") !=
               std::string::npos);
         CHECK(game.language() == "pseudo");
-        CHECK(game.languages().size() == 1);  // (the one pack: the list doesn't show pseudo)
+        CHECK(game.languages().size() == 3);  // (the packs: the list doesn't show pseudo)
     }
     {
         // A new run: the profile's choice is back, and a system language is used only when
@@ -6380,6 +6425,65 @@ TEST_CASE("languages: a pack in the game's folder or the player's is chosen, kep
         CHECK(game.language() == "de");  // (the system's language, by its base)
         std::filesystem::remove_all(fresh);
     }
+    std::filesystem::remove_all(player);
+}
+
+TEST_CASE("the Language screen: languages listed, chosen at once, and the strings exported") {
+    const auto pkg = two_rooms();
+    std::filesystem::create_directories(pkg->dir / "languages" / "de");
+    std::ofstream(pkg->dir / "languages" / "de" / "pack.json")
+        << R"({"code": "de", "name": "Deutsch"})";
+    std::ofstream(pkg->dir / "languages" / "de" / "strings.po")
+        << "msgctxt \"screen.scr_lang.use\"\nmsgid \"x\"\nmsgstr \"Benutzen\"\n\n"
+           "msgctxt \"engine.language.changed\"\nmsgid \"x\"\nmsgstr \"Sprache: {name}\"\n";
+    sqlite3* db = nullptr;
+    sqlite3_open(utf8(pkg->dir / "Game.db").c_str(), &db);
+    exec(db, R"(INSERT INTO screen (id, name, position, screen) VALUES
+        ('scr_lang', 'Language', 0, '{"role": "languages", "elements": [
+            {"id": "list", "kind": "list", "binds": "languages:list"},
+            {"id": "said", "kind": "text", "binds": "languages:said"},
+            {"id": "use", "kind": "button", "text": "Use", "action": {"do": "set_language"}},
+            {"id": "export", "kind": "button", "action": {"do": "export_strings"}}]}'))");
+    sqlite3_close(db);
+    CHECK(midgard::validate_package(pkg->dir).errors.empty());
+    const auto player = std::filesystem::temp_directory_path() / "midgard_lang_screen";
+    std::filesystem::remove_all(player);
+    midgard::Game game(pkg->dir);
+    game.use_profile(player / "profile.json");
+    midgard::Actions actions(midgard::InputMap::defaults());
+    auto& hud = game.hud();
+    game.update(actions, 1.0f / 60.0f);
+    hud.show_screen("scr_lang");
+    game.update(actions, 1.0f / 60.0f);
+    // English and the pack, English chosen.
+    REQUIRE(hud.lists.at("scr_lang/list").size() == 2);
+    CHECK(hud.lists.at("scr_lang/list")[0].id == "en");
+    CHECK(hud.lists.at("scr_lang/list")[1].text == "Deutsch");
+    CHECK(hud.selected.at("scr_lang/list") == "en");
+    // Choose it: used at once (the screen's own text changes), and kept.
+    hud.selected["scr_lang/list"] = "de";
+    game.ui_click("scr_lang", "use");
+    CHECK(game.language() == "de");
+    CHECK(hud.texts.at("scr_lang/said") == "Sprache: Deutsch");
+    CHECK(game.screen("scr_lang")->find("use")->text == "Benutzen");
+    CHECK(midgard::PlayerProfile::load(player / "profile.json").other.at("language") == "de");
+    // Export Strings: the kit with the language's translations, in the player's export folder.
+    game.ui_click("scr_lang", "export");
+    CHECK(hud.texts.at("scr_lang/said").starts_with("Wrote the strings to "));
+    {
+        std::ifstream po(player / "export" / "strings.po");
+        const std::string text((std::istreambuf_iterator<char>(po)),
+                               std::istreambuf_iterator<char>());
+        CHECK(text.find("msgctxt \"engine.saves.saved\"") != std::string::npos);
+        CHECK(text.find("msgstr \"Sprache: {name}\"") != std::string::npos);
+    }
+    CHECK(std::filesystem::exists(player / "export" / "strings.csv"));
+    // Back to English.
+    hud.selected["scr_lang/list"] = "en";
+    game.ui_click("scr_lang", "use");
+    CHECK(game.language().empty());
+    CHECK(game.screen("scr_lang")->find("use")->text == "Use");
+    CHECK(!midgard::PlayerProfile::load(player / "profile.json").other.contains("language"));
     std::filesystem::remove_all(player);
 }
 

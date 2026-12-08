@@ -45,20 +45,23 @@ def test_dragged_tabs_keep_their_order_after_a_restart(qtbot, settings):
     window = open_window(qtbot, settings)
     assert tab_order(window, "viewport") == ["Viewport", "Script Editor", "Project Page", "Objects",
                                              "World Types", "Animation", "Audio",
-                                             "Shader Editor", "Stats", "Menu Editor", "Input"]
+                                             "Shader Editor", "Stats", "Menu Editor", "Input",
+                                             "Localisation"]
     drag_last_tab_to_the_front(window, "viewport")
     drag_last_tab_to_the_front(window, "log")
-    assert tab_order(window, "viewport") == ["Input", "Viewport", "Script Editor", "Project Page",
-                                             "Objects", "World Types", "Animation", "Audio",
-                                             "Shader Editor", "Stats", "Menu Editor"]
+    assert tab_order(window, "viewport") == ["Localisation", "Viewport", "Script Editor",
+                                             "Project Page", "Objects", "World Types", "Animation",
+                                             "Audio", "Shader Editor", "Stats", "Menu Editor",
+                                             "Input"]
     assert tab_order(window, "log") == ["History", "Log"]
     assert not window.dock_manager.floatingWidgets()  # moved along the strip, not undocked
     window.close()
 
     again = open_window(qtbot, settings)
-    assert tab_order(again, "viewport") == ["Input", "Viewport", "Script Editor", "Project Page",
-                                             "Objects", "World Types", "Animation", "Audio",
-                                             "Shader Editor", "Stats", "Menu Editor"]
+    assert tab_order(again, "viewport") == ["Localisation", "Viewport", "Script Editor",
+                                             "Project Page", "Objects", "World Types", "Animation",
+                                             "Audio", "Shader Editor", "Stats", "Menu Editor",
+                                             "Input"]
     assert tab_order(again, "log") == ["History", "Log"]
 
 

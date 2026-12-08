@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "midgard/game.h"
 
+#include "midgard/font_glyphs.h"
 #include "midgard/language_pack.h"
 #include "midgard/messages.h"
 #include "midgard/scene_nav.h"
@@ -112,13 +113,18 @@ Game::Game(const std::filesystem::path& package_dir)
     if (sqlite3_open_v2(std::string(u8.begin(), u8.end()).c_str(), &db, SQLITE_OPEN_READONLY,
                         nullptr) == SQLITE_OK) {
         sqlite3_stmt* st = nullptr;
-        if (sqlite3_prepare_v2(db, "SELECT key, english FROM string", -1, &st, nullptr) ==
+        if (sqlite3_prepare_v2(db, "SELECT key, english, context FROM string", -1, &st, nullptr) ==
             SQLITE_OK) {
             while (sqlite3_step(st) == SQLITE_ROW) {
                 const auto* k = sqlite3_column_text(st, 0);
                 const auto* e = sqlite3_column_text(st, 1);
-                if (k && e)
+                const auto* n = sqlite3_column_text(st, 2);
+                if (k && e) {
                     strings_[reinterpret_cast<const char*>(k)] = reinterpret_cast<const char*>(e);
+                    if (n && *n)
+                        string_notes_[reinterpret_cast<const char*>(k)] =
+                            reinterpret_cast<const char*>(n);
+                }
             }
         }
         sqlite3_finalize(st);
@@ -155,6 +161,62 @@ std::string Game::format_message(const std::string& message,
     // (A message written in place has no key to translate by: pseudo shows it as it would be.)
     return messages::format(language_code_ == "pseudo" ? messages::pseudo(message) : message,
                             language_code_.empty() ? "en" : language_code_, values);
+}
+
+std::filesystem::path Game::export_strings() const {
+    if (profile_file_.empty()) throw std::runtime_error(tr("engine.language.no_profile"));
+    std::vector<language_pack::Row> rows;
+    for (const strings::Entry& e : strings::engine_table())
+        rows.push_back({e.key, e.english, e.note});
+    for (const auto& [key, english] :
+         std::map<std::string, std::string>(strings_.begin(), strings_.end())) {
+        const auto note = string_notes_.find(key);
+        rows.push_back({key, english, note == string_notes_.end() ? std::string() : note->second});
+    }
+    const std::map<std::string, std::string> translations(language_.begin(), language_.end());
+    const std::filesystem::path folder = profile_file_.parent_path() / "export";
+    std::filesystem::create_directories(folder);
+    const std::string code = language_code_.empty() ? "en" : language_code_;
+    std::ofstream(folder / "strings.po", std::ios::binary)
+        << language_pack::po_text(code, rows, translations);
+    std::ofstream(folder / "strings.csv", std::ios::binary)
+        << language_pack::csv_text(rows, translations);
+    return folder;
+}
+
+DefaultFonts Game::default_fonts() const {
+    DefaultFonts fonts = settings_.fonts;
+    if (!language_font_.empty()) {  // (the language's own font in place of the game's defaults)
+        const std::string id = "lang:" + language_code_;
+        fonts.captions = fonts.text = fonts.entries = fonts.values = id;
+    }
+    return fonts;
+}
+
+std::string Game::glyph_problem(const std::string& code) const {
+    std::vector<std::uint8_t> bytes;
+    if (!language_font_.empty()) {
+        std::ifstream in(language_font_, std::ios::binary);
+        bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        if (bytes.empty())
+            return code + ": the pack's font '" + language_font_.filename().string() +
+                   "' can't be read";
+    } else if (!builtin_font_.empty()) {
+        bytes = builtin_font_;
+    } else {
+        return {};
+    }
+    std::string text;
+    for (const auto& [key, message] : language_) text += message + "\n";
+    const std::string missing = font_glyphs::missing(bytes, text);
+    if (missing.empty()) return {};
+    const std::u32string chars = font_glyphs::decode(missing);
+    std::string shown;
+    for (size_t i = 0; i < chars.size() && i < 12; ++i) shown += font_glyphs::encode(chars[i]);
+    return code + ": " + (language_font_.empty() ? "the game's font" : "the pack's font") +
+           " can't draw " + std::to_string(chars.size()) + " of its characters (" + shown +
+           (chars.size() > 12 ? "...)" : ")") +
+           (language_font_.empty() ? "; the pack can bring its own font (pack.json \"font\")" : "");
 }
 
 std::vector<language_pack::Info> Game::languages() const {
@@ -196,6 +258,11 @@ bool Game::set_language(const std::string& code, bool keep) {
         language_problems_.push_back("there is no language '" + code + "'");
         return false;
     }
+    if (language_pack::is_rtl(pack->info)) {  // (not supported: the game stays as it was)
+        language_problems_.push_back(
+            code + ": right-to-left languages aren't supported yet, so the pack wasn't used");
+        return false;
+    }
     std::map<std::string, std::string> english(strings_.begin(), strings_.end());
     for (const strings::Entry& e : strings::engine_table()) english[e.key] = e.english;
     const language_pack::Report report = language_pack::check(*pack, english);
@@ -206,14 +273,14 @@ bool Game::set_language(const std::string& code, bool keep) {
     if (!report.unused.empty())
         language_problems_.push_back(code + ": " + std::to_string(report.unused.size()) +
                                      " strings in the pack are not in the game");
-    if (pack->info.rtl)
-        language_problems_.push_back(code + ": right-to-left text isn't supported yet");
     language_code_ = pack->info.code;
     language_font_ =
         pack->info.font.empty() ? std::filesystem::path() : pack->info.folder / pack->info.font;
     language_missing_ = report.missing;
     language_unused_ = report.unused;
     set_language_strings(std::move(pack->strings));
+    if (const std::string why = glyph_problem(code); !why.empty())
+        language_problems_.push_back(why);
     if (keep) remember_language(code);
     return true;
 }
@@ -1440,7 +1507,7 @@ ScreenDef Game::portal_screen() const {
     const ScreenDef* own = screen_for("portal");
     ScreenDef screen = own ? *own : default_portal_screen();
     screen.design = design_;  // (Midgard's own isn't one of the scene's screens: no design yet)
-    screen.fonts = settings_.fonts;
+    screen.fonts = default_fonts();
     if (own) {
         localise(screen, own->id);
     } else {  // (Midgard's own: its words are the engine's)
@@ -1734,7 +1801,7 @@ void Game::set_design_data(const std::string& json) {
 void Game::attach_design() {
     for (ScreenDef& s : scene_.screens) {
         s.design = design_;
-        s.fonts = settings_.fonts;
+        s.fonts = default_fonts();
         localise(s, s.id);
     }
 }
@@ -1985,6 +2052,10 @@ void Game::fill_menu(const ScreenDef& s, bool fresh) {
             }
             const std::string chosen = choose(std::move(rows), world_ ? world_->info().id : "");
             if (fresh) show_chosen(s, e, chosen);  // (its name in the fields)
+        } else if (e.binds == "languages:list") {
+            std::vector<hud::ListRow> rows = {{"en", "English"}};
+            for (const language_pack::Info& i : languages()) rows.push_back({i.code, i.name});
+            choose(std::move(rows), language_code_.empty() ? "en" : language_code_);
         } else if (e.binds == "saves:list") {
             std::vector<hud::ListRow> rows;
             std::vector<std::string> problems;
@@ -2149,6 +2220,28 @@ bool Game::menu_action(const ScreenDef& s, const ScreenElement& button) {
             if (wanted.name.empty()) wanted.name = "World";
             play_world(create_world(std::move(wanted)));
             close_menus();
+            return true;
+        }
+        if (action == "set_language") {
+            const std::string code = chosen("languages:list");
+            if (code.empty()) {
+                say(tr("engine.language.choose_first"));
+            } else if (set_language(code == "en" ? std::string() : code)) {
+                std::string name = "English";
+                for (const language_pack::Info& i : languages())
+                    if (i.code == code) name = i.name;
+                say(tr("engine.language.changed", {{"name", name}}));
+            } else {
+                say(language_problems_.empty() ? std::string() : language_problems_.front());
+            }
+            return true;
+        }
+        if (action == "export_strings") {
+            try {
+                say(tr("engine.language.exported", {{"path", export_strings().string()}}));
+            } catch (const std::exception& ex) {
+                say(tr("engine.language.export_failed", {{"why", ex.what()}}));
+            }
             return true;
         }
         if (action == "quicksave") {

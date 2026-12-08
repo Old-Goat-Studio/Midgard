@@ -492,6 +492,8 @@ def cook(project: Project, out_dir: Path | None = None,
     warnings += saves_editor.problems(project)  # (6.3: saves and their migrations)
     warnings += stats.script_problems(project, script_files(project.root / "scripts"))
     warnings += localisation.script_problems(script_files(project.root / "scripts"))
+    localisation.cook_languages(project, out)  # (the packs, and the translator's kit)
+    warnings += localisation.pack_problems(project)  # (the languages' gaps and mistakes)
     warnings += input_actions.script_problems(
         project, script_files(project.root / "scripts"))
     warnings += [f"Input: {p}." for p in input_actions.problems(project)]

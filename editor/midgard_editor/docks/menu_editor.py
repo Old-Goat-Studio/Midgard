@@ -765,7 +765,7 @@ class MenuEditor(QWidget):
             if kind in ("button", "slider", "check", "option"):
                 element_rows |= {"enabled"}
             if kind in ("button", "slider", "field", "list", "check") or (
-                    kind in ("text", "image") and screen_role in ("portal", *menus.WORLD_ROLES)):
+                    kind in ("text", "image") and screen_role in ("portal", *menus.SCREEN_ROLES)):
                 element_rows |= {"binds"}
             if kind == "field":
                 element_rows |= {"editable", "lines"}

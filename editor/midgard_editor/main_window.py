@@ -47,6 +47,7 @@ from .docks.camera_editor import CameraDialog
 from .docks.environment_panel import EnvironmentPanel
 from .docks.input_editor import InputPanel
 from .docks.inspector import Inspector
+from .docks.localisation_panel import LocalisationPanel
 from .docks.log import LOGGER_NAME, LogPanel
 from .docks.material_editor import MaterialDialog
 from .docks.menu_editor import MenuEditor
@@ -81,7 +82,7 @@ PANELS = {"project": "Project", "scene": "Scene", "inspector": "Inspector", "log
           "calendar": "Calendar", "environment": "Environment", "terrain": "Terrain",
           "world_types": "World Types", "scenes": "Scenes", "animation": "Animation",
           "audio": "Audio", "shaders": "Shader Editor", "stats": "Stats",
-          "menus": "Menu Editor", "input": "Input"}
+          "menus": "Menu Editor", "input": "Input", "localisation": "Localisation"}
 BUILT_IN_LAYOUTS = ("Default", "Two Monitors")
 
 
@@ -213,6 +214,7 @@ class MainWindow(QMainWindow):
         self.audio_panel = AudioPanel()  # sounds, music, ambience, the mixer (5.14)
         self.stats_panel = StatsPanel()  # the player's stats, scores and counters (6.0)
         self.input_panel = InputPanel()  # the game's actions and their controls (6.1)
+        self.localisation_panel = LocalisationPanel(settings=settings)  # languages (6.4)
         self.menu_editor = MenuEditor()  # the game's screens: menus, title, pause (6.0)
         self.menu_editor.show_in_game = self._show_screen_in_game
         self.asset_window: AssetWindow | None = None  # (Assets ▸ Asset Library, when opened)
@@ -249,7 +251,7 @@ class MainWindow(QMainWindow):
                    "scenes": self.scenes_panel, "animation": self.animation_panel,
                    "audio": self.audio_panel, "shaders": self.shader_editor,
                    "stats": self.stats_panel, "menus": self.menu_editor,
-                   "input": self.input_panel}
+                   "input": self.input_panel, "localisation": self.localisation_panel}
         self.panels: dict[str, QtAds.CDockWidget] = {}
         for key, title in PANELS.items():
             dock = QtAds.CDockWidget(self.dock_manager, title)
@@ -296,6 +298,7 @@ class MainWindow(QMainWindow):
         self._tab_behind_viewport("stats")
         self._tab_behind_viewport("menus")
         self._tab_behind_viewport("input")
+        self._tab_behind_viewport("localisation")
         self._place_assistant()
         self._tab_behind_inspector("calendar")
         self._tab_behind_inspector("environment")
@@ -420,6 +423,8 @@ class MainWindow(QMainWindow):
                 self._tab_behind_viewport("menus")
             if "input" not in saved:
                 self._tab_behind_viewport("input")
+            if "localisation" not in saved:
+                self._tab_behind_viewport("localisation")
             if "calendar" not in saved:
                 self._tab_behind_inspector("calendar")
             if "environment" not in saved:
@@ -973,6 +978,7 @@ class MainWindow(QMainWindow):
         self.stats_panel.set_project(project)
         self.input_panel.set_project(project)
         self.menu_editor.set_project(project)
+        self.localisation_panel.set_project(project)
         self.scenes_panel.set_project(project)
         MaterialDialog.close_all()
         CameraDialog.close_all()

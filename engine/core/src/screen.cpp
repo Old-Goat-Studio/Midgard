@@ -155,14 +155,16 @@ const std::vector<std::string>& screen_actions() {
                                                      "save_slot",
                                                      "load_slot",
                                                      "delete_slot",
-                                                     "quicksave"};
+                                                     "quicksave",
+                                                     "set_language",
+                                                     "export_strings"};
     return actions;
 }
 
 const std::vector<std::string>& screen_roles() {
-    static const std::vector<std::string> roles = {"",          "splash",     "title",  "pause",
-                                                   "settings",  "game_over",  "portal", "worlds",
-                                                   "new_world", "characters", "saves"};
+    static const std::vector<std::string> roles = {
+        "",       "splash", "title",     "pause",      "settings", "game_over",
+        "portal", "worlds", "new_world", "characters", "saves",    "languages"};
     return roles;
 }
 
@@ -175,13 +177,14 @@ const std::vector<std::string>& screen_buses() {
 const std::vector<std::string>& screen_world_binds(const std::string& kind) {
     static const std::map<std::string, std::vector<std::string>> binds = {
         {"list",
-         {"worlds:list", "characters:list", "world:shapes", "world:difficulties", "saves:list"}},
+         {"worlds:list", "characters:list", "world:shapes", "world:difficulties", "saves:list",
+          "languages:list"}},
         {"field", {"world:name", "world:description", "world:seed", "character:name", "save:name"}},
         {"image", {"save:thumbnail"}},
         {"slider", {"world:size"}},
         {"text",
          {"world:size", "worlds:said", "world:said", "characters:said", "characters:current",
-          "saves:said", "save:details"}}};
+          "saves:said", "save:details", "languages:said"}}};
     static const std::vector<std::string> none;
     const auto it = binds.find(kind);
     return it == binds.end() ? none : it->second;
@@ -250,7 +253,7 @@ ScreenDef screen_from_json(const std::string& id, const std::string& name,
         throw ScreenError(
             who + ": no role '" + s.role +
             "' (splash, title, pause, settings, game_over, portal, worlds, new_world, "
-            "characters or saves)");
+            "characters, saves or languages)");
     s.stat = string(j, "stat", "health", who);
     s.modal = flag(j, "modal", true, who);
     s.pauses = flag(j, "pauses", false, who);
@@ -414,7 +417,9 @@ std::vector<std::string> screen_fonts(const ScreenDef& screen) {
     for (const ScreenElement& e : screen.elements) {
         const std::string& font =
             e.style.font.empty() ? default_font_for(screen.fonts, e.kind) : e.style.font;
-        if (font.starts_with("ui:") && std::find(out.begin(), out.end(), font) == out.end())
+        // (a Library font, or a language pack's own: "lang:<code>", set by the game)
+        if ((font.starts_with("ui:") || font.starts_with("lang:")) &&
+            std::find(out.begin(), out.end(), font) == out.end())
             out.push_back(font);
     }
     return out;
@@ -489,7 +494,9 @@ std::string look(const ScreenElement& e) {
     if (s.italic) out += " font-style: italic;";
     if (!s.font.empty())
         out +=
-            " font-family: " + (s.font.starts_with("ui:") ? screen_font_family(s.font) : s.font) +
+            " font-family: " +
+            (s.font.starts_with("ui:") || s.font.starts_with("lang:") ? screen_font_family(s.font)
+                                                                      : s.font) +
             ";";
     return out;
 }

@@ -33,6 +33,7 @@
 #include "midgard/body.h"
 #include "midgard/calendar.h"
 #include "midgard/environment.h"
+#include "midgard/font_glyphs.h"
 #include "midgard/gltf.h"
 #include "midgard/gltf_skin.h"
 #include "midgard/humanoid.h"
@@ -44,9 +45,11 @@
 #include "midgard/render/mesh_data.h"
 #include "midgard/render/renderer.h"
 #include "midgard/shader_compiler.h"
+#include "midgard/strings.h"
 #include "midgard/terrain.h"
 #include "midgard/texture_gen.h"
 #include "midgard/touch_layout.h"
+#include "midgard/ui/fonts.h"
 #include "midgard/validate.h"
 #include "midgard/version.h"
 #include "midgard/world_map.h"
@@ -301,6 +304,48 @@ PYBIND11_MODULE(_midgard, m) {
                 return py::make_tuple(xyz(f.up), xyz(f.east), xyz(f.north));
             },
             py::arg("x"), py::arg("y"), py::arg("z"), "(up, east, north) at a point.");
+    m.def(
+        "engine_strings",
+        [] {
+            py::list out;
+            for (const auto& e : midgard::strings::engine_table()) {
+                py::dict d;
+                d["key"] = e.key;
+                d["english"] = e.english;
+                d["note"] = e.note;
+                out.append(d);
+            }
+            return out;
+        },
+        "The engine's own player-facing messages: {'key', 'english', 'note'} each.");
+    m.def(
+        "missing_glyphs",
+        [](const std::string& font_file, const std::string& text) {
+            std::vector<std::uint8_t> bytes;
+            if (font_file.empty()) {  // (the game's default font)
+                const auto font = midgard::ui::fonts::inconsolata();
+                bytes.assign(font.begin(), font.end());
+            } else {
+                std::ifstream in(std::filesystem::u8path(font_file), std::ios::binary);
+                bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                if (bytes.empty()) throw std::runtime_error("can't read the font " + font_file);
+            }
+            return midgard::font_glyphs::missing(bytes, text);
+        },
+        py::arg("font_file"), py::arg("text"),
+        "The characters of the text a font file can't draw ('' for the game's default font), "
+        "each once, in order.");
+    m.def("check_message", &midgard::messages::check, py::arg("message"),
+          "'' if a translated message reads; else what is wrong with it.");
+    m.def(
+        "message_placeholders",
+        [](const std::string& message) {
+            std::vector<std::string> names;
+            for (const auto& [name, n] : midgard::messages::placeholders(message))
+                names.push_back(name);
+            return names;
+        },
+        py::arg("message"), "The {names} a message uses, sorted.");
     m.def("pseudo", &midgard::messages::pseudo, py::arg("message"),
           "A message as the built-in pseudo-language: accented, about 40 % longer, wrapped in "
           "[ ] (its {placeholders} kept).");

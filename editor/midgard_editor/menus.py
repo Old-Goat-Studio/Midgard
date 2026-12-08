@@ -63,7 +63,10 @@ ACTIONS = {"none": "Nothing", "close": "Close this screen", "open": "Open a scre
            "save_slot": "Save the game (over the chosen slot if the Name is empty or its own)",
            "load_slot": "Load the chosen save",
            "delete_slot": "Delete the chosen save (pressed twice)",
-           "quicksave": "Quicksave (the one quick save slot)"}
+           "quicksave": "Quicksave (the one quick save slot)",
+           # (the Language screen, milestone 6.4)
+           "set_language": "Use the chosen language",
+           "export_strings": "Write every text and its translation for a translator"}
 # What the game uses a screen for by itself (engine/core/include/midgard/screen.h).
 ROLES = {"": "Only when shown", "splash": "Splash screen (while the game loads)",
          "title": "Title screen (when the game starts)",
@@ -73,14 +76,16 @@ ROLES = {"": "Only when shown", "splash": "Splash screen (while the game loads)"
          "worlds": "Worlds (the player's worlds; the title's Play opens it)",
          "new_world": "New World (a new world's name, seed, shape, size, difficulty)",
          "characters": "Characters (choose or make one)",
-         "saves": "Saves (the player's saves: save, load, delete)"}
+         "saves": "Saves (the player's saves: save, load, delete)",
+         "languages": "Language (choose the game's language; Settings opens it)"}
 # The parts of the worlds' and characters' screens (midgard/screen.h): what each kind can show.
 WORLD_BINDS: dict[str, list[tuple[str, str]]] = {
     "list": [("worlds:list", "The player's worlds"),
              ("characters:list", "The player's characters"),
              ("world:shapes", "The shapes New World offers"),
              ("world:difficulties", "The difficulty levels"),
-             ("saves:list", "The player's saves")],
+             ("saves:list", "The player's saves"),
+             ("languages:list", "The languages to choose from (English and each pack)")],
     "field": [("world:name", "A world's name"), ("world:description", "A world's description"),
               ("world:seed", "A new world's seed"), ("character:name", "A character's name"),
               ("save:name", "A save's name")],
@@ -92,8 +97,10 @@ WORLD_BINDS: dict[str, list[tuple[str, str]]] = {
              ("characters:said", "What the Characters screen says"),
              ("characters:current", "Who is playing (\"Playing as Astrid\")"),
              ("saves:said", "What the Saves screen or the pause menu says (\"Saved.\")"),
-             ("save:details", "The chosen save's date, time played, scene and character")]}
+             ("save:details", "The chosen save's date, time played, scene and character"),
+             ("languages:said", "What the Language screen says (\"Language: Français\")")]}
 WORLD_ROLES = ("worlds", "new_world", "characters", "saves")
+SCREEN_ROLES = (*WORLD_ROLES, "languages")  # (the roles whose text and images can be bound)
 # What a portal menu's parts show (midgard/screen.h): its name, the other portals, a message.
 PORTAL_BINDS = {"field": ("portal:name", "The portal's name"),
                 "list": ("portal:destinations", "The other portals (a button each)"),
@@ -124,8 +131,10 @@ def _settings_rows() -> list[dict]:
     return [*_volume_rows([("volume", "Volume", "volume:master"),
                            ("music", "Music", "volume:music")], 56),
             {"id": "vsync", "kind": "check", "parent": "panel", "anchor": "top_left", "x": 16,
-             "y": 156, "w": 308, "h": 44, "text": "VSync (wait for the display)", "value": True,
+             "y": 156, "w": 140, "h": 44, "text": "VSync", "value": True,
              "binds": "video:vsync", "style": {"font_size": 16}},
+            _at(_button("language", "Language", 0, {"do": "open", "screen": "{languages}"}),
+                164, 156, 160, 44),
             {**_button("sounds", "Sounds", -66, {"do": "open", "screen": "{sounds}"}),
              "anchor": "bottom", "x": -82, "w": 152, "h": 46},
             {**_button("controls", "Controls", -66, {"do": "open", "screen": "{controls}"}),
@@ -221,6 +230,17 @@ TEMPLATES: dict[str, tuple[str, dict]] = {
         "elements": [{**_panel(326), "w": 340}, {**_title("Settings"), "y": 10, "h": 40,
                                                  "w": 300},
                      *_settings_rows()]}),
+    # (6.4) The game's language: the packs and English, Export Strings for a translator.
+    "languages": ("Language", {
+        "role": "languages", "modal": True, "pauses": True, "background": [0.0, 0.0, 0.0, 0.55],
+        "elements": [
+            _panel(330) | {"w": 340}, {**_title("Language"), "y": 10, "h": 40, "w": 300},
+            _list("list", "languages:list", 16, 56, 308, 118),
+            _said("said", "languages:said", 180, 308),
+            _at(_button("choose", "Use", 0, {"do": "set_language"}), 16, 214, 148, 44),
+            _at(_button("export", "Export Strings", 0, {"do": "export_strings"}), 172, 214,
+                152, 44),
+            _at(_button("back", "Back", 0, {"do": "close"}), 16, 268, 308, 44)]}),
     # (the volumes Settings has no room for: its Sounds button opens it)
     "sounds": ("Sounds", {
         "modal": True, "pauses": True, "background": [0.0, 0.0, 0.0, 0.55],
@@ -367,6 +387,7 @@ def from_template(project: Project, kind: str) -> list[dict[str, Any]]:
     settings = next((s for s in screens if s["screen"].get("role") == "settings"), None)
     controls = next((s for s in screens if is_controls(s["screen"])), None)
     sounds = next((s for s in screens if is_sounds(s["screen"])), None)
+    languages = next((s for s in screens if s["screen"].get("role") == "languages"), None)
     needs_settings = kind in ("title", "pause") and settings is None
     by_role = {role: next((s for s in screens if s["screen"].get("role") == role), None)
                for role in WORLD_ROLES}
@@ -392,10 +413,15 @@ def from_template(project: Project, kind: str) -> list[dict[str, Any]]:
         controls["screen"]["elements"] = controls_elements(project)
     if (kind == "settings" or needs_settings) and sounds is None:
         sounds = add("sounds")
+    if kind == "languages":
+        languages = made
+    if (kind == "settings" or needs_settings) and languages is None:
+        languages = add("languages")
     for s in (made, settings, *extra):
         for e in (s or {}).get("screen", {}).get("elements", []):
             target = e.get("action", {}).get("screen")
             places = {"{settings}": settings, "{controls}": controls, "{sounds}": sounds,
+                      "{languages}": languages,
                       **{"{" + role + "}": by_role[role] for role in WORLD_ROLES}}
             if target in places:
                 found = places[target]

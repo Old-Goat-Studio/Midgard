@@ -237,7 +237,7 @@ later phases add banks, bases and ships to it. Multiplayer saves (a host's world
 backups on a dedicated server) are Phase 7's, and this milestone's slot format is designed so they
 can reuse it, but doesn't build them.
 
-#### 6.4 Localisation · L
+#### 6.4 Localisation · L ✅ (built 2026-12-07)
 The English string table behind every piece of text; the Localisation editor; pseudo-localisation
 (long and accented text, to find what doesn't fit); the **translation kit** in every export;
 language packs the player installs, with English as the fallback; plurals and placeholders; font
@@ -344,14 +344,37 @@ profile      language = "fr"                         the player's choice; defaul
    `Game::set_language("pseudo")` (built in; not in the player's list), `--language`, the Menu
    editor's checkbox, and a test over every template at every size; it found three buttons too
    narrow (Delete on Worlds and Saves, Back on Saves), now widened.
-4. **The Localisation editor.** The table, statuses, filter, import and export, notes, undo; the
+4. ✅ **The Localisation editor.** The table, statuses, filter, import and export, notes, undo; the
    assistant's drafts.
-5. **In the game and in the export.** The Settings screen's Language list and *Export strings*,
+   *Built:* the Localisation panel (language list, table of keys with English, translation,
+   status and note, filter and search, New and Delete Language, Import and Export of PO and CSV,
+   Mark Reviewed, Draft with Assistant; each edit one undo step), `localisation.py` (packs read
+   and written as PO with the English each was made from, so a changed English needs review;
+   drafts checked against the English's placeholders), the engine's strings and the message
+   check exposed to the editor, the cook's warnings for gaps and mistakes. *Left for step 5:* the
+   cook copying `languages/` into the package.
+5. ✅ **In the game and in the export.** The Settings screen's Language list and *Export strings*,
    languages applied at once, the translation kit and bundled packs in every export, the
    packaged game's user-data `languages/` folder.
-6. **Fonts.** A pack's font, the glyph check (a pack text a font can't draw is reported when the
+   *Built:* the Language screen (role `languages`: the list, Use, Export Strings, its own
+   template; Settings' Language button, its VSync check made shorter to make room), the
+   `set_language` and `export_strings` actions, `Game::export_strings` (PO and CSV with notes),
+   the cook copying `languages/` and writing `translations/` (strings.po, strings.csv, README).
+   Found on the way: `sync()` announcing every key redrew the start page for each (a crash in
+   the full run); it now says it once.
+6. ✅ **Fonts.** A pack's font, the glyph check (a pack text a font can't draw is reported when the
    pack loads and in the editor), the right-to-left warning.
-7. **Exit** (below).
+   *Built:* `font_glyphs.h` (a cmap reader for TrueType and OpenType: which characters a font
+   draws), a pack's `font` used in place of the default fonts (`lang:<code>` font ids, screens and
+   HUD; checked in a screenshot that the typeface changes), the glyph check when a language is
+   chosen, in the Localisation panel and in the cook, and right-to-left packs refused with a
+   message (by `"rtl"` or the language: Arabic, Hebrew and the like). No fallback chain yet: a
+   character the font lacks is an empty box.
+7. ✅ **Exit** (below). *Built:* a World Tour test: every one of its screens drawn
+   pseudo-localised at the three preview sizes with no layout check failing; a player's pack in
+   their own folder (not the game's) listed by `midgard.languages()`, chosen, and used (French
+   where it has text, English where it lacks it or gets it wrong, the faults in the log), kept in
+   the profile and in force in the next game, and the screens drawn differently in it.
 
 *Tests.* Engine: message reader (placeholders, plural in English, Russian and Arabic-style rules,
 select, a broken message); a pack over the English with a missing key, an unused one and an

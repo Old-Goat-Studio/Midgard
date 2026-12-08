@@ -33,6 +33,11 @@ struct Info {
     std::filesystem::path folder;
 };
 
+// Written right to left: the pack says so ("rtl": true), or its language is one that is (Arabic,
+// Hebrew, Persian, Urdu, Yiddish, Pashto, Sindhi, Dhivehi, Kurdish). The game doesn't lay these
+// out yet and refuses such a pack.
+bool is_rtl(const Info& info);
+
 struct Pack {
     Info info;
     std::map<std::string, std::string> strings;  // key -> message (empty translations left out)
@@ -58,6 +63,18 @@ Pack load(const std::filesystem::path& folder);
 // code wins. One that can't be read is left out and said in `problems` when given.
 std::vector<Info> find(const std::vector<std::filesystem::path>& folders,
                        std::vector<std::string>* problems = nullptr);
+
+// A text a translator is given: its key, its English, a note on where it is shown.
+struct Row {
+    std::string key, english, note;
+};
+// Every row with its translation (an empty one where there is none): a gettext PO file (the key
+// as msgctxt; the note as a #. comment) or a CSV (key, english, translation, note), the kit a
+// translator works from. `translations` is key -> text, from a pack or empty.
+std::string po_text(const std::string& code, const std::vector<Row>& rows,
+                    const std::map<std::string, std::string>& translations);
+std::string csv_text(const std::vector<Row>& rows,
+                     const std::map<std::string, std::string>& translations);
 
 // Compares a pack with the English table; drops its broken messages from `pack.strings`.
 Report check(Pack& pack, const std::map<std::string, std::string>& english);

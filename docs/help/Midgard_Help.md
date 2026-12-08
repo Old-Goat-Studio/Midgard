@@ -2197,6 +2197,41 @@ other {# wolves}}` picks by the number, by the language's own plural rules (`=0 
 exactly; `#` is the number); `{who, select, she {her} he {him} other {them}}` picks by text.
 Write `\{`, `\}` or `\#` for the characters themselves.
 
+**The Localisation panel** is where translations are made. **New Language** starts a pack in
+your project's `languages/<code>/` folder. The table lists every text (yours, with the key the
+editor made for it, and the engine's own), its English, the **Translation** (double-click to
+type; each edit is an undo step), a **Status** and the note for the translator. A translation is
+**Missing**, **Needs review** (it was marked so, or the English has changed since it was made), or
+**Done**; **Mark Reviewed** clears the mark. **Show** and the search box narrow the table (the
+**Problems** filter lists translations that can't be read, or use a `{name}` the English doesn't:
+the game shows the English for those). **Export** writes a PO or CSV file for a translator or a
+translation tool, and **Import** brings one back (only keys the game has). **Draft with
+Assistant** asks the assistant to translate what is missing; its drafts come marked Needs review.
+The cook warns about gaps and mistakes in each language.
+
+**The player's side.** The Settings screen has a **Language** button that opens the Language
+screen (a ready-made one; the **Language** template in the Menu editor): the list holds English
+and every pack found in the game's own `languages/` folder and in the player's (beside their
+profile, in the user's data folder). **Use** takes effect at once (every screen is drawn again),
+is kept in the player's profile, and is chosen for a new player from their system's language when
+there is a pack for it. **Export Strings** writes `strings.po` and `strings.csv`, every text with
+the chosen language's translation filled in, to the player's `export/` folder, for a translator
+to work from or to update a pack. Every export carries the project's packs in `languages/`, and
+a `translations/` kit: the English as PO and CSV with the notes, and a README for translators.
+
+**Fonts and scripts.** Midgard ships Inconsolata and OpenDyslexic, which cover the Latin
+alphabets (and their accents) and not Cyrillic in every weight, Greek, Chinese, Japanese,
+Korean, Thai and the like. A language pack can bring its own font: put a `.ttf` or `.otf` file
+in the pack's folder and name it in `pack.json` (`"font": "NotoSansJP-Regular.otf"`). The game
+then draws that language's text, in every screen and on the HUD, in that font in place of the
+game's default fonts (a screen element or stat that names a font of its own keeps it). When a
+language is chosen, and in the Localisation panel and the cook, every character of the pack's
+text is checked against the font it will be drawn in, and the ones it can't draw are listed (the
+game would show an empty box). Midgard bundles no CJK font: they are 10 MB or more, and a game
+picks the one it wants (check its licence allows shipping it). **Right-to-left languages**
+(Arabic, Hebrew, Persian, Urdu and the like, or a pack with `"rtl": true`) are not laid out yet:
+the game refuses such a pack and says so, and the panel and cook warn.
+
 **Pseudo-localisation** shows what a translation would not fit before anyone makes one. The
 Menu editor's **Pseudo-localised** box (beside the preview size) draws the screen with every text
 accented and about 40 % longer (`Save` becomes `[Šàvé ~~]`); the layout checks then run on that.

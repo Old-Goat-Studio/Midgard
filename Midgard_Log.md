@@ -309,3 +309,18 @@ If anything fails: `adb logcat -s SDL SDL/APP AndroidRuntime DEBUG` shows the re
 
 - Build 97 packaged (`tools/package.py --installer`: engine, editor, `Midgard-Setup-0.1.0.97.exe`) and installed over build 96 (silent install; 0.1.0.97 shows in the uninstall list). It holds all of 6.3 and the Android removal. CI on `87b2b99` was green on all eight jobs (arm64 Linux needed two re-runs: a KTX download failed with an HTTP/2 stream error while the dependency cache was cold).
 - `Phase6_Roadmap.md` 6.4 (Localisation) now has its roadmap: where we are (a `string` table used only for the title, scene names and the Calendar; the rest is literal), the design (keys, packs, an own small message reader, fallback, fonts, pseudo-localisation, the editor, the in-game Language list and *Export strings*), four decisions for the user, seven steps (about 12 to 15 days), tests and risks. Nothing built yet.
+
+## 6.4 Localisation, built (2026-12-07)
+
+All seven steps, in order, each run through the engine and editor suites:
+
+- **1 Keys:** `strings.h` (about 60 engine messages, each with a key, English, a note and `{placeholders}`), `Game::tr/translated/set_language_strings`, screen text and stat and difficulty names looked up by key, the editor's `localisation.sync` keeping the project's string table in step at cook, a cook warning for scripts' typed `notify`/`set_text`. Found: the step-1 runtime build had never compiled (a missing include; the engine tests don't build the runtime).
+- **2 Packs and messages:** `messages.h` (placeholders, plural, select, escapes; plural rules for 40 languages), `language_pack.h` (PO and CSV, folders, the missing / unused / broken report), the profile's language (else the system's), `midgard.text/language/languages/set_language`.
+- **3 Pseudo-localisation:** built-in `pseudo` language, `--language`, the Menu editor's checkbox; it found three buttons too narrow, widened.
+- **4 The Localisation panel:** table of keys, status per cell (a changed English needs review), filter, search, PO and CSV import and export, undo, Draft with Assistant. Found: announcing every key from `sync()` redrew the start page for each, crashing a full test run; it now says it once.
+- **5 In the game and the export:** the Language screen (Settings' Language button, Use, Export Strings), the cook copying `languages/` and writing the `translations/` kit.
+- **6 Fonts:** `font_glyphs.h` (a cmap reader), a pack's own font in place of the defaults (checked in a screenshot), the glyph check in the game, the panel and the cook, right-to-left packs refused.
+- **7 Exit:** the World Tour's screens fit pseudo-localised at every preview size; a player's pack in their own folder changes the text, the gaps and mistakes show English, the choice is kept.
+
+Open items (for the housecleaning): the World Tour's scripts still show typed text (the cook warns); no font fallback chain (a missing character is a box); right-to-left is refused, not supported; a screen element that names its own font keeps it in every language; the Language screen is a template, not looked at in a running window; designer text with a plural has no per-screen way to give the count.
+

@@ -393,12 +393,18 @@ def test_ready_made_screens_work_as_they_are(editor, project):
         menus.WORLD_ROLES[:3])
     screens = [s for s in menus.load_all(project)
                if s["screen"].get("role") not in menus.WORLD_ROLES]
-    assert [s["screen"].get("role") for s in screens] == ["title", "settings", None, None]
+    assert [s["screen"].get("role") for s in screens] == [
+        "title", "settings", None, None, "languages"]
     assert menus.is_controls(screens[2]["screen"])
     # (and the Sounds screen its Sounds button opens: the volumes it has no room for)
     assert menus.is_sounds(screens[3]["screen"])
     assert element(project, screens[1]["id"], "sounds")["action"] == {
         "do": "open", "screen": screens[3]["id"]}
+    # (and the Language screen its Language button opens)
+    assert element(project, screens[1]["id"], "language")["action"] == {
+        "do": "open", "screen": screens[4]["id"]}
+    assert element(project, screens[4]["id"], "list")["binds"] == "languages:list"
+    assert menus.problems_of(screens[4]["screen"]) == []
     assert element(project, screens[1]["id"], "vsync")["binds"] == "video:vsync"
     assert element(project, screens[3]["id"], "dialogue")["binds"] == "volume:voice"
     assert editor.chosen_screen_id() == title
@@ -417,7 +423,7 @@ def test_ready_made_screens_work_as_they_are(editor, project):
     assert element(project, saves["id"], "save")["action"] == {"do": "save_slot"}
     assert element(project, saves["id"], "picture")["binds"] == "save:thumbnail"
     assert menus.problems_of(saves["screen"]) == []
-    assert len(menus.load_all(project)) == 10
+    assert len(menus.load_all(project)) == 11
     # A second pause menu is a spare: only one screen is the pause menu.
     spare = editor.new_from_template("pause")
     assert "role" not in menus.load(project, spare)["screen"]

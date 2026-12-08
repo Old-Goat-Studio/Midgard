@@ -285,7 +285,7 @@ def test_the_exit_the_tour_opens_at_its_title_scores_dies_and_respawns(tmp_path)
     assert roles == {"splash": "scr_splash", "title": "scr_title", "settings": "scr_settings",
                      "pause": "scr_pause", "game_over": "scr_game_over", "worlds": "scr_worlds",
                      "new_world": "scr_new_world", "characters": "scr_characters",
-                     "saves": "scr_saves"}
+                     "saves": "scr_saves", "languages": "scr_language"}
     others = {s["id"] for s in menus.load_all(tour) if not s["screen"].get("role")}
     assert {"scr_controls", "scr_sounds"} <= others  # (Settings' Controls and Sounds)
     assert menus.problems(tour) == []
@@ -633,3 +633,100 @@ def test_the_exit_of_6_3_the_tour_saves_loads_and_brings_an_older_save_forward(t
         assert con.execute("SELECT value FROM state WHERE name = 'exit_probe'").fetchone() == ("7",)
     with sqlite3.connect(world / "world-before-1.db") as con:
         assert con.execute("SELECT value FROM state WHERE name = 'exit_probe'").fetchone() is None
+
+
+LANGUAGE_SCRIPT = """
+import midgard
+
+def on_start(entity):
+    print("LANGS", midgard.language(), [l["code"] for l in midgard.languages()])
+    if {choose}:
+        midgard.set_language("fr")
+    print("TEXT", midgard.language(), midgard.text("engine.saves.saved"),
+          midgard.text("engine.saves.choose_first"),
+          midgard.text("engine.worlds.deleted", name="X"),
+          midgard.text("{{n, plural, one {{# wolf}} other {{# wolves}}}}", n=2))
+"""
+
+
+@needs_engine
+def test_the_exit_of_6_4_the_tour_fits_pseudo_localised_and_a_players_pack_changes_its_text(
+        tmp_path):
+    """6.4's exit: every screen of the World Tour still fits pseudo-localised at the preview sizes;
+    a language pack the player installed (in their own folder, not the game's) changes the game's
+    text, and what it leaves out, or gets wrong, shows in English; the choice is kept."""
+    import subprocess
+
+    from PIL import Image, ImageChops
+
+    from midgard_editor import about, localisation, menus
+    from midgard_editor.docks.menu_editor import screen_preview
+    from midgard_editor.scene_model import Entity
+    if not about.runtime_candidates():
+        pytest.skip("the runtime isn't built here")
+    tour = world_tour.make_world_tour(tmp_path / "exit")
+
+    # Pseudo-localised, every screen still fits at every preview size.
+    shown = 0
+    for screen in menus.load_all(tour):
+        made = menus.pseudo_screen(screen["screen"])
+        for label, w, h, scale, safe in menus.PREVIEWS:
+            _pixels, _boxes, checks = screen_preview().render(
+                json.dumps(made), w, h, scale, list(safe), scale > 1.0)
+            assert checks == [], (screen["name"], label, checks)
+            shown += 1
+    assert shown >= 30
+
+    # The pack the player installs: in their own folder, with a gap, a broken message, and a key
+    # the game doesn't have.
+    localisation.sync(tour)
+    title_key = next(r["key"] for r in localisation.rows(tour)
+                     if r["key"].startswith("screen.scr_title.") and r["english"].strip())
+    profile = tmp_path / "player"
+    pack = profile / "languages" / "fr"
+    pack.mkdir(parents=True)
+    (pack / "pack.json").write_text(json.dumps({"code": "fr", "name": "Français"}), "utf-8")
+    (pack / "strings.po").write_text(
+        f'msgctxt "{title_key}"\nmsgid "x"\nmsgstr "Bonjour"\n\n'
+        'msgctxt "engine.saves.saved"\nmsgid "x"\nmsgstr "Sauvegard\u00e9."\n\n'
+        'msgctxt "engine.worlds.deleted"\nmsgid "x"\nmsgstr "{oops"\n\n'
+        'msgctxt "not.a.key"\nmsgid "x"\nmsgstr "Rien"\n', "utf-8")
+
+    def play(choose: bool, name: str):
+        script = tour.root / "scripts" / "exit_language.py"
+        script.write_text(LANGUAGE_SCRIPT.format(choose=choose), encoding="utf-8")
+        if not any(e.name == "Exit Language" for e in tour.entities(MAIN_SCENE)):
+            tour.put_entity(Entity(tour.next_entity_id(), "Exit Language", None, {
+                "transform": {}, "script": {"module": "exit_language"}}), MAIN_SCENE)
+        out = cook(tour, tmp_path / name).out_dir
+        run = subprocess.run([str(about.runtime_candidates()[0]), "--package", str(out),
+                              "--simulate", "6", "--player-profile", str(profile)],
+                             capture_output=True, text=True, timeout=300, encoding="utf-8")
+        assert run.returncode == 0, run.stderr[-2000:]
+        return out, run
+
+    # The first game: English, the player's pack listed; they choose it; what it has is French,
+    # what it lacks or gets wrong is English.
+    package, run = play(True, "v1")
+    lines = {x.split(" ")[0]: x for x in run.stdout.splitlines()
+             if x.split(" ")[0] in ("LANGS", "TEXT")}
+    assert lines["LANGS"] == "LANGS en ['en', 'fr']"
+    assert lines["TEXT"] == "TEXT fr Sauvegardé. Choose a save first. Deleted 'X'. 2 wolves"
+    assert json.loads((profile / "profile.json").read_text("utf-8"))["language"] == "fr"
+
+    # Another game: the choice is kept, and the screens are in it.
+    package, run = play(False, "v2")
+    # (what the pack lacks and gets wrong, in the log)
+    assert "language: fr: engine.worlds.deleted" in run.stdout + run.stderr
+    langs = next(x for x in run.stdout.splitlines() if x.startswith("LANGS"))
+    assert langs == "LANGS fr ['en', 'fr']"
+    pictures = {}
+    for name, extra in (("fr", []), ("en", ["--language", "en"])):
+        out = tmp_path / f"{name}.png"
+        shot = subprocess.run(
+            [str(about.runtime_candidates()[0]), "--package", str(package), "--size", "640x360",
+             "--show-hud", "--screenshot", str(out), "--player-profile", str(profile), *extra],
+            capture_output=True, text=True, timeout=300)
+        assert shot.returncode == 0, shot.stderr[-2000:]
+        pictures[name] = Image.open(out).convert("RGB")
+    assert ImageChops.difference(pictures["fr"], pictures["en"]).getbbox() is not None

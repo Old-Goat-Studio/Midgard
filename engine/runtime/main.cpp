@@ -121,6 +121,7 @@
 #include "midgard/profile.h"
 #include "midgard/render/renderer.h"
 #include "midgard/strings.h"
+#include "midgard/ui/fonts.h"
 #include "midgard/ui/hud.h"
 #include "midgard/ui/portal_menu.h"
 #include "midgard/ui/screens.h"
@@ -501,6 +502,10 @@ public:
             m.game_version.c_str(), m.entry_scene.c_str(),
             game_.scene().registry.view<midgard::EntityInfo>().size(), m.editor_build.c_str());
         game_.set_show_navigation(true);  // (with the collider outlines: F4)
+        {  // (what the default font can draw: a language pack's text is checked against it)
+            const auto font = midgard::ui::fonts::inconsolata();
+            game_.set_builtin_font(std::vector<std::uint8_t>(font.begin(), font.end()));
+        }
 #ifdef MIDGARD_HAS_SCRIPTING
         // A save migration's "script" step: the game's migrations.py (Python starts for it if
         // it isn't running yet: a world is opened before any scene script starts).
@@ -787,7 +792,7 @@ public:
     }
     // A stat's value look, in the default font for values where it picks none.
     midgard::ScreenStyle value_look(midgard::ScreenStyle style) const {
-        if (style.font.empty()) style.font = game_.game_settings().fonts.values;
+        if (style.font.empty()) style.font = game_.default_fonts().values;
         return style;
     }
     std::optional<midgard::ui::HudData> hud() const override {
@@ -868,8 +873,9 @@ public:
         for (const midgard::stats::StatDef& s : game_.stats().defs())
             for (const midgard::ScreenStyle* style : {&s.label_style, &s.value_style})
                 if (style->font.starts_with("ui:")) out.push_back(style->font);
-        if (game_.game_settings().fonts.values.starts_with("ui:"))
-            out.push_back(game_.game_settings().fonts.values);
+        if (!game_.language_font().empty()) out.push_back("lang:" + game_.language());
+        const std::string& values = game_.default_fonts().values;
+        if (values.starts_with("ui:") || values.starts_with("lang:")) out.push_back(values);
         return out;
     }
     void open_portal_now(const std::string& id) override { game_.open_portal(id); }
@@ -953,6 +959,13 @@ public:
     bool vsync() const override { return game_.vsync(); }
     std::vector<std::pair<std::string, std::vector<uint8_t>>> ui_fonts(
         const std::string& folder) const override {
+        if (folder.starts_with("lang:") && !game_.language_font().empty() &&
+            folder == "lang:" + game_.language()) {  // (the language pack's own font)
+            std::ifstream in(game_.language_font(), std::ios::binary);
+            return {{game_.language_font().filename().string(),
+                     std::vector<uint8_t>((std::istreambuf_iterator<char>(in)),
+                                          std::istreambuf_iterator<char>())}};
+        }
         auto found = midgard::package_fonts(
             game_.package().manifest.content, folder,
             [this](const std::string& id) { return game_.read_content(id); });

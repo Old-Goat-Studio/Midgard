@@ -85,6 +85,17 @@ const std::vector<Entry>& engine_table() {
          "Loading a save or a world. {name}: its name, {format}: its save format number"},
         {"engine.saves.no_copy", "can't keep a copy of '{name}' before changing it",
          "Loading an older world. {name}: its name"},
+        // The Language screen (Settings' Language button).
+        {"engine.language.changed", "Language: {name}", "Language screen, after choosing"},
+        {"engine.language.choose_first", "Choose a language first.",
+         "Language screen: nothing chosen"},
+        {"engine.language.exported", "Wrote the strings to {path}",
+         "Language screen, after Export Strings. {path}: the folder"},
+        {"engine.language.export_failed", "Couldn't write the strings: {why}",
+         "Language screen. {why}: the reason"},
+        {"engine.language.no_profile",
+         "there is nowhere to keep them (this game has no player profile)",
+         "Language screen: the reason Export Strings couldn't write"},
         // The portal menu.
         {"engine.portal.renamed", "Renamed.", "Portal menu, after Rename"},
         {"engine.portal.name_empty", "A portal's name can't be empty.", "Portal menu"},

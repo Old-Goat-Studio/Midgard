@@ -53,6 +53,15 @@ std::string po_string(const std::string& line, size_t from) {
 
 }  // namespace
 
+bool is_rtl(const Info& info) {
+    if (info.rtl) return true;
+    std::string base = info.code.substr(0, info.code.find_first_of("-_"));
+    for (char& c : base) c = char(std::tolower(static_cast<unsigned char>(c)));
+    for (const char* r : {"ar", "he", "iw", "fa", "ur", "yi", "ps", "sd", "dv", "ku", "ckb"})
+        if (base == r) return true;
+    return false;
+}
+
 Pack parse_po(const std::string& text) {
     Pack pack;
     std::string ctx, id, str, *into = nullptr;
@@ -212,6 +221,67 @@ std::vector<Info> find(const std::vector<fs::path>& folders, std::vector<std::st
                 if (problems) problems->push_back(e.what());
             }
         }
+    }
+    return out;
+}
+
+namespace {
+
+std::string po_escape(const std::string& text) {
+    std::string out;
+    for (const char c : text) {
+        if (c == '\\') {
+            out += "\\\\";
+        } else if (c == '"') {
+            out += "\\\"";
+        } else if (c == '\n') {
+            out += "\\n";
+        } else if (c == '\t') {
+            out += "\\t";
+        } else if (c != '\r') {
+            out += c;
+        }
+    }
+    return out;
+}
+
+std::string csv_field(const std::string& text) {
+    if (text.find_first_of(",\"\r\n") == std::string::npos) return text;
+    std::string out = "\"";
+    for (const char c : text) out += c == '"' ? std::string("\"\"") : std::string(1, c);
+    return out + "\"";
+}
+
+}  // namespace
+
+std::string po_text(const std::string& code, const std::vector<Row>& rows,
+                    const std::map<std::string, std::string>& translations) {
+    std::string out =
+        "msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n"
+        "\"Language: " +
+        code + "\\n\"\n";
+    for (const Row& r : rows) {
+        out += "\n";
+        if (!r.note.empty()) {
+            std::string note = r.note;
+            std::replace(note.begin(), note.end(), '\n', ' ');
+            out += "#. " + note + "\n";
+        }
+        const auto t = translations.find(r.key);
+        out += "msgctxt \"" + po_escape(r.key) + "\"\nmsgid \"" + po_escape(r.english) +
+               "\"\nmsgstr \"" + (t == translations.end() ? "" : po_escape(t->second)) + "\"\n";
+    }
+    return out;
+}
+
+std::string csv_text(const std::vector<Row>& rows,
+                     const std::map<std::string, std::string>& translations) {
+    std::string out = "key,english,translation,note,review\r\n";
+    for (const Row& r : rows) {
+        const auto t = translations.find(r.key);
+        out += csv_field(r.key) + "," + csv_field(r.english) + "," +
+               csv_field(t == translations.end() ? "" : t->second) + "," + csv_field(r.note) +
+               ",\r\n";
     }
     return out;
 }

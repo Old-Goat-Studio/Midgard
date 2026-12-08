@@ -45,6 +45,7 @@ add_library(midgard_core STATIC
     core/src/screen.cpp
     core/src/strings.cpp
     core/src/messages.cpp
+    core/src/font_glyphs.cpp
     core/src/language_pack.cpp
     core/src/ui_design.cpp
     core/src/touch_layout.cpp
@@ -463,6 +464,7 @@ if(MIDGARD_BUILD_TESTS)
         tests/test_scene.cpp
         tests/test_strings.cpp
         tests/test_messages.cpp
+        tests/test_font_glyphs.cpp
         tests/test_save_migrate.cpp
         tests/test_save_slots.cpp
         tests/test_input.cpp

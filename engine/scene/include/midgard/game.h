@@ -245,6 +245,15 @@ public:
     const std::vector<std::string>& language_problems() const { return language_problems_; }
     const std::vector<std::string>& language_missing() const { return language_missing_; }
     const std::vector<std::string>& language_unused() const { return language_unused_; }
+    // Writes every text with the chosen language's translation of it (empty where there is
+    // none) as strings.po and strings.csv in the player's `export/` folder, for a translator to
+    // work from; returns the folder. Throws if there is no profile or it can't be written.
+    std::filesystem::path export_strings() const;
+    // The game's default fonts, the chosen language's own ("lang:<code>") in their place when its
+    // pack has one; its text is checked against its font (or the one given here, the built-in
+    // one) when a language is chosen, and what it can't draw is in language_problems().
+    DefaultFonts default_fonts() const;
+    void set_builtin_font(std::vector<std::uint8_t> bytes) { builtin_font_ = std::move(bytes); }
     // The chosen pack's font file (empty: none).
     const std::filesystem::path& language_font() const { return language_font_; }
     // Uses the profile's language, else (if none was ever chosen) the OS's, "fr" or "fr-CA", when
@@ -788,6 +797,9 @@ private:
     std::string scene_title(const std::string& scene) const;
     int damaged_slots_ = 0;
     std::filesystem::path package_dir_;
+    std::vector<std::uint8_t> builtin_font_;
+    std::string glyph_problem(const std::string& code) const;
+    std::unordered_map<std::string, std::string> string_notes_;  // the table's notes by key
     std::string language_code_;
     std::filesystem::path language_font_;
     std::vector<std::string> language_problems_, language_missing_, language_unused_;

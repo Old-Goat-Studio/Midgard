@@ -159,3 +159,19 @@ TEST_CASE("messages: pseudo-localisation lengthens and accents, and keeps the me
     // The words in a plural or select are changed, its keys are not.
     CHECK(pseudo("{w, select, she {her} other {them}}").find("other {") != std::string::npos);
 }
+
+TEST_CASE("language packs: the translator's kit is written as PO and CSV, and reads back") {
+    const std::vector<lp::Row> rows = {{"a.one", "Hello \"you\"\nbye", "A note"},
+                                       {"a.two", "Two, three", ""},
+                                       {"a.three", "Three", "x"}};
+    const std::map<std::string, std::string> done = {{"a.one", "Bonjour \"toi\"\nsalut"},
+                                                     {"a.two", "Deux, trois"}};
+    const lp::Pack po = lp::parse_po(lp::po_text("fr", rows, done));
+    CHECK(po.strings == done);
+    const std::string kit = lp::po_text("fr", rows, {});
+    CHECK(kit.find("#. A note") != std::string::npos);
+    CHECK(kit.find("\"Language: fr\\n\"") != std::string::npos);
+    CHECK(lp::parse_po(kit).strings.empty());  // (untranslated: nothing yet)
+    const lp::Pack csv = lp::parse_csv(lp::csv_text(rows, done));
+    CHECK(csv.strings == done);
+}
