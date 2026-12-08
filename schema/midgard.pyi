@@ -907,6 +907,27 @@ nav: Nav
 """Where agents can walk."""
 
 
+def text(key: str, **values: object) -> str:
+    """Text for the player in their language. `key` is a string in the project's table (or the
+    engine's, "engine.saves.saved"), or a message written here: text("{count} wolves", count=3),
+    with {name} for each value, {n, plural, one {# wolf} other {# wolves}} for plurals and
+    {who, select, she {her} he {him} other {them}} for choices. A literal passed to notify() is
+    shown as typed; text() is what a translation can change."""
+
+
+def language() -> str:
+    """The language in use: a pack's code ("fr", "pt-BR"), or "en" for the game's own."""
+
+
+def languages() -> list[dict[str, str]]:
+    """The languages the player can choose: {"code", "name"} for English and each pack."""
+
+
+def set_language(code: str) -> None:
+    """Chooses the language ("en" for the game's own); the screens are drawn again and the
+    choice is kept in the player's profile. Raises ValueError for a language there isn't."""
+
+
 def action(name: str) -> float:
     """An input action's value this frame (-1 to 1 for movement; see the Input editor)."""
 

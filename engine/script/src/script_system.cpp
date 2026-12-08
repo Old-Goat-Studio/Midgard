@@ -2053,6 +2053,63 @@ PYBIND11_EMBEDDED_MODULE(midgard, m) {
         .def("__repr__", [](const NavHandle&) { return std::string("<midgard.nav>"); });
     m.attr("nav") = NavHandle{};
     m.def(
+        "text",
+        [](const std::string& key, const py::kwargs& values) {
+            std::map<std::string, std::string> args;
+            for (const auto& [name, value] : values) {
+                if (py::isinstance<py::bool_>(value))
+                    args[py::str(name)] = value.cast<bool>() ? "true" : "false";
+                else if (py::isinstance<py::float_>(value) &&
+                         value.cast<double>() == std::floor(value.cast<double>()) &&
+                         std::fabs(value.cast<double>()) < 1e15)
+                    args[py::str(name)] =
+                        std::to_string(static_cast<long long>(value.cast<double>()));
+                else
+                    args[py::str(name)] = py::str(value);
+            }
+            Game& game = current_game();
+            // A key (the game's string table, or the engine's) is looked up in the language; any
+            // other text is a message written in place.
+            return game.knows_text(key) ? game.tr(key, args) : game.format_message(key, args);
+        },
+        py::arg("key"),
+        "Text for the player in their language. `key` is a string in the project's table (or "
+        "the engine's, 'engine.saves.saved'), or a message written here: text(\"{count} wolves\", "
+        "count=3), with {name} for each value, {n, plural, one {# wolf} other {# wolves}} for "
+        "plurals and {who, select, she {her} he {him} other {them}} for choices.");
+    m.def(
+        "language",
+        [] { return current_game().language().empty() ? "en" : current_game().language(); },
+        "The language in use: a pack's code ('fr', 'pt-BR'), or 'en' for the game's own.");
+    m.def(
+        "languages",
+        [] {
+            py::list out;
+            py::dict en;
+            en["code"] = "en";
+            en["name"] = "English";
+            out.append(en);
+            for (const language_pack::Info& i : current_game().languages()) {
+                py::dict d;
+                d["code"] = i.code;
+                d["name"] = i.name;
+                out.append(d);
+            }
+            return out;
+        },
+        "The languages the player can choose: {'code', 'name'} for English and each pack.");
+    m.def(
+        "set_language",
+        [](const std::string& code) {
+            if (!current_game().set_language(code))
+                throw py::value_error(current_game().language_problems().empty()
+                                          ? "no language '" + code + "'"
+                                          : current_game().language_problems().front());
+        },
+        py::arg("code"),
+        "Chooses the language ('en' for the game's own); the screens are drawn again and the "
+        "choice is kept in the player's profile.");
+    m.def(
         "action",
         [](const std::string& name) {
             return g_context && g_context->actions ? g_context->actions->axis(name, g_context->dt)

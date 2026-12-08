@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <functional>
 #include <future>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -24,6 +25,7 @@
 #include "midgard/game_settings.h"
 #include "midgard/hud.h"
 #include "midgard/input.h"
+#include "midgard/language_pack.h"
 #include "midgard/materials.h"
 #include "midgard/nav_world.h"
 #include "midgard/navmesh.h"
@@ -228,6 +230,26 @@ public:
     std::string tr(const std::string& key,
                    const std::map<std::string, std::string>& values = {}) const;
     std::string translated(const std::string& key, const std::string& english) const;
+    // The text for a key in the game's string table or the engine's (false: neither has it).
+    bool knows_text(const std::string& key) const;
+    // A message written in place (with {placeholders}, plural, select) in the chosen language.
+    std::string format_message(const std::string& message,
+                               const std::map<std::string, std::string>& values) const;
+    // The languages that can be chosen besides English (packs in the game's languages/ folder and
+    // the player's, beside their profile), the one in use ("": English), choosing one (kept in
+    // the player's profile unless `keep` is false) and what was wrong with it. False if there is
+    // no such pack or it can't be read; the language is then as it was.
+    std::vector<language_pack::Info> languages() const;
+    const std::string& language() const { return language_code_; }
+    bool set_language(const std::string& code, bool keep = true);
+    const std::vector<std::string>& language_problems() const { return language_problems_; }
+    const std::vector<std::string>& language_missing() const { return language_missing_; }
+    const std::vector<std::string>& language_unused() const { return language_unused_; }
+    // The chosen pack's font file (empty: none).
+    const std::filesystem::path& language_font() const { return language_font_; }
+    // Uses the profile's language, else (if none was ever chosen) the OS's, "fr" or "fr-CA", when
+    // there is a pack for it. Call after use_profile().
+    void apply_profile_language(const std::string& os_language);
     std::string stat_name(const stats::StatDef& stat) const;
     std::string difficulty_name(const Difficulty& level) const;
     // The chosen language's strings by key (empty: English); screens are made again with them.
@@ -765,6 +787,11 @@ private:
     void show_slot(const ScreenDef& screen, const std::string& row, bool with_name);
     std::string scene_title(const std::string& scene) const;
     int damaged_slots_ = 0;
+    std::filesystem::path package_dir_;
+    std::string language_code_;
+    std::filesystem::path language_font_;
+    std::vector<std::string> language_problems_, language_missing_, language_unused_;
+    void remember_language(const std::string& code);
     std::map<std::string, std::string> language_;  // the language's strings by key (none: English)
     void localise(ScreenDef& screen, const std::string& key_of) const;
     std::string shape_label(

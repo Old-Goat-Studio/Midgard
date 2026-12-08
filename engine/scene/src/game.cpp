@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "midgard/game.h"
 
+#include "midgard/language_pack.h"
+#include "midgard/messages.h"
 #include "midgard/scene_nav.h"
 #include "midgard/strings.h"
 #include "midgard/world_home.h"
@@ -61,6 +63,7 @@ Game::Game(const std::filesystem::path& package_dir)
     camera_ = std::make_unique<CameraRig>(scene_);
     camera_->follow(scene_, 0.0f, camera_sweep());
     note_exits_inside();
+    package_dir_ = package_dir;
     settings_ = load_game_settings(package_dir / package_.manifest.database);
     attach_design();  // (and the default fonts)
     use_difficulty();
@@ -124,8 +127,13 @@ Game::Game(const std::filesystem::path& package_dir)
 }
 
 std::string Game::text(const std::string& key) const {
+    if (const auto it = language_.find(key); it != language_.end()) return it->second;
     const auto it = strings_.find(key);
     return it != strings_.end() ? it->second : key;
+}
+
+bool Game::knows_text(const std::string& key) const {
+    return language_.contains(key) || strings_.contains(key) || strings::engine_english(key);
 }
 
 std::string Game::tr(const std::string& key,
@@ -139,7 +147,92 @@ std::string Game::tr(const std::string& key,
         message = s->second;
     else
         message = key;
-    return values.empty() ? message : strings::substitute(message, values);
+    return messages::format(message, language_code_.empty() ? "en" : language_code_, values);
+}
+
+std::string Game::format_message(const std::string& message,
+                                 const std::map<std::string, std::string>& values) const {
+    return messages::format(message, language_code_.empty() ? "en" : language_code_, values);
+}
+
+std::vector<language_pack::Info> Game::languages() const {
+    std::vector<std::filesystem::path> folders = {package_dir_ / "languages"};
+    if (!profile_file_.empty()) folders.push_back(profile_file_.parent_path() / "languages");
+    return language_pack::find(folders);
+}
+
+bool Game::set_language(const std::string& code, bool keep) {
+    language_problems_.clear();
+    if (code.empty() || code == "en") {
+        language_code_.clear();
+        language_font_.clear();
+        set_language_strings({});
+        if (keep) remember_language("");
+        return true;
+    }
+    std::optional<language_pack::Pack> pack;
+    try {
+        for (const language_pack::Info& i : languages())
+            if (i.code == code) pack = language_pack::load(i.folder);
+    } catch (const std::exception& e) {
+        language_problems_.push_back(e.what());
+        return false;
+    }
+    if (!pack) {
+        language_problems_.push_back("there is no language '" + code + "'");
+        return false;
+    }
+    std::map<std::string, std::string> english(strings_.begin(), strings_.end());
+    for (const strings::Entry& e : strings::engine_table()) english[e.key] = e.english;
+    const language_pack::Report report = language_pack::check(*pack, english);
+    for (const std::string& why : report.broken) language_problems_.push_back(code + ": " + why);
+    if (!report.missing.empty())
+        language_problems_.push_back(code + ": " + std::to_string(report.missing.size()) +
+                                     " strings have no translation (the English shows)");
+    if (!report.unused.empty())
+        language_problems_.push_back(code + ": " + std::to_string(report.unused.size()) +
+                                     " strings in the pack are not in the game");
+    if (pack->info.rtl)
+        language_problems_.push_back(code + ": right-to-left text isn't supported yet");
+    language_code_ = pack->info.code;
+    language_font_ =
+        pack->info.font.empty() ? std::filesystem::path() : pack->info.folder / pack->info.font;
+    language_missing_ = report.missing;
+    language_unused_ = report.unused;
+    set_language_strings(std::move(pack->strings));
+    if (keep) remember_language(code);
+    return true;
+}
+
+void Game::remember_language(const std::string& code) {
+    if (code.empty())
+        profile_.other.erase("language");
+    else
+        profile_.other["language"] = code;
+    profile_.other["language_chosen"] = true;  // (even English: the OS's isn't asked again)
+    if (profile_file_.empty()) return;
+    try {
+        profile_.save(profile_file_);
+    } catch (const ProfileError& e) {
+        language_problems_.push_back(e.what());
+    }
+}
+
+void Game::apply_profile_language(const std::string& os_language) {
+    std::string want;
+    if (const auto it = profile_.other.find("language");
+        it != profile_.other.end() && it->is_string())
+        want = it->get<std::string>();
+    else if (!profile_.other.contains("language_chosen"))
+        want = os_language;
+    if (want.empty()) return;
+    for (const language_pack::Info& i : languages()) {
+        std::string base = want.substr(0, want.find_first_of("-_"));
+        if (i.code == want || i.code == base) {
+            set_language(i.code, false);
+            return;
+        }
+    }
 }
 
 std::string Game::translated(const std::string& key, const std::string& english) const {

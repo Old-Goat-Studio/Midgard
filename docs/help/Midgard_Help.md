@@ -2172,6 +2172,42 @@ In the editor, the game's worlds are kept in the project's play folder (one for 
 played from): **Continue** (Ctrl+F5) carries on with them, and **Play** (F5) clears them all.
 Players see their worlds on the **Worlds** screen (the Menu editor's, section 15).
 
+### Text in the player's language: `midgard.text`, language packs
+
+Every word the player reads can be translated. The engine's own messages ("Saved.", "Press Delete
+again…") and the text of your screens, stats and difficulty levels each have a **key**
+(`engine.saves.saved`, `screen.<screen>.<element>`, `stat.<id>`, `difficulty.<id>`); the Menu
+editor and the Stats panel keep the English, and the cook puts every key and its English in the
+project's string table. A **language pack** replaces the English by key:
+
+```
+languages/fr/pack.json    {"code": "fr", "name": "Français", "font": "font.ttf"}
+languages/fr/strings.po   msgctxt = the key, msgid = the English, msgstr = the translation
+                          (or strings.csv: key,english,translation,note; "#, fuzzy" or a
+                          "review" column marks a translation that needs review)
+```
+
+Packs are found in the game's own `languages/` folder and in the player's (beside their profile).
+The player's choice is kept in their profile; with no choice yet, their system's language is used
+if there is a pack for it. A key a pack lacks shows the English; a message the pack gets wrong
+(unreadable, or using a `{name}` the English doesn't) is dropped, and the game's log says which.
+
+A translation is a **message**: `{name}` is replaced by a value; `{count, plural, one {# wolf}
+other {# wolves}}` picks by the number, by the language's own plural rules (`=0 {none}` matches
+exactly; `#` is the number); `{who, select, she {her} he {him} other {them}}` picks by text.
+Write `\{`, `\}` or `\#` for the characters themselves.
+
+In a script, `midgard.text(key)` is the text for a key; `midgard.text("{count} wolves",
+count=3)` is a message written in place (what a translation can't change is only what you pass
+to `notify` or `set_text` as a plain string: the cook warns about those). `midgard.language()`
+is the code in use ("en" for your own), `midgard.languages()` lists `{"code", "name"}`, and
+`midgard.set_language("fr")` chooses one.
+
+```python
+wolves = 3
+midgard.ui.notify(midgard.text("{n, plural, one {# wolf left} other {# wolves left}}", n=wolves))
+```
+
 ### Saving: `midgard.save`
 
 A **slot** is a snapshot of the world being played, with its character as they were. Slots live in

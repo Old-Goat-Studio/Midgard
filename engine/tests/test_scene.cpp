@@ -6302,6 +6302,77 @@ TEST_CASE("text for the player: a language's strings replace the engine's, and t
     CHECK(game.tr("engine.saves.saved") == "Saved.");
 }
 
+TEST_CASE("languages: a pack in the game's folder or the player's is chosen, kept and used") {
+    const auto pkg = two_rooms();
+    const auto make = [](const std::filesystem::path& root, const std::string& code) {
+        std::filesystem::create_directories(root / "languages" / code);
+        std::ofstream(root / "languages" / code / "pack.json")
+            << "{\"code\": \"" << code << "\", \"name\": \"" << code << "!\"}";
+        std::ofstream(root / "languages" / code / "strings.po")
+            << "msgctxt \"engine.worlds.deleted\"\nmsgid \"x\"\nmsgstr \"{name} "
+               "gelöscht.\"\n\n"
+               "msgctxt \"engine.saves.damaged_many\"\nmsgid \"x\"\nmsgstr \"{count, plural, one "
+               "{# kaputt} other {# kaputte}}\"\n\n"
+               "msgctxt \"engine.worlds.renamed\"\nmsgid \"x\"\nmsgstr \"{oops\"\n\n"
+               "msgctxt \"nothing.here\"\nmsgid \"x\"\nmsgstr \"Nichts\"\n";
+    };
+    make(pkg->dir, "de");
+    const auto player = std::filesystem::temp_directory_path() / "midgard_lang_player";
+    std::filesystem::remove_all(player);
+    make(player, "fr");
+    {
+        midgard::Game game(pkg->dir);
+        game.use_profile(player / "profile.json");
+        const auto found = game.languages();
+        REQUIRE(found.size() == 2);
+        CHECK(game.language().empty());
+        CHECK(game.set_language("de"));
+        CHECK(game.language() == "de");
+        CHECK(game.tr("engine.worlds.deleted", {{"name", "Heim"}}) == "Heim gelöscht.");
+        CHECK(game.tr("engine.saves.damaged_many", {{"count", "1"}}) == "1 kaputt");
+        CHECK(game.tr("engine.worlds.renamed") == "Renamed.");  // (broken: the English shows)
+        CHECK(game.tr("engine.saves.saved") == "Saved.");       // (not in the pack: English)
+        bool said = false, unused = false;
+        for (const std::string& p : game.language_problems()) {
+            said = said || p.find("engine.worlds.renamed") != std::string::npos;
+            unused = unused || p.find("not in the game") != std::string::npos;
+        }
+        CHECK(said);
+        CHECK(unused);
+        CHECK(!game.set_language("zz"));
+        CHECK(game.language() == "de");  // (as it was)
+        CHECK(game.set_language("fr"));  // (the player's own folder)
+        CHECK(game.format_message("{n, plural, one {# loup} other {# loups}}", {{"n", "2"}}) ==
+              "2 loups");
+    }
+    {
+        // A new run: the profile's choice is back, and a system language is used only when
+        // nothing was ever chosen.
+        midgard::Game game(pkg->dir);
+        game.use_profile(player / "profile.json");
+        game.apply_profile_language("de-AT");
+        CHECK(game.language() == "fr");
+        CHECK(game.set_language("en"));
+        CHECK(game.language().empty());
+    }
+    {
+        midgard::Game game(pkg->dir);
+        game.use_profile(player / "profile.json");
+        game.apply_profile_language("de-AT");
+        CHECK(game.language().empty());  // (English was chosen: the system's isn't asked)
+    }
+    {
+        const auto fresh = std::filesystem::temp_directory_path() / "midgard_lang_fresh";
+        std::filesystem::remove_all(fresh);
+        midgard::Game game(pkg->dir);
+        game.use_profile(fresh / "profile.json");
+        game.apply_profile_language("de-AT");
+        CHECK(game.language() == "de");  // (the system's language, by its base)
+        std::filesystem::remove_all(fresh);
+    }
+    std::filesystem::remove_all(player);
+}
+
 TEST_CASE("the Saves screen: slots listed with their details, saved, loaded and deleted") {
     const auto pkg = two_rooms();
     sqlite3* db = nullptr;

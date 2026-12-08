@@ -329,9 +329,15 @@ profile      language = "fr"                         the player's choice; defaul
    editor's `localisation.sync` (run at cook) keeping the string table in step with the data;
    the cook warns about scripts' typed `notify`/`set_text` text. *Left for later steps:* action
    names, HUD group names and the pack-owned templates' text (they come with the packs).
-2. **Packs and messages in the engine.** Loading packs (PO and CSV), the three-part message
+2. ✅ **Packs and messages in the engine.** Loading packs (PO and CSV), the three-part message
    reader and plural rules, fallback and the missing/unused reports, the language in the player's
    profile, `midgard.text`, `midgard.language` and `midgard.languages()` with stubs and Help.
+   *Built:* `messages.h` (placeholders, plural and select, escapes, plural rules for 40 languages,
+   `check` and `placeholders`), `language_pack.h` (PO and CSV readers, pack folders, `check`:
+   missing, unused and broken, a broken message dropped), `Game::languages/set_language/
+   apply_profile_language` (profile `language`, else the system's by its base code), the
+   `midgard.text/language/languages/set_language` calls with stubs and Help. *Not yet:* the
+   pack's font in use (step 6), screens redrawn by the Settings screen (step 5).
 3. **Pseudo-localisation.** The built-in language, the runtime flag, the Menu editor's checkbox,
    and every ready-made screen checked pseudo-localised at the preview sizes.
 4. **The Localisation editor.** The table, statuses, filter, import and export, notes, undo; the

@@ -117,6 +117,7 @@
 #include "midgard/player_profile.h"
 #include "midgard/profile.h"
 #include "midgard/render/renderer.h"
+#include "midgard/strings.h"
 #include "midgard/ui/hud.h"
 #include "midgard/ui/portal_menu.h"
 #include "midgard/ui/screens.h"
@@ -393,6 +394,26 @@ public:
     virtual float fade() const { return 0.0f; }
     // The player's profile file: used from now on, and saved when the game ends.
     virtual void use_profile(const std::filesystem::path&) {}
+    // The player's language from the system ("fr", "pt-BR"; empty if not known).
+    static std::string os_language() {
+#ifdef _WIN32
+        wchar_t name[LOCALE_NAME_MAX_LENGTH] = {};
+        if (GetUserDefaultLocaleName(name, LOCALE_NAME_MAX_LENGTH) > 0) {
+            std::string out;
+            for (const wchar_t* c = name; *c; ++c) out += *c < 128 ? char(*c) : '?';
+            return out;
+        }
+#endif
+        for (const char* var : {"LC_ALL", "LC_MESSAGES", "LANG"})
+            if (const char* v = std::getenv(var); v && *v) {
+                std::string out(v);
+                out = out.substr(0, out.find_first_of(".@"));
+                for (char& ch : out)
+                    if (ch == '_') ch = '-';
+                if (out != "C" && out != "POSIX") return out;
+            }
+        return {};
+    }
     // The world's folder: its clock is restored now and saved when the game ends.
     virtual void use_world(const std::filesystem::path&) {}
     // A message from the editor's live link (entity edits and the like).
@@ -515,6 +536,9 @@ public:
         } catch (const midgard::ProfileError& e) {
             warn("%s; starting a new one\n", e.what());
         }
+        game_.apply_profile_language(os_language());
+        for (const std::string& p : game_.language_problems()) warn("language: %s\n", p.c_str());
+        if (!game_.language().empty()) say("Language: %s\n", game_.language().c_str());
     }
     void upload(render::Renderer& renderer) override {
         game_.upload_meshes(renderer);
