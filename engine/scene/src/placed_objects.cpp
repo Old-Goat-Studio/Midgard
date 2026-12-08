@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <set>
 
 #include <glm/gtc/quaternion.hpp>
@@ -41,18 +42,25 @@ double PlacedObjects::reach() const {
     return out;
 }
 
+size_t PlacedObjects::TileState::count() const {
+    size_t n = 0;
+    for (const auto& ids : by_rule) n += ids.size();
+    return n;
+}
+
 size_t PlacedObjects::count() const {
     size_t n = 0;
-    for (const auto& [tile, ids] : tiles_) n += ids.size();
+    for (const auto& [tile, state] : tiles_) n += state.count();
     return n;
 }
 
 void PlacedObjects::clear(Scene& scene, const std::function<void(entt::entity)>& removing) {
-    for (const auto& [tile, ids] : tiles_)
-        for (const std::string& id : ids) {
-            if (removing) removing(scene.find(id));
-            scene.remove_entity(id, true);
-        }
+    for (const auto& [tile, state] : tiles_)
+        for (const auto& ids : state.by_rule)
+            for (const std::string& id : ids) {
+                if (removing) removing(scene.find(id));
+                scene.remove_entity(id, true);
+            }
     tiles_.clear();
 }
 
@@ -62,10 +70,18 @@ void PlacedObjects::update(Scene& scene, const glm::dvec3& around, int max_tiles
     const double reach_m = reach();
     if (reach_m <= 0.0) return;
     const Terrain& t = terrain_;
+    const std::vector<PlacementRule>& rules = t.settings().placements;
     const int level = t.placement_level();
     const double side = t.body().shape.face_size().x / double(t.chunks_u(level));
     const auto distance = [&](const ChunkKey& k) {
         return std::max(0.0, glm::length(t.chunk_origin(k) - around) - 0.75 * side);
+    };
+    const auto take_away = [&](std::vector<std::string>& ids) {
+        for (const std::string& id : ids) {
+            if (removing) removing(scene.find(id));
+            scene.remove_entity(id, true);
+        }
+        ids.clear();
     };
 
     // The tiles within reach: out from the one under the point through its neighbours (across
@@ -91,28 +107,41 @@ void PlacedObjects::update(Scene& scene, const glm::dvec3& around, int max_tiles
         }
     }
 
-    // Well beyond reach: taken away.
+    // Each rule well beyond its own Distance is taken away from a tile; a tile with none left
+    // goes.
     for (auto it = tiles_.begin(); it != tiles_.end();) {
         const auto [face, l, x, y] = it->first;
-        if (distance({face, l, x, y}) > 1.5 * reach_m) {
-            for (const std::string& id : it->second) {
-                if (removing) removing(scene.find(id));
-                scene.remove_entity(id, true);
+        const double d = distance({face, l, x, y});
+        bool any = false;
+        TileState& state = it->second;
+        for (size_t r = 0; r < state.placed.size(); ++r) {
+            if (state.placed[r] && r < rules.size() && d > 1.5 * rules[r].distance) {
+                take_away(state.by_rule[r]);
+                state.placed[r] = false;
             }
-            it = tiles_.erase(it);
-        } else {
-            ++it;
+            any = any || state.placed[r];
         }
+        it = any ? std::next(it) : tiles_.erase(it);
     }
 
-    // New tiles, nearest first, a few at a time.
+    // Tiles, nearest first, a few at a time: what each is missing that is now within its rule's
+    // Distance.
     std::sort(wanted.begin(), wanted.end(),
               [](const auto& a, const auto& b) { return a.first < b.first; });
     int made = 0;
     size_t live = count();
     for (const auto& [d, k] : wanted) {
         const Tile key{k.face, k.level, k.x, k.y};
-        if (tiles_.contains(key)) continue;
+        const auto have = tiles_.find(key);
+        std::vector<bool> needed(rules.size(), false);
+        bool any = false;
+        for (size_t r = 0; r < rules.size(); ++r) {
+            const bool placed =
+                have != tiles_.end() && r < have->second.placed.size() && have->second.placed[r];
+            needed[r] = !placed && d <= rules[r].distance;
+            any = any || needed[r];
+        }
+        if (!any) continue;
         if (made >= max_tiles) break;
         // Over the limit: a tile farther than this one goes to make room, or this one waits.
         bool room = true;
@@ -131,23 +160,23 @@ void PlacedObjects::update(Scene& scene, const glm::dvec3& around, int max_tiles
                 room = false;
                 break;
             }
-            for (const std::string& id : far->second) {
-                if (removing) removing(scene.find(id));
-                scene.remove_entity(id, true);
-            }
-            live -= far->second.size();
+            live -= far->second.count();
+            for (auto& ids : far->second.by_rule) take_away(ids);
             tiles_.erase(far);
         }
         if (!room) break;
         ++made;
-        std::vector<std::string>& ids = tiles_[key];
+        TileState& state = tiles_[key];
+        state.by_rule.resize(rules.size());
+        state.placed.resize(rules.size(), false);
         const std::vector<TerrainPlacement> placed = t.placements_in(k);
         for (size_t i = 0; i < placed.size(); ++i) {
             if (live >= kMaxInstances + kMaxInstances / 2) break;  // (a tile thicker than that)
             const TerrainPlacement& p = placed[i];
-            const PlacementRule& rule = t.settings().placements[size_t(p.rule)];
+            if (p.rule < 0 || size_t(p.rule) >= rules.size() || !needed[size_t(p.rule)]) continue;
+            const PlacementRule& rule = rules[size_t(p.rule)];
             const std::string& object = rule.object_at(p.variant);
-            if (d > rule.distance || !scene.objects.contains(object)) continue;
+            if (!scene.objects.contains(object)) continue;
             if (std::any_of(clearings_.begin(), clearings_.end(), [&](const auto& c) {
                     return glm::length(p.position - c.first) < c.second;
                 }))
@@ -167,10 +196,12 @@ void PlacedObjects::update(Scene& scene, const glm::dvec3& around, int max_tiles
                                                {"object", {{"id", object}}}};
             const std::string id = tile_name(k.face, k.level, k.x, k.y) + std::to_string(i);
             const entt::entity e = scene.put_new_entity(id, object, components);
-            ids.push_back(id);
+            state.by_rule[size_t(p.rule)].push_back(id);
             ++live;
             if (added) added(e);
         }
+        for (size_t r = 0; r < rules.size(); ++r)
+            if (needed[r]) state.placed[r] = true;
     }
 }
 

@@ -656,6 +656,12 @@ Terrain is the ground of a large world. It's made in three layers:
    3D view, the Viewport and the game show them. In the game, nothing is placed within 4 m of
    where the player starts or of an Arrival (the clearing lets the camera and the player stand
    in a forest, not inside a trunk); the editor's views show the rules as they are.
+   Each rule is placed in tiles of 64 m or more as the player comes within its own **Distance**
+   (and taken away when they are well beyond it), so a short-range rule such as grass grows
+   round the player wherever they walk, and a rule reaches a little farther than it says. The
+   game keeps about 10,000 placed objects round the player, nearest first: a very dense rule
+   (a tree every 1.5 m) fills that within about 100 m, and beyond it there is none, whatever its
+   Distance. Thin it (a larger **Spacing**, a lower **Chance**) to see farther.
    **Import Skogr Biome…** brings in a biome made in Skogr (its **File ▸ Export for game
    engines**: choose the exported folder). Each variant of its trees, plants and rocks becomes
    one of your objects (in `objects/skogr/<biome>/`, with a simpler version drawn far off and its
@@ -663,7 +669,10 @@ Terrain is the ground of a large world. It's made in three layers:
    becomes a rule here: one of the variants at each spot, grown in patches with gaps between as
    in Skogr, vines only where there's a tree or rock to climb, water plants only at their
    depth. If the world type has a biome of the same name, they grow only there. Importing the
-   biome again replaces its objects and rules and leaves your own alone. Its trees' leaves are
+   biome again replaces its objects and rules and leaves your own alone. When a biome is
+   dense enough to use up the game's budget of placed objects, its rules' **Distance** is set
+   to what fits (about 80 m for Skogr's spruce forest) and the import says so, with what to
+   change to reach farther. Its trees' leaves are
    cut out, so they draw and cast shadows as leaves, not squares.
    The biome's **ground** comes in too: its colour and normal pictures are copied into
    `textures/skogr/<biome>/` and become the ground texture (the **Tile** is Skogr's, in metres),

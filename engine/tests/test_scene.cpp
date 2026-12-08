@@ -2810,6 +2810,51 @@ TEST_CASE("a forest leaves a clearing where the player starts and where they arr
     CHECK(ring > 20);  // (the forest begins just beyond the clearing)
 }
 
+TEST_CASE(
+    "a short-range rule is placed round the player wherever they walk, not only at the start") {
+    // Two rules: posts shown to 400 m, and sparser stones to 40 m. After the player walks 700 m
+    // away, stones stand round them as well as posts (a tile first met at 400 m had no stones).
+    TestPackage pkg(
+        {{"e1_player", R"(NULL, '{"transform": {"position": [0, 30, 0]}, "player": {}}')"}},
+        R"({"body": {"shape": "bounded_area", "width": 6000, "length": 6000, "seed": 7},
+            "terrain": {"world_type": "wt_two", "version": 1}})",
+        {{"obj_post", R"([{"name": "a", "components": {"mesh": {"asset": "builtin:cube"}}}])"},
+         {"obj_stone", R"([{"name": "a", "components": {"mesh": {"asset": "builtin:cube"}}}])"}});
+    sqlite3* db = nullptr;
+    sqlite3_open(utf8(pkg.dir / "Game.db").c_str(), &db);
+    exec(db, "INSERT INTO world_type (id, name, version) VALUES ('wt_two', 'Two', 1)");
+    exec(db, R"(INSERT INTO world_type_version (world_type, version, recipe) VALUES ('wt_two', 1,
+        '{"terrain": {"placements": [
+          {"object": "obj_post", "spacing": 25, "chance": 0.5, "slope": [0, 90],
+           "height": [-1000, 1000], "distance": 400, "salt": "posts"},
+          {"object": "obj_stone", "spacing": 4, "chance": 0.5, "slope": [0, 90],
+           "height": [-1000, 1000], "distance": 40, "salt": "stones"}]}}'))");
+    sqlite3_close(db);
+    midgard::Game game(pkg.dir);
+    REQUIRE(game.placed() != nullptr);
+    const auto stones_near = [&](double x, double radius) {
+        int n = 0;
+        for (entt::entity e : game.scene().registry.view<const midgard::ObjectRef>()) {
+            const auto& ref = game.scene().registry.get<midgard::ObjectRef>(e);
+            if (ref.id != "obj_stone") continue;
+            const glm::dvec3 p = game.scene().world_position(e);
+            if (glm::length(glm::dvec2(p.x - x, p.z)) < radius) ++n;
+        }
+        return n;
+    };
+    CHECK(stones_near(0.0, 40.0) > 20);  // (at the start)
+    // Walk away: first 300 m on, then 700 m from the start.
+    midgard::Actions actions(midgard::InputMap::defaults());
+    for (const double x : {300.0, 700.0}) {
+        game.put_entity(json::parse(R"({"id": "e1_player", "components": {
+            "transform": {"position": [)" +
+                                    std::to_string(x) + R"(, 30, 0]}, "player": {}}})"));
+        for (int i = 0; i < 120; ++i) game.update(actions, 1.0f / 60.0f);
+        CHECK(stones_near(x, 40.0) > 20);
+    }
+    CHECK(stones_near(0.0, 40.0) == 0);  // (and the first stones are gone behind them)
+}
+
 TEST_CASE("a scene finds entities by id, and an instance's parts by name") {
     TestPackage pkg({}, R"({"sky": [0.1, 0.2, 0.3]})",
                     {{"obj_two", R"([{"name": "a", "components": {}},

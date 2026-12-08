@@ -8,7 +8,7 @@ import pytest
 
 from midgard_editor import engine, world_types
 from midgard_editor.objects import cook_object, fitted_collider
-from midgard_editor.skogr_import import SkogrError, import_biome
+from midgard_editor.skogr_import import SkogrError, fit_reach, import_biome
 
 needs_import = pytest.mark.skipif(
     engine.module() is None or not hasattr(engine.module(), "import_model"),
@@ -49,7 +49,7 @@ def glb(mask: bool = False) -> bytes:
             + struct.pack("<II", len(data), 0x004E4942) + data)
 
 
-def package(folder, name="Forest", oak_variants=2):
+def package(folder, name="Forest", oak_variants=2, oak_density=1.6):
     meshes = folder / "meshes"
     meshes.mkdir(parents=True)
     for f in ("oak_0", "oak_1", "oak_0_lod1", "oak_1_lod1", "ivy_0", "boulder_0", "boulder_0_hull0",
@@ -59,7 +59,7 @@ def package(folder, name="Forest", oak_variants=2):
     doc = {"format": "skogr-biome-package", "version": 1, "name": name, "type": "Forest",
            "species": [
                {"id": "oak", "name": "Oak", "trunk_type": "Single trunk", "height": 8,
-                "rules": {"density": 1.6, "spacing": 4.5, "slope_min": 0, "slope_max": 30,
+                "rules": {"density": oak_density, "spacing": 4.5, "slope_min": 0, "slope_max": 30,
                           "depth_min": -20, "depth_max": 0, "patch_size": 16, "patch_cover": 0.7},
                 "variants": [{"mesh": f"meshes/oak_{k}.glb", "collision": [cap],
                               "lods": [{"mesh": f"meshes/oak_{k}_lod1.glb", "distance": 40}]}
@@ -218,3 +218,45 @@ def test_a_missing_or_outside_ground_picture_is_said_and_skipped(project, tmp_pa
     assert "ground" not in result.recipe["terrain"]
     assert sum("isn't in the package" in w for w in result.warnings) == 2
     assert not (project.root / "textures" / "skogr").exists()
+
+
+def test_a_rules_reach_is_what_the_games_budget_of_placed_objects_allows():
+    # Spruce as Skogr had it: a tree every 1.58 m in patches 70 % covered, shown to 300 m.
+    spruce = {"spacing": 1.581, "chance": 1.0, "patch": {"size": 16.0, "cover": 0.7},
+              "distance": 300.0}
+    undergrowth = {"spacing": 2.0, "chance": 0.5, "distance": 80.0}
+    rules = [dict(spruce), dict(undergrowth)]
+    reach, density = fit_reach(rules)
+    assert 60.0 < reach < 100.0  # (not 300: 8,000 objects fill a circle that size)
+    assert density == pytest.approx(0.28 + 0.125, abs=0.01)
+    assert rules[0]["distance"] == pytest.approx(reach, abs=0.1)
+    assert rules[1]["distance"] == pytest.approx(reach, abs=0.1)  # (80 m, trimmed with it)
+    near = [{"spacing": 12.0, "chance": 0.2, "distance": 20.0}, dict(spruce)]
+    fit_reach(near)
+    assert near[0]["distance"] == 20.0  # (a rule shorter than the reach keeps its own)
+    # What the reach holds is the budget, as a count of objects in the circle.
+    count = sum(math.pi * min(reach, r["distance"]) ** 2 * r["chance"] / r["spacing"] ** 2
+                * (r["patch"]["cover"] if "patch" in r else 1.0) for r in (spruce, undergrowth))
+    assert count == pytest.approx(8000, rel=0.15)
+    # A thin biome keeps its distances; the world type's other rules use up some of the budget.
+    thin = [{"spacing": 12.0, "chance": 0.2, "distance": 300.0}]
+    assert fit_reach(thin)[0] == 300.0 and thin[0]["distance"] == 300.0
+    crowded = [dict(spruce)]
+    fit_reach(crowded, [{"spacing": 1.0, "chance": 1.0, "distance": 60.0}])
+    alone = [dict(spruce)]
+    fit_reach(alone)
+    assert crowded[0]["distance"] < alone[0]["distance"]
+
+
+def test_a_dense_biome_imports_with_a_reach_that_fits_and_says_so(project, tmp_path):
+    recipe = {"terrain": {"base": 8, "height_scale": 60, "sea_level": 0,
+                          "biomes": [{"name": "Forest"}], "placements": []}}
+    result = import_biome(project, package(tmp_path / "dense", oak_density=40.0), recipe)
+    oak = result.recipe["terrain"]["placements"][0]
+    assert oak["spacing"] == pytest.approx(1.581, abs=1e-3) and oak["chance"] == 1.0
+    assert oak["distance"] < 150.0  # (it would have been 200 m: eight times its height)
+    assert any("is dense" in n and "show to" in n for n in result.warnings)
+    # The thin one of the other tests keeps the distances it was given, and has no such note.
+    thin = import_biome(project, package(tmp_path / "thin", name="Thin"), recipe)
+    assert not any("is dense" in n for n in thin.warnings)
+    assert thin.recipe["terrain"]["placements"][0]["distance"] == 200.0

@@ -63,6 +63,48 @@ def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "biome"
 
 
+# The game keeps about 10,000 placed objects round the player (PlacedObjects::kMaxInstances),
+# nearest first; a dense biome fills that in a hundred metres or so. The import leaves some of
+# it for the world type's other rules, and sets each rule's Distance to what fits.
+REACH_BUDGET = 8000
+MIN_REACH = 30.0
+
+
+def _per_m2(rule: dict[str, Any]) -> float:
+    """Objects a square metre a rule places where it grows: a chance in each cell, thinned by its
+    patches (a rule that grows only near others, or in some biomes, is counted in full)."""
+    cell = max(float(rule.get("spacing", 1.0)), 0.1)
+    cover = float(rule.get("patch", {}).get("cover", 1.0)) if rule.get("patch") else 1.0
+    return float(rule.get("chance", 0.0)) / (cell * cell) * min(max(cover, 0.0), 1.0)
+
+
+def fit_reach(rules: list[dict[str, Any]], others: list[dict[str, Any]] | None = None
+              ) -> tuple[float, float]:
+    """Sets each of `rules`' Distance to what fits the game's budget of placed objects, given
+    the `others` (a world type's other rules, whose Distances stay): the farthest reach where the
+    count round the player is within it. Returns (reach, objects a square metre in all); a
+    Distance already shorter is kept."""
+    def total(reach: float) -> float:
+        # (the rules the import may shorten, at the reach asked; the others at their own)
+        mine = sum(_per_m2(r) * math.pi * min(reach, float(r.get("distance", 100.0))) ** 2
+                   for r in rules)
+        fixed = sum(_per_m2(r) * math.pi * float(r.get("distance", 100.0)) ** 2
+                    for r in (others or []))
+        return mine + fixed
+    far = max([float(r.get("distance", 100.0)) for r in rules] or [MIN_REACH])
+    density = sum(_per_m2(r) for r in rules)
+    if total(far) <= REACH_BUDGET:
+        return far, density
+    lo, hi = 0.0, far
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if total(mid) <= REACH_BUDGET else (lo, mid)
+    reach = max(lo, MIN_REACH)
+    for r in rules:
+        r["distance"] = round(min(float(r.get("distance", reach)), reach), 1)
+    return reach, density
+
+
 def _spacing_chance(density_per_100m2: float, min_spacing: float) -> tuple[float, float]:
     """One candidate a cell of `spacing` metres with `chance`: density / 100 a square metre."""
     d = max(float(density_per_100m2), 0.0)
@@ -309,6 +351,14 @@ def import_biome(project, folder, recipe: dict[str, Any]) -> ImportResult:
     if len(kept) + len(rules) > MAX_RULES:
         raise SkogrError(f"'{name}' has {len(rules)} rules and this world type {len(kept)} others: "
                          f"at most {MAX_RULES} in all. Remove some rules first.")
+    nominal = max([float(r.get("distance", 0.0)) for r in rules] or [0.0])
+    reach, density = fit_reach(rules, kept)
+    if reach < nominal - 0.5:
+        notes.append(f"'{name}' is dense (about {density:.2f} objects a square metre where it "
+                     "grows). The game keeps about 10,000 placed objects round the player, so "
+                     f"its rules show to about {reach:.0f} m, not the {nominal:.0f} m they would "
+                     "reach if there were room. A larger Spacing, a lower Chance or a smaller "
+                     "patch Cover in a rule reaches farther")
     terrain["placements"] = kept + rules
     if not in_biome and biome_names:
         notes.append(f"No biome here is called '{name}', so its rules grow in every biome: choose "

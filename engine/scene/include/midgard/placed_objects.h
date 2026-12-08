@@ -47,9 +47,17 @@ public:
 
 private:
     using Tile = std::tuple<int, int, int, int>;  // face, level, x, y
-    double reach() const;                         // the furthest rule's distance
+    // What a tile holds, a rule at a time: each rule is placed when the tile comes within its
+    // own Distance, and taken away when it is well beyond it (so a short-range rule, grass, is
+    // placed round the player wherever they walk, not only where they started).
+    struct TileState {
+        std::vector<std::vector<std::string>> by_rule;  // each rule's instances' ids
+        std::vector<bool> placed;                       // the rule was placed here (maybe none)
+        size_t count() const;
+    };
+    double reach() const;  // the furthest rule's distance
     Terrain terrain_;
-    std::map<Tile, std::vector<std::string>> tiles_;
+    std::map<Tile, TileState> tiles_;
     std::vector<std::pair<glm::dvec3, double>> clearings_;
 };
 
