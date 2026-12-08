@@ -821,6 +821,9 @@ private:
     save_migrate::Script migrate_script_;
     bool prepare_world(const std::filesystem::path& folder);
     void do_load_slot(const std::string& id);
+    // Words for the player now: a note on the HUD, and the line a shown screen keeps for them
+    // (its text bound to ":said"), as a menu's own actions give.
+    void tell(const std::string& words, double seconds = 5.0);
     std::string save_error_;
     std::optional<std::string> slot_wanted_;  // (load_slot's, at the next update)
     std::vector<SaveEvent> save_events_;

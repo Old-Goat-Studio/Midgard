@@ -35,6 +35,16 @@ def test_the_built_in_actions_are_named_and_listed_first(project, panel):
     assert ia.problems(project) == []  # (the defaults are sound)
 
 
+def test_the_quick_save_and_load_keys_are_built_in_and_rebindable(project):
+    actions = {a["id"]: a for a in ia.load_all(project)}
+    for action, name, key in (("quick_save", "Quick save", "F5"),
+                              ("quick_load", "Quick load", "F9")):
+        assert actions[action]["name"] == name and actions[action]["rebindable"]
+        assert [(b["device"], b["control"]) for b in actions[action]["bindings"]] == [
+            ("keyboard", key)]
+    assert ia.problems(project) == []
+
+
 def test_a_games_own_action_made_named_and_bound(project, panel):
     stack = project.undo_stack
     action = panel.new_action("Honk the horn")

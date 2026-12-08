@@ -2266,6 +2266,13 @@ a slot is loaded so the load can be undone once. The game saves by itself when t
 in another scene, every few minutes of play, and when the game is quit (the Project Page's Save
 settings say which, and how many slots).
 
+**Quick keys.** **F5** quick-saves and **F9** quick-loads (the actions **Quick save** and **Quick
+load**, which the player can rebind on the Controls screen). They work in the world, not while a
+menu is open, and say what happened as a note on the screen ("Quicksaved.", "There is no quicksave
+yet."). F5 does nothing when the game's Save settings have no quicksave. When a load can't be done
+(a save whose migration fails, or one made by a newer game), the reason shows as a note, and on
+the Saves screen's message line if it is open.
+
 | What | Meaning |
 |---|---|
 | `.save(name="", replace="")` | Saves a named slot and gives it as a dict (`id`, `kind`, `name`, `saved`, `seconds_played`, `scene`, `character`, `character_name`, `game_version`, `format`, `has_thumbnail`). `replace` is the id of a named slot to write over. Raises `RuntimeError` if it can't (no free slot, say). |

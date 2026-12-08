@@ -6100,6 +6100,79 @@ TEST_CASE("saving: named, quick and autosaves; loading rolls the world and the c
     CHECK_FALSE(bare.load_slot("x"));
 }
 
+TEST_CASE("saving: the quick keys (F5, F9) write and load the quicksave, and say what happened") {
+    const auto pkg = two_rooms();
+    const fs::path worlds = pkg->dir / "worlds";
+    midgard::Game game(pkg->dir);
+    midgard::Actions actions(midgard::InputMap::defaults());
+    game.set_worlds_folder(worlds);
+    game.use_profile(pkg->dir / "profile" / "profile.json");
+    midgard::WorldInfo wanted;
+    wanted.name = "Quick";
+    game.use_world(worlds / game.create_world(wanted));
+    game.update(actions, 1.0f / 60.0f);
+    const auto stone = [&]() -> midgard::Transform& {
+        return game.scene().registry.get<midgard::Transform>(game.scene().find("e4_stone"));
+    };
+    const auto last_note = [&] {
+        return game.hud().notes().empty() ? std::string() : game.hud().notes().back().text;
+    };
+    // F9 before any F5: nothing to load, said.
+    press(game, actions, "F9");
+    CHECK(last_note() == "There is no quicksave yet.");
+    // F5: the quicksave is written and said.
+    stone().position = {1.0, 0.5, 1.0};
+    press(game, actions, "F5");
+    CHECK(last_note() == "Quicksaved.");
+    REQUIRE(midgard::save_slots::find(game.world()->folder(), "quick").has_value());
+    // The world moves on; F9 puts it back.
+    stone().position = {5.0, 0.5, 5.0};
+    press(game, actions, "F9");
+    game.update(actions, 1.0f / 60.0f);
+    CHECK(game.save_error().empty());
+    CHECK(glm::length(game.scene().world_position(game.scene().find("e4_stone")) -
+                      glm::dvec3(1, 0.5, 1)) < 1e-6);
+    // Not while a screen holds the game (a pause menu is up): the key does nothing then.
+    game.set_frozen(true);
+    stone().position = {7.0, 0.5, 7.0};
+    press(game, actions, "F5");
+    game.set_frozen(false);
+    press(game, actions, "F9");  // (the quicksave is still the one from before)
+    game.update(actions, 1.0f / 60.0f);
+    CHECK(glm::length(game.scene().world_position(game.scene().find("e4_stone")) -
+                      glm::dvec3(1, 0.5, 1)) < 1e-6);
+}
+
+TEST_CASE("saving: a load whose migration fails says why, on the HUD and in the shown screen") {
+    const auto pkg = two_rooms();
+    const fs::path worlds = pkg->dir / "worlds";
+    const fs::path world = worlds / "old";
+    {  // a slot saved by format 1
+        midgard::WorldSave w = midgard::WorldSave::open(world, "Game");
+        w.save_values({{"gold", "12"}});
+        midgard::save_slots::SlotRequest r;
+        r.kind = midgard::save_slots::Kind::Manual;
+        r.name = "Early";
+        midgard::save_slots::write(world, r);
+    }
+    midgard::Game game(pkg->dir);
+    // Format 2; the world comes forward by a plain step, the slot (format 1) is still to.
+    game.set_game_settings(nlohmann::json::parse(R"({"saves": {"format": 2, "migrations": [
+        {"from": 1, "steps": [{"do": "default", "name": "luck", "value": 3}]}]}})"));
+    midgard::Actions actions(midgard::InputMap::defaults());
+    game.use_world(world);
+    // Then the way forward is a "script" step, and the game has no migrations.py to run it.
+    game.set_game_settings(nlohmann::json::parse(R"({"saves": {"format": 2, "migrations": [
+        {"from": 1, "steps": [{"do": "script", "name": "fix"}]}]}})"));
+    REQUIRE(game.slots().size() == 1);
+    REQUIRE(game.load_slot("manual-000001"));  // (accepted: a way forward is written down)
+    game.update(actions, 1.0f / 60.0f);
+    CHECK_FALSE(game.save_error().empty());
+    REQUIRE_FALSE(game.hud().notes().empty());
+    CHECK(game.hud().notes().back().text.rfind("Couldn't load: ", 0) == 0);
+    CHECK(game.hud().notes().back().text.find(game.save_error()) != std::string::npos);
+}
+
 TEST_CASE("saving: migrations bring an older world and slot forward, and a newer one is refused") {
     const auto pkg = two_rooms();
     const fs::path worlds = pkg->dir / "worlds";

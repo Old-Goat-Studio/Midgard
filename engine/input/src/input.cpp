@@ -48,6 +48,8 @@ InputMap InputMap::defaults() {
         {"descend", "gamepad", "b", 1.0f},
         {"map", "keyboard", "M", 1.0f},
         {"map", "gamepad", "back", 1.0f},
+        {"quick_save", "keyboard", "F5", 1.0f},
+        {"quick_load", "keyboard", "F9", 1.0f},
         // The on-screen touch controls (midgard/ui/touch.h): the stick, dragging to look (dp),
         // and the buttons.
         {"move_x", "touch", "stick_x", 1.0f},
@@ -79,7 +81,9 @@ InputMap InputMap::defaults() {
         {"run", "Run"},
         {"use", "Use"},
         {"descend", "Go down (flying)"},
-        {"map", "Map"}};
+        {"map", "Map"},
+        {"quick_save", "Quick save"},
+        {"quick_load", "Quick load"}};
     for (const auto& [id, name] : kNames) {
         Info i = m.info(id);
         i.name = name;

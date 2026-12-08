@@ -885,6 +885,15 @@ bool Game::delete_slot(const std::string& id) {
     }
 }
 
+void Game::tell(const std::string& words, double seconds) {
+    hud_.notify(words, seconds);
+    for (const std::string& id : hud_.screens())
+        if (const ScreenDef* s = screen(id))
+            for (const ScreenElement& e : s->elements)
+                if (e.kind == "text" && e.binds.ends_with(":said"))
+                    hud_.texts[s->id + "/" + e.id] = words;
+}
+
 void Game::do_load_slot(const std::string& id) {
     try {
         const std::filesystem::path folder = world_->folder();
@@ -909,7 +918,8 @@ void Game::do_load_slot(const std::string& id) {
         switch_world(folder, false);
         save_events_.push_back({true, id});
     } catch (const std::exception& e) {
-        save_error_ = e.what();
+        save_error_ = e.what();  // (a migration that failed, a slot that can't be read)
+        tell(tr("engine.saves.couldnt_load", {{"why", save_error_}}), 8.0);
     }
 }
 
@@ -1017,6 +1027,18 @@ void Game::update(const Actions& actions, float dt) {
     update_triggers();
     update_exits(actions);
     if (actions.pressed("map") && !frozen() && !change_) set_world_map_open(!world_map_open_);
+    if (world_ && !frozen() && !change_) {  // (the quick keys: F5 and F9, or the player's own)
+        if (actions.pressed("quick_save") && settings_.saves.quicksave)
+            tell(quicksave().empty() ? tr("engine.saves.couldnt_save", {{"why", save_error_}})
+                                     : tr("engine.saves.quicksaved"),
+                 3.0);
+        if (actions.pressed("quick_load")) {
+            if (!save_slots::find(world_->folder(), "quick"))
+                tell(tr("engine.saves.no_quicksave_yet"), 3.0);
+            else if (!load_slot("quick"))
+                tell(tr("engine.saves.couldnt_load", {{"why", save_error_}}), 5.0);
+        }
+    }
     if (actions.pressed("use") && !frozen() && !change_)
         if (const std::string here = portal_here(); !here.empty()) open_portal(here);
     load_characters();  // (new ones from live edits; read once each)

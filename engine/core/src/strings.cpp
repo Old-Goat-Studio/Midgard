@@ -70,6 +70,8 @@ const std::vector<Entry>& engine_table() {
         // Why a save, a load or a world didn't happen (after "Couldn't save: " and the like).
         {"engine.saves.no_world_to_save", "there is no world to save", "Saving"},
         {"engine.saves.no_quicksave", "this game has no quicksave", "Saving"},
+        {"engine.saves.no_quicksave_yet", "There is no quicksave yet.",
+         "Pressing Quick Load before any Quick Save"},
         {"engine.saves.no_slots", "this game has no named save slots", "Saving"},
         {"engine.saves.slots_full",
          "all {count} save slots are used: write over one, or delete one",
