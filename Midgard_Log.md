@@ -382,3 +382,11 @@ Not fixed (for the list): the editor's Import Skogr Biome froze the window for a
 - **Fix.** `PlacedObjects::keep_clear(point, radius)`: nothing is placed within 4 m (`Game::kStartClearing`) of the ground under where the player starts and under each Arrival, set in `rebuild_terrain` (so a player who starts in the air has theirs too). Test: a thick forest leaves both clear and starts just beyond.
 - **Left as it is (a game's choice):** Ad Astra's calendar starts at 06:00, which on this world and season is before sunrise (the sun 12 degrees below the horizon, intensity 0), so the first minute or so of play is night even with the camera right. A start of 08:00 or later (Calendar panel, Start time) would open in daylight; I changed nothing in the project.
 - **Noticed:** Ad Astra's Player has both a `mesh` (the Superhero model, in a T pose) and a `character` (the animation library's own mannequin), so two figures are drawn at the spawn. Not touched.
+
+## Ad Astra: start time and player (2026-12-08)
+
+Changes to the user's project (not the repository; the database was copied to `Documents\Midgard Projects\Ad_Astra_backup_before_player` first):
+- The calendar starts at 10:00 (`start_minute` 600; it was 06:00, before sunrise there).
+- The Player drew two bodies: a static `mesh` (the Superhero model, in a T pose) and a `character` whose model was the animation library file (so its mannequin showed too). It is now one character, as the World Tour's: `character.model` the Superhero (Female, full body), `clips` the Universal Animation Library (the same 65-bone rig; every clip the graph names is in it), no `mesh` or `material`.
+- Its animations are linked with the tour's locomotion graph (idle, walk, jog and sprint blended by speed; jump start, fall and land; swim idle and swim forward), `ik.feet` on, arms in first person. The old `ik.look` pointed at the World entity (the head turning to the world's origin), so it is gone; set Looks at again in the Inspector if you want a target.
+- Checked: the engine accepts the graph, the cook has no warnings, and the first frame shows one figure, animated, walking when W is held.
